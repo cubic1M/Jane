@@ -38,6 +38,14 @@ describe("the net worth chart before the page wakes", () => {
       <NetWorthChart points={walk([2_000, 4_000, 6_000, -3_000, 5_000, -2_000, 4_000])} />,
     );
     expect(ordinary).not.toContain("drawn smaller");
+    // Founder's walker: ordinary days of $3 to $138 (the largest 15 times the median, no day
+    // dominating) are not squeezed: the plain fit, no note.
+    const quiet = renderToStaticMarkup(
+      <NetWorthChart
+        points={walk([900, 900, 900, 13_800, 900, -300, -900, 4_500, -13_800, 300])}
+      />,
+    );
+    expect(quiet).not.toContain("drawn smaller");
   });
 
   it("which keeps it out of sight, at a phone's height on a phone", () => {

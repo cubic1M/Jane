@@ -7,13 +7,14 @@
 // steps would be too small to see.
 import {
   REAL_STEP_CENTS,
-  WARP_DOMINANT_SHARE,
+  WARP_DOMINANCE_RATIO,
   WARP_EXPONENT_MIN,
   WARP_EXPONENT_STEP,
   WARP_FLOOR_PHONE_PX,
   WARP_FLOOR_PX,
   WARP_TICK_GAP_PX,
   WARP_TICKS_MAX,
+  WARP_UNDER_FLOOR_SHARE,
 } from "@/config/net-worth-scale";
 import { MIN_SPAN_CENTS, PAD_SHARE, PAD_Y } from "./net-worth-geometry";
 
@@ -63,12 +64,20 @@ export function warpScale(values: readonly number[], height: number, phone: bool
   // The floor each real step can be given: all of it, or what fits (half the room shared).
   const f = Math.min(floor, room / (2 * real.length));
   const linearPx = (g: number) => (g * room) / span;
-  if (linearPx(Math.min(...real)) >= f) return null;
-  // Too many steps for the floor: a dense line is already smooth, so it changes only when one
-  // step takes a big share of the height.
-  if (real.length * floor * 2 > room && linearPx(Math.max(...gaps)) <= room * WARP_DOMINANT_SHARE) {
-    return null;
-  }
+  // Compress only when one step dominates (WARP_DOMINANCE_RATIO, WARP_UNDER_FLOOR_SHARE in
+  // config). Steps here are the days' own moves, in order: the largest is many times the typical
+  // (median) real move, and on the plain fit a good share of the real moves would draw under the
+  // floor. Otherwise the plain linear fit: when in doubt, linear.
+  const moves = values
+    .slice(1)
+    .map((c, i) => Math.abs(c - values[i]))
+    .filter((m) => m >= REAL_STEP_CENTS)
+    .sort((p, q) => p - q);
+  if (moves.length === 0) return null;
+  const median = moves[Math.floor(moves.length / 2)];
+  if (moves[moves.length - 1] < WARP_DOMINANCE_RATIO * median) return null;
+  const under = moves.filter((m) => linearPx(m) < floor).length;
+  if (under < moves.length * WARP_UNDER_FLOOR_SHARE) return null;
   // As little compression as reaches the floor, down to the least power.
   let exponent = WARP_EXPONENT_MIN;
   for (let e = 1 - WARP_EXPONENT_STEP; e > WARP_EXPONENT_MIN + 1e-9; e -= WARP_EXPONENT_STEP) {

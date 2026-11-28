@@ -123,3 +123,17 @@ export function linePath(values: readonly number[], scale: ChartScale, width: nu
 export function gutterFor(texts: readonly string[]): number {
   return texts.length ? Math.ceil(Math.max(...texts.map((t) => t.length)) * 6.3) + 10 : 0;
 }
+
+// The row of the "$0" guide, or null when it must not be drawn: only when the values in view
+// (`bottom` to `top`, the lowest and highest day) cross zero, on the same map as the line (`y`),
+// and inside the plot. A map that is not the linear fit (the compressed one) can put a value that
+// is out of view far outside the plot, so a guide whose value is out of view is not drawn.
+export function zeroGuide(
+  view: { bottom: number; top: number },
+  y: (cents: number) => number,
+  height: number,
+): number | null {
+  if (!(view.bottom < 0 && view.top > 0)) return null;
+  const row = y(0);
+  return row >= 0 && row <= height ? row : null;
+}

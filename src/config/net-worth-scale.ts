@@ -15,9 +15,14 @@ export const REAL_STEP_CENTS = 100;
 export const WARP_EXPONENT_MIN = 0.45;
 export const WARP_EXPONENT_STEP = 0.01;
 
-// With so many steps in view that the floor cannot be given to each (a dense line), the scale
-// changes only when one step takes more than this share of the height.
-export const WARP_DOMINANT_SHARE = 1 / 3;
+// When the scale changes at all: only when one step dominates. Both must hold: the largest day's
+// move in view is at least WARP_DOMINANCE_RATIO times the median real move, and on the plain
+// linear fit at least WARP_UNDER_FLOOR_SHARE of the real moves would draw under the floor.
+// Otherwise the plain linear fit, exactly: when in doubt, linear. (25, not 8: ordinary days of $3
+// to $138 are 46 times apart at the extreme and must stay linear; an $8,000 day is hundreds of
+// times the median.)
+export const WARP_DOMINANCE_RATIO = 25;
+export const WARP_UNDER_FLOOR_SHARE = 1 / 3;
 
 // The least room between two axis labels, in pixels, and the most labels.
 export const WARP_TICK_GAP_PX = 18;
