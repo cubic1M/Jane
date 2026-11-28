@@ -144,7 +144,8 @@ describe.runIf(url)("refusals: the wait and the words, per reason", () => {
           accessTokenEncrypted: encrypt("access-sandbox-old-link"),
           institutionName: "Slow Platypus Bank",
           transactionsCursor: "old-cursor",
-          createdAt: new Date(Date.now() - 60 * DAY_MS),
+          // A fixed date before MAX_DAYS_REQUESTED_FROM: the link asked for a year, whatever day this runs.
+          createdAt: new Date("2026-10-01T12:00:00Z"),
         },
       })
     ).id;

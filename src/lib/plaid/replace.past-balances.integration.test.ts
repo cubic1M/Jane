@@ -208,15 +208,17 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
     // 1. Nothing held before is gone or changed.
     const now = new Map(after);
     for (const [date, cents] of before) expect(now.get(date), date).toBe(cents);
-    // 2. Days back to the later failing month end (Dec 31, 2025) are added: Jan 1 to May 31, 151 days.
-    expect(after[0]).toEqual(["2026-01-01", -125_000]);
-    expect(now.get("2026-01-19")).toBe(-125_000);
+    // 2. Days after the later failing month end (Dec 31, 2025) are added from the first plausible
+    //    day: Jan 1 to Jan 19 still carry -125000 (the rule fails) and are left out; Jan 20 to May 31
+    //    is 132 days.
+    expect(after[0]).toEqual(["2026-01-20", 175_000]);
+    expect(now.has("2026-01-19")).toBe(false);
     expect(now.get("2026-01-20")).toBe(175_000);
     expect(now.get("2026-05-31")).toBe(170_000);
-    expect(after).toHaveLength(172 + 151);
+    expect(after).toHaveLength(172 + 132);
     // 3. Nothing older was written (those days would be guesses): no 2025 row, no flat stretch.
-    expect(after.some(([date]) => date < "2026-01-01")).toBe(false);
-    expect(afterChart.points[0].date).toBe("2026-01-01");
+    expect(after.some(([date]) => date < "2026-01-20")).toBe(false);
+    expect(afterChart.points[0]).toEqual({ date: "2026-01-20", cents: 175_000 });
     expect(afterChart.flatNote).toBeNull();
     // 4. The range the chart showed before has the same figures and the same change, to the cent and
     //    the share.
@@ -247,7 +249,7 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
     const { points, flatNote } = await chart();
     expect(points[0].date).toBe("2025-06-01");
     expect(flatNote).toBe(
-      "Before Jan 1, 2026, bank and card balances are shown at their first known value.",
+      "Before Jan 20, 2026, bank and card balances are shown at their first known value.",
     );
     await client.balanceSnapshot.deleteMany({ where: { accountId: other.id } });
     await client.account.delete({ where: { id: other.id } });
@@ -287,10 +289,12 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
       where: { accountId: card.id, source: "derived" },
       orderBy: { date: "asc" },
     });
-    expect(rows).toHaveLength(19);
-    expect(rows[0].date.toISOString().slice(0, 10)).toBe("2026-11-01");
-    expect(rows[0].balanceCents).toBe(-40_000);
+    // Nov 1 to Nov 4 were in credit: left out. Kept: Nov 5 to Nov 19.
+    expect(rows).toHaveLength(15);
+    expect(rows[0].date.toISOString().slice(0, 10)).toBe("2026-11-05");
+    expect(rows[0].balanceCents).toBe(10_000);
+    expect(rows.every((r) => r.balanceCents >= 0)).toBe(true);
     expect(rows.at(-1)?.balanceCents).toBe(10_000);
-    expect(rows.some((r) => r.date.toISOString().slice(0, 10) < "2026-11-01")).toBe(false);
+    expect(rows.some((r) => r.date.toISOString().slice(0, 10) < "2026-11-05")).toBe(false);
   });
 });

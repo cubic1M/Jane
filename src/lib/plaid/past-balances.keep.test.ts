@@ -118,6 +118,8 @@ describe("past balances keep the days that add up", () => {
           .filter((r) => addDays(r.date, 1).endsWith("-01"))
           .filter((r) => r.balanceCents < DEMO_HISTORY_LOWEST_BANK_CENTS);
         expect(failing).toEqual([]);
+        // No kept day is one the rule calls implausible.
+        expect(after.filter((r) => r.balanceCents < DEMO_HISTORY_LOWEST_BANK_CENTS)).toEqual([]);
         expect(after.length).toBeGreaterThanOrEqual(before.length);
       }
     },
@@ -147,8 +149,11 @@ describe("past balances keep the days that add up", () => {
     const rows = workBackBalances([account], moves, "2000-01-01");
     // Hand figures: after Jun 2 (the oldest recent charge) back to May 31: 150000 + 4 x 5000 = 170000;
     // Mar 10 undone: 175000 on Mar 9; the deposit undone: 175000 - 300000 = -125000 on Jan 19.
-    expect(rows[0]).toEqual({ accountId: "chk", date: "2026-01-01", balanceCents: -125_000 });
-    expect(rows.find((r) => r.date === "2026-01-19")?.balanceCents).toBe(-125_000);
+    // Jan 1 to Jan 19 carry -125000 (the stretch that still fails the rule) and are left out: the
+    // first kept day is Jan 20, the first plausible one.
+    expect(rows[0]).toEqual({ accountId: "chk", date: "2026-01-20", balanceCents: 175_000 });
+    expect(rows.find((r) => r.date === "2026-01-19")).toBeUndefined();
+    expect(rows.every((r) => r.balanceCents >= DEMO_HISTORY_LOWEST_BANK_CENTS)).toBe(true);
     expect(rows.find((r) => r.date === "2026-01-20")?.balanceCents).toBe(175_000);
     expect(rows.find((r) => r.date === "2026-05-31")?.balanceCents).toBe(170_000);
     expect(rows.at(-1)).toEqual({
@@ -177,10 +182,12 @@ describe("past balances keep the days that add up", () => {
       "2000-01-01",
     );
     // Oct 31 (owed -$400) fails; Nov 1 to Nov 19 are kept, the card in credit until the purchase.
-    expect(rows[0]).toEqual({ accountId: "card", date: "2026-11-01", balanceCents: -40_000 });
-    expect(rows.find((r) => r.date === "2026-11-04")?.balanceCents).toBe(-40_000);
+    // Nov 1 to Nov 4 were in credit (-40000): left out. Kept: Nov 5 to Nov 19, 15 days, none in credit.
+    expect(rows[0]).toEqual({ accountId: "card", date: "2026-11-05", balanceCents: 10_000 });
+    expect(rows.find((r) => r.date === "2026-11-04")).toBeUndefined();
+    expect(rows.every((r) => r.balanceCents >= 0)).toBe(true);
     expect(rows.find((r) => r.date === "2026-11-05")?.balanceCents).toBe(10_000);
     expect(rows.at(-1)).toEqual({ accountId: "card", date: "2026-11-19", balanceCents: 10_000 });
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(15);
   });
 });
