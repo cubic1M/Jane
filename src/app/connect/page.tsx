@@ -65,9 +65,7 @@ async function ConnectContent() {
     items.some((i) => i.reconnectBy) ? await timezoneOf(user.id) : "UTC",
     new Set([...histories.values()].filter((h) => h.offer).map((h) => h.itemId)),
     new Map(
-      [...histories.values()].flatMap((h) =>
-        h.waiting ? [[h.itemId, h.waiting] as const] : [],
-      ),
+      [...histories.values()].flatMap((h) => (h.waiting ? [[h.itemId, h.waiting] as const] : [])),
     ),
   );
 
