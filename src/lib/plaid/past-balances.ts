@@ -29,16 +29,32 @@ export type PastAccount = { id: string; type: string; anchorDay: string; anchorC
 export type PastTransaction = { accountId: string; date: string; amountCents: number };
 export type PastBalance = { accountId: string; date: string; balanceCents: number };
 
-// Whether worked-back balances are believable (as src/lib/plaid/demo-history.ts): judged at month
-// ends, no bank account far overdrawn and no card owing less than nothing. If not, the transactions
-// don't explain the balance and the account gets no history.
-const credible = (balances: readonly PastBalance[], debt: boolean) =>
-  balances
-    .filter((b) => addDays(b.date, 1).endsWith("-01"))
-    .every((b) => b.balanceCents >= (debt ? 0 : DEMO_HISTORY_LOWEST_BANK_CENTS));
+// Whether a worked-back balance passes the rule (as src/lib/plaid/demo-history.ts): no bank account
+// far overdrawn and no card owing less than nothing. Judged at month ends to find where the
+// transactions stop explaining the balance.
+const plausible = (b: PastBalance, debt: boolean) =>
+  b.balanceCents >= (debt ? 0 : DEMO_HISTORY_LOWEST_BANK_CENTS);
+const monthEnd = (b: PastBalance) => addDays(b.date, 1).endsWith("-01");
+
+// The days worth keeping, newest first as they are worked: from the anchor back to the first day
+// after the newest failing month end whose balance passes the same test. Working back from the real
+// balance is exact for every day until the transactions stop explaining it, so those days are kept;
+// older ones would be guesses and are not written, and the stretch right after the failing month end
+// that still fails the test is left out too: Jane never draws a balance its own rule calls
+// implausible. Adding older months to a history (a longer read) never changes or removes a day that
+// was already held: every day held before sits after a passing month end, worked from the same
+// balance and the same transactions either way.
+const keepPlausible = (worked: readonly PastBalance[], debt: boolean) => {
+  const doubt = worked.findIndex((b) => monthEnd(b) && !plausible(b, debt));
+  if (doubt === -1) return worked;
+  let first = doubt - 1;
+  while (first >= 0 && !plausible(worked[first], debt)) first -= 1;
+  return worked.slice(0, first + 1);
+};
 
 // Each account's balance at the end of every day from the day before its first transaction to the
-// day before its anchor (the first day it has a real balance), oldest first. `oldest` is the first
+// day before its anchor (the first day it has a real balance), oldest first; an account whose
+// transactions stop adding up at a month end is given only the plausible days after it. `oldest` is the first
 // day worth keeping: the daily job deletes snapshots older than the retention period counted back
 // from today, so older rows would only be made and removed again. Pure.
 export function workBackBalances(
@@ -66,7 +82,7 @@ export function workBackBalances(
       day = addDays(day, -1);
       worked.push({ accountId: a.id, date: day, balanceCents: balance });
     }
-    if (credible(worked, debt)) out.push(...worked.reverse());
+    out.push(...[...keepPlausible(worked, debt)].reverse());
   }
   return out;
 }

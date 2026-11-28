@@ -85,6 +85,10 @@ export class ReplaceRefused extends Error {
 // What the person is told, never a code or a stack.
 export const REPLACE_WORDS: Record<string, string> = {
   not_offered: "Jane has nothing more to get from this bank right now.",
+  waiting_read:
+    "Jane tried this lately and the longer history did not line up with what it already has, so nothing was changed. It is offered again in about a week.",
+  waiting_tries:
+    "The accounts you shared did not match the ones Jane already has from this bank, three times today, so nothing was changed. Try again tomorrow and pick the same accounts.",
   different_bank: "That is a different bank from the one Jane has. Nothing was changed.",
   accounts_differ:
     "The accounts you shared are not the same as the ones Jane already has from this bank, so nothing was changed. Pick the same accounts and try again.",
@@ -92,7 +96,7 @@ export const REPLACE_WORDS: Record<string, string> = {
     "The bank is slow to send its older history. Nothing was changed; please try again in an hour.",
   busy: "This was already started. Nothing was changed.",
   read_differs:
-    "The bank's longer history doesn't line up with what Jane already has, so nothing was changed. Jane has noted it for the team.",
+    "The bank's longer history doesn't line up with what Jane already has, so nothing was changed. Jane has noted it for the team and offers it again in about a week.",
 };
 
 type OldAccount = {
@@ -450,21 +454,27 @@ export async function replaceWithFullHistory(
   const [held, notes, refusals] = await Promise.all([
     heldHistory(db, old.id),
     latestNotes([old.id], { client }),
-    refusalsFor([old.id], { client }),
+    refusalsFor([old.id], { client, now }),
   ]);
   const last = notes.get(old.id);
-  if (
-    !offerFullHistory({
-      held,
-      status: last?.status ?? null,
-      linkedAt: old.createdAt,
-      rescannedAt: last?.rescannedAt ?? null,
-      now,
-      // Server-side: after a refusal the tap waits, so a retap cannot make another billed Item.
-      refusedAt: refusals.get(old.id) ?? null,
-    })
-  ) {
-    throw new ReplaceRefused("not_offered");
+  const judged = {
+    held,
+    status: last?.status ?? null,
+    linkedAt: old.createdAt,
+    rescannedAt: last?.rescannedAt ?? null,
+    now,
+  };
+  // Server-side: after a refusal that will come again the tap waits (or, for other accounts shared, is
+  // limited to a few tries a day), so a retap cannot make another billed Item without end.
+  const refusal = refusals.get(old.id) ?? null;
+  if (!offerFullHistory({ ...judged, refusal })) {
+    throw new ReplaceRefused(
+      refusal && offerFullHistory({ ...judged, refusal: null })
+        ? refusal.why === "read_differs"
+          ? "waiting_read"
+          : "waiting_tries"
+        : "not_offered",
+    );
   }
   if (old.institutionName && institutionName && !same(old.institutionName, institutionName)) {
     throw new ReplaceRefused("different_bank");

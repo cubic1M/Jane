@@ -1232,7 +1232,7 @@ describe.runIf(url)("replacing a bank link: no loss, no copy, no link left runni
     // A retap, even with the hole gone: no new Item is made.
     await client.transaction.delete({ where: { id: hole.id } });
     exchange.mockClear();
-    await expect(run()).rejects.toMatchObject({ reason: "not_offered" });
+    await expect(run()).rejects.toMatchObject({ reason: "waiting_read" });
     expect(exchange).not.toHaveBeenCalled();
   });
 

@@ -8,12 +8,16 @@ import {
   MAX_DAYS_REQUESTED_FROM,
   TRANSACTION_DAYS_REQUESTED,
 } from "@/config/plaid";
-import { HIDDEN_ITEM_STATUSES, REFUSAL_WAIT_DAYS } from "@/config/plaid";
+import {
+  ACCOUNTS_DIFFER_TRIES_PER_DAY,
+  HIDDEN_ITEM_STATUSES,
+  REFUSAL_WAIT_DAYS,
+} from "@/config/plaid";
 import { addDays, daysBetween } from "@/detection/units";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { safeMetadata } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { isoDay } from "@/lib/dates";
+import { DAY_MS, isoDay } from "@/lib/dates";
 import { scopedFor, type ScopedDb } from "@/lib/db-scoped";
 import { systemDb } from "@/lib/system-db";
 
@@ -67,13 +71,18 @@ type Judged = {
   linkedAt: Date;
   rescannedAt: string | null;
   now: Date;
-  // When the one tap was last refused for this link after its new link was made, if ever.
-  refusedAt?: Date | null;
+  // Why the one tap is held back for this link and until when, if it is (see refusalsFor).
+  refusal?: RefusalWait | null;
 };
 
-// Whether a refusal is recent enough that the tap is not offered again yet.
-export const waitingAfterRefusal = (refusedAt: Date | null | undefined, now: Date): boolean =>
-  !!refusedAt && now.getTime() - refusedAt.getTime() < REFUSAL_WAIT_DAYS * 86_400_000;
+// "read_differs": the longer read had a hole, so the tap waits REFUSAL_WAIT_DAYS. "accounts_differ": the
+// person shared other accounts at the bank; that is theirs to fix, so there is no wait unless the same
+// link has had ACCOUNTS_DIFFER_TRIES_PER_DAY such tries in a day (each one makes a billed Item).
+export type RefusalWait = { until: Date; why: "read_differs" | "accounts_differ" };
+
+// Whether a refusal still holds the tap back.
+export const waitingAfterRefusal = (refusal: RefusalWait | null | undefined, now: Date): boolean =>
+  !!refusal && refusal.until.getTime() > now.getTime();
 
 // Read the link again from an empty cursor, once: Plaid's docs say a call without a cursor returns the
 // entire history of updates, so a cursor that was saved past older data is cured by it. Only for a
@@ -95,7 +104,7 @@ export function offerFullHistory(j: Judged): boolean {
     j.rescannedAt !== null &&
     !holdsAllAsked(j.held, j.linkedAt) &&
     daysRequestedFor(j.linkedAt) < TRANSACTION_DAYS_REQUESTED &&
-    !waitingAfterRefusal(j.refusedAt, j.now)
+    !waitingAfterRefusal(j.refusal, j.now)
   );
 }
 
@@ -162,30 +171,56 @@ export async function latestNotes(
   return notes;
 }
 
-// The last refusal of the one tap for each link (an audit row written when a replacement was refused after
-// its new link was made), so the offer waits and no retap makes another billed Item.
+// What holds the one tap back for each link, from the audit rows written when a replacement was refused
+// after its new link was made: a hole in the new read waits REFUSAL_WAIT_DAYS from the refusal; accounts
+// that differ wait nothing until the day's tries are used (the day after the oldest of the last ones).
+// A wait that timed out ("try again in an hour"), a second tap or a busy link hold nothing back.
 export async function refusalsFor(
   itemIds: readonly string[],
-  { client = defaultClient }: { client?: PrismaClient } = {},
-): Promise<Map<string, Date>> {
+  { client = defaultClient, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+): Promise<Map<string, RefusalWait>> {
   if (itemIds.length === 0) return new Map();
   const rows = await systemDb(WHY, client).auditLog.findMany({
     where: {
       event: "plaid_history_refused",
       targetType: "plaid_item",
       targetId: { in: [...itemIds] },
-      // Only a refusal that will come again: a hole in the new read, or accounts that differ. A wait that
-      // timed out ("try again in an hour"), a second tap or a busy link do not hold the tap back.
+      createdAt: { gt: new Date(now.getTime() - REFUSAL_WAIT_DAYS * DAY_MS) },
       OR: [
         { metadata: { path: ["reason"], equals: "read_differs" } },
         { metadata: { path: ["reason"], equals: "accounts_differ" } },
       ],
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    distinct: ["targetId"],
-    select: { targetId: true, createdAt: true },
+    select: { targetId: true, createdAt: true, metadata: true },
   });
-  return new Map(rows.flatMap((r) => (r.targetId ? [[r.targetId, r.createdAt] as const] : [])));
+  const out = new Map<string, RefusalWait>();
+  const tries = new Map<string, Date[]>();
+  const hold = (id: string, wait: RefusalWait) => {
+    const had = out.get(id);
+    if (!had || wait.until > had.until) out.set(id, wait);
+  };
+  for (const r of rows) {
+    if (!r.targetId) continue;
+    const reason = ((r.metadata ?? {}) as Record<string, unknown>).reason;
+    if (reason === "read_differs") {
+      hold(r.targetId, {
+        until: new Date(r.createdAt.getTime() + REFUSAL_WAIT_DAYS * DAY_MS),
+        why: "read_differs",
+      });
+    } else if (now.getTime() - r.createdAt.getTime() < DAY_MS) {
+      tries.set(r.targetId, [...(tries.get(r.targetId) ?? []), r.createdAt]);
+    }
+  }
+  for (const [id, times] of tries) {
+    // Newest first: the tries that count are the last ACCOUNTS_DIFFER_TRIES_PER_DAY; the tap is back a
+    // day after the oldest of them.
+    if (times.length >= ACCOUNTS_DIFFER_TRIES_PER_DAY) {
+      const oldest = times[ACCOUNTS_DIFFER_TRIES_PER_DAY - 1];
+      hold(id, { until: new Date(oldest.getTime() + DAY_MS), why: "accounts_differ" });
+    }
+  }
+  return out;
 }
 
 // What a link's accounts hold now.
@@ -271,8 +306,8 @@ export type ItemHistory = {
   line: HistoryLine;
   // The one tap is on offer (see offerFullHistory).
   offer: boolean;
-  // The tap was refused lately and is not offered until this day (null when it is not waiting).
-  waitingUntil: Date | null;
+  // The tap was refused lately and is not offered until then (null when it is not waiting).
+  waiting: RefusalWait | null;
   // Plaid's webhook codes for this link in the last days (they are kept WEBHOOK_EVENT_DAYS).
   webhookCodes: string[];
   // Still not complete and past the days the nightly job keeps asking.
@@ -299,7 +334,7 @@ async function describe(
   );
   const refusals = await refusalsFor(
     rows.map((r) => r.id),
-    { client },
+    { client, now },
   );
   const webhooks = rows.length
     ? await systemDb(WHY, client).plaidWebhookEvent.findMany({
@@ -320,7 +355,7 @@ async function describe(
         linkedAt: r.createdAt,
         rescannedAt: note?.rescannedAt ?? null,
         now,
-        refusedAt: refusals.get(r.id) ?? null,
+        refusal: refusals.get(r.id) ?? null,
       };
       const codes: string[] = [];
       for (const w of webhooks) {
@@ -337,11 +372,10 @@ async function describe(
         note,
         line: historyLine(bank, now_, note?.status ?? null),
         offer: offerFullHistory(judged),
-        // Refused lately and otherwise on offer: the day it is offered again.
-        waitingUntil:
-          waitingAfterRefusal(judged.refusedAt, now) &&
-          offerFullHistory({ ...judged, refusedAt: null })
-            ? new Date(judged.refusedAt!.getTime() + REFUSAL_WAIT_DAYS * 86_400_000)
+        // Refused lately and otherwise on offer: why, and the moment it is offered again.
+        waiting:
+          waitingAfterRefusal(judged.refusal, now) && offerFullHistory({ ...judged, refusal: null })
+            ? judged.refusal!
             : null,
         webhookCodes: codes,
         stuck:
@@ -476,14 +510,12 @@ export async function fullHistoryOffers(
 export async function fullHistoryState(
   userId: string,
   options: { client?: PrismaClient; now?: Date } = {},
-): Promise<{ offers: Set<string>; waiting: Map<string, Date> }> {
+): Promise<{ offers: Set<string>; waiting: Map<string, RefusalWait> }> {
   try {
     const all = await historyForPerson(userId, options);
     return {
       offers: new Set(all.filter((h) => h.offer).map((h) => h.itemId)),
-      waiting: new Map(
-        all.flatMap((h) => (h.waitingUntil ? [[h.itemId, h.waitingUntil] as const] : [])),
-      ),
+      waiting: new Map(all.flatMap((h) => (h.waiting ? [[h.itemId, h.waiting] as const] : []))),
     };
   } catch {
     return { offers: new Set(), waiting: new Map() };

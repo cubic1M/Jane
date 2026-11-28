@@ -4,7 +4,7 @@ import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { momentLabel } from "@/lib/day-label";
 import { timezoneOf } from "@/lib/today";
-import { fullHistoryState } from "./history";
+import { fullHistoryState, type RefusalWait } from "./history";
 import { ITEM_STATUS } from "./sync";
 
 // What a linked bank needs from the person, said calmly and honestly (the founder: "Your bank
@@ -68,8 +68,8 @@ export function bankNotices(
   timezone = "UTC",
   // Banks that can give a longer history (src/lib/plaid/history.ts offerFullHistory).
   fullHistory: ReadonlySet<string> = new Set(),
-  // Banks whose tap was refused lately, with the day it is offered again.
-  waiting: ReadonlyMap<string, Date> = new Map(),
+  // Banks whose tap was refused lately, with why and when it is offered again.
+  waiting: ReadonlyMap<string, RefusalWait> = new Map(),
 ): BankNotice[] {
   return items.flatMap((item): BankNotice[] => {
     const name = item.name ?? "Your bank";
@@ -112,13 +112,16 @@ export function bankNotices(
         action: "Get my full history",
         fullHistory: true,
       });
-    const again = waiting.get(item.id);
-    if (again && !fullHistory.has(item.id))
+    const wait = waiting.get(item.id);
+    if (wait && !fullHistory.has(item.id))
       notices.push({
         itemId: item.id,
         kind: "full_history_waiting",
         title: `Jane could not get the full history from ${name} yet`,
-        words: `The longer history did not line up with what Jane already holds, so nothing was changed. Jane will offer it again after ${momentLabel(again, timezone)}.`,
+        words:
+          wait.why === "read_differs"
+            ? `The longer history did not line up with what Jane already holds, so nothing was changed. Jane will offer it again after ${momentLabel(wait.until, timezone)}.`
+            : `The accounts you shared were not the same as the ones Jane already has from ${name}, several times today, so nothing was changed. You can try again after ${momentLabel(wait.until, timezone)}; pick the same accounts.`,
         action: null,
       });
     if (item.lastErrorCode)
