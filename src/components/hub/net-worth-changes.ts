@@ -5,6 +5,7 @@ import {
   CHANGE_EXPONENT,
   CHANGE_EXPONENT_MAX,
   CHANGE_FLOOR_CENTS,
+  BAR_FLOOR_PX,
   MEDIAN_BAR_SHARE,
   DAY_BARS_MAX_DAYS,
   WEEK_BARS_MAX_DAYS,
@@ -158,7 +159,48 @@ export function changeScale(
       last = row;
     }
   }
+  // Each side's biggest change is labelled too, rounded down to two figures, when there is room
+  // (so a side with bars always has a label, whatever the powers of ten leave). Its height on the
+  // scale is its own, so the label is true.
+  const reach = bars.reduce(
+    (m, b) => ({ up: Math.max(m.up, b.change), down: Math.max(m.down, -b.change) }),
+    { up: 0, down: 0 },
+  );
+  const clear = (cents: number) =>
+    [0, ...ticks].every((t) => Math.abs(y(cents) - y(t)) >= TICK_GAP_PX);
+  const high = roundDown(reach.up);
+  if (high > 0 && clear(high)) ticks.push(high);
+  const low = roundDown(reach.down);
+  if (low > 0 && clear(-low)) ticks.push(-low);
   return { exponent, y, zero: y(0), ticks: ticks.sort((p, q) => q - p) };
+}
+
+// Whole dollars, to two significant figures, rounded down: 840,200 cents is 840,000 ($8,400).
+function roundDown(cents: number): number {
+  if (cents < 100) return 0;
+  const step = Math.max(100, 10 ** (Math.floor(Math.log10(cents)) - 1));
+  return Math.floor(cents / step) * step;
+}
+
+// An axis label short enough for a phone: $950, $8.4k, $1.2M (the labels it is given are already
+// round, at most two figures).
+export function shortDollars(cents: number): string {
+  const d = Math.abs(cents) / 100;
+  const sign = cents < 0 ? "-" : "";
+  if (d < 1_000) return `${sign}$${Math.round(d)}`;
+  if (d < 1_000_000) return `${sign}$${Number((d / 1_000).toFixed(1))}k`;
+  return `${sign}$${Number((d / 1_000_000).toFixed(1))}M`;
+}
+
+// Where a bar is drawn: its top and height in pixels from its change. A change that is not zero is
+// at least BAR_FLOOR_PX tall, up from the zero line for a rise and down for a drop, so a small
+// change is never lost; a bigger change is never shorter than a smaller one. `floored` says the
+// bar is drawn taller than the scale makes it.
+export function barBox(scale: Pick<ChangeScale, "y" | "zero">, change: number) {
+  if (change === 0) return { top: scale.zero, h: 0, floored: false };
+  const exact = Math.abs(scale.y(change) - scale.zero);
+  const h = Math.max(BAR_FLOOR_PX, exact);
+  return { top: change > 0 ? scale.zero - h : scale.zero, h, floored: h > exact + 0.01 };
 }
 
 // The words for a bar: "Nov 3, 2026", "Week of Nov 2, 2026" or "November 2026".
