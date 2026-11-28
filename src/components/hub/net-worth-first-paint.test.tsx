@@ -21,6 +21,25 @@ describe("the net worth chart before the page wakes", () => {
     expect(html).toMatch(/<div[^>]*data-net-worth-plot=""[^>]*data-unmeasured=""/);
   });
 
+  // Founder, Nov 28: with a big step in view the small ones were flat lines. The line then says,
+  // in one sentence, that big jumps are drawn smaller; an ordinary view says nothing.
+  it("says so when a big step is drawn smaller so the small ones show, and only then", () => {
+    const day = (n: number) => new Date(Date.UTC(2026, 9, 1 + n)).toISOString().slice(0, 10);
+    const walk = (steps: number[]) => {
+      let c = 3_000_000;
+      return [3_000_000, ...steps].map((s, i) => ({ date: day(i), cents: i === 0 ? c : (c += s) }));
+    };
+    const small = [900, 13_800, -300, 4_500, -900, 12_800, 300, -13_800];
+    const big = renderToStaticMarkup(
+      <NetWorthChart points={walk([...small, 800_000, ...small])} />,
+    );
+    expect(big).toContain("Big jumps are drawn smaller here so small ones show.");
+    const ordinary = renderToStaticMarkup(
+      <NetWorthChart points={walk([2_000, 4_000, 6_000, -3_000, 5_000, -2_000, 4_000])} />,
+    );
+    expect(ordinary).not.toContain("drawn smaller");
+  });
+
   it("which keeps it out of sight, at a phone's height on a phone", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     expect(css).toMatch(/\.nw-box\[data-unmeasured\]\s*\{\s*visibility: hidden;/);
