@@ -51,7 +51,14 @@ import {
 } from "./net-worth-geometry";
 import { dayLabel, monthLabel } from "@/lib/day-label";
 import { CHART_VIEW_STORAGE_KEY } from "@/config/net-worth-changes";
-import { barLabel, bucketChanges, changeScale, type Bar } from "./net-worth-changes";
+import {
+  barBox,
+  barLabel,
+  bucketChanges,
+  changeScale,
+  shortDollars,
+  type Bar,
+} from "./net-worth-changes";
 
 // The home hub's net worth chart (founder request; docs/design/home-hub.md): the person's net
 // worth from their first day with Jane to today, as one clean line. A big number with the
@@ -452,8 +459,10 @@ export function NetWorthChart({
   const barScale = changes ? changeScale(bars, H, barEase.lo) : null;
   const barTicks = barFit?.ticks ?? [];
   // The bars keep the left edge for "$0" even when the figures are hidden.
+  // A phone's labels are short ($8.4k) so the bars keep the room.
+  const barText = narrow ? shortDollars : dollars;
   const gutter = changes
-    ? gutterFor(["$0", ...(figureShown ? barTicks.map(dollars) : [])])
+    ? gutterFor(["$0", ...(figureShown ? barTicks.map(barText) : [])])
     : figureShown
       ? gutterFor(ticks.map(dollars))
       : 0;
@@ -980,8 +989,7 @@ export function NetWorthChart({
                     >
                       {bars.map((b, k) => {
                         const gap = slot > 4 ? 1.5 : 0;
-                        const top = Math.min(barScale.y(b.change), barScale.zero);
-                        const h = Math.abs(barScale.y(b.change) - barScale.zero);
+                        const { top, h } = barBox(barScale, b.change);
                         return (
                           <rect
                             key={b.from}
@@ -1082,6 +1090,7 @@ export function NetWorthChart({
               <Scale
                 height={H}
                 ticks={changes ? barTicks : ticks}
+                format={changes ? barText : dollars}
                 y={changes && barScale ? barScale.y : y}
                 zero={changes && barScale ? barScale.zero : lo < 0 && hi > 0 ? y(0) : null}
                 zeroLeft={changes}
@@ -1182,6 +1191,9 @@ export function NetWorthChart({
               {barFit &&
                 barFit.exponent < 1 &&
                 " Bar heights are compressed so small and large changes both show; the labels are the real amounts."}
+              {barScale &&
+                bars.some((b) => barBox(barScale, b.change).floored) &&
+                " The smallest changes are drawn a little taller than they are so you can see them."}
             </p>
           )}
 
@@ -1514,7 +1526,10 @@ function Scale({
   zero,
   zeroLeft,
   amounts,
+  format,
 }: {
+  // How a label's amount is written (a phone's Changes view is short: $8.4k).
+  format: (cents: number) => string;
   // Off while the figure is hidden: the labels would give it away.
   amounts: boolean;
   height: number;
@@ -1557,7 +1572,7 @@ function Scale({
               className={label}
               style={{ top: y(t) - 5, left: 2 }}
             >
-              {dollars(t)}
+              {format(t)}
             </span>
           ))}
     </div>

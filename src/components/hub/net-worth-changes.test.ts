@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { CHANGE_EXPONENT, DAY_BARS_MAX_DAYS, WEEK_BARS_MAX_DAYS } from "@/config/net-worth-changes";
+import { BAR_FLOOR_PX } from "@/config/net-worth-changes";
 import {
+  barBox,
   bucketChanges,
   changeExponent,
   changeScale,
   periodFor,
+  shortDollars,
   squash,
   barLabel,
 } from "./net-worth-changes";
@@ -117,6 +120,8 @@ describe("the changes scale", () => {
     expect(big.exponent).toBeLessThan(1);
     expect(big.ticks.length).toBeGreaterThanOrEqual(2);
     for (const t of big.ticks) {
+      // A power of ten, or a side's biggest change ($18,000 down, $9,000 up).
+      if (Math.abs(t) === 1_800_000 || Math.abs(t) === 900_000) continue;
       expect(Math.log10(Math.abs(t) / 100) % 1).toBeCloseTo(0, 9);
       expect(Math.abs(big.y(t) - big.zero)).toBeGreaterThanOrEqual(18);
     }
@@ -165,5 +170,56 @@ describe("the changes scale", () => {
     expect(height(equal, 5_000)).toBeGreaterThan(50);
     expect(squash(0)).toBe(0);
     expect(squash(-5_000)).toBe(-squash(5_000));
+  });
+
+  it("labels both sides of zero at any height, each at a true, uncrowded height", () => {
+    // Two huge months and many tiny ones, on a short chart: no power of ten may fit, yet each side
+    // with bars gets a label.
+    const months = [-840_200, 832_000, 300, -400, 1_200, -2_500, 800].map(bar);
+    for (const h of [90, 120, 190, 260]) {
+      const s = changeScale(months, h);
+      expect(s.ticks.some((t) => t > 0)).toBe(true);
+      expect(s.ticks.some((t) => t < 0)).toBe(true);
+      for (const t of s.ticks) expect(Math.abs(s.y(t) - s.zero)).toBeGreaterThanOrEqual(18);
+      for (let i = 1; i < s.ticks.length; i++) {
+        expect(Math.abs(s.y(s.ticks[i - 1]) - s.y(s.ticks[i]))).toBeGreaterThanOrEqual(18);
+      }
+    }
+    // The biggest change on each side is labelled when there is room: rounded down to two figures.
+    expect(changeScale(months, 260).ticks).toEqual(expect.arrayContaining([830_000, -840_000]));
+    // Only one side has bars: only that side is labelled.
+    expect(changeScale([5_000, 9_000].map(bar), 190).ticks.every((t) => t > 0)).toBe(true);
+  });
+});
+
+describe("barBox", () => {
+  const scale = { zero: 100, y: (c: number) => 100 - c / 100 / 10 };
+  it("draws no bar for no change", () => {
+    expect(barBox(scale, 0)).toEqual({ top: 100, h: 0, floored: false });
+  });
+  it("draws every other change at least the floor tall, up for a rise and down for a drop", () => {
+    const up = barBox(scale, 300);
+    expect(up.h).toBe(BAR_FLOOR_PX);
+    expect(up.top + up.h).toBe(100);
+    expect(up.floored).toBe(true);
+    const down = barBox(scale, -300);
+    expect(down.top).toBe(100);
+    expect(down.h).toBe(BAR_FLOOR_PX);
+  });
+  it("leaves a tall bar as the scale draws it, and never draws a bigger change shorter", () => {
+    expect(barBox(scale, 50_000)).toEqual({ top: 50, h: 50, floored: false });
+    const sizes = [100, 300, 900, 4_000, 30_000, 90_000].map((c) => barBox(scale, -c).h);
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+  });
+});
+
+describe("shortDollars", () => {
+  it("writes a phone's labels short and true", () => {
+    expect(shortDollars(0)).toBe("$0");
+    expect(shortDollars(95_000)).toBe("$950");
+    expect(shortDollars(100_000)).toBe("$1k");
+    expect(shortDollars(-840_000)).toBe("-$8.4k");
+    expect(shortDollars(1_000_000)).toBe("$10k");
+    expect(shortDollars(250_000_000)).toBe("$2.5M");
   });
 });

@@ -22,5 +22,9 @@ export const MEDIAN_BAR_SHARE = 0.1;
 // in the middle, and a $2 wobble is not blown up into a cliff.
 export const CHANGE_FLOOR_CENTS = 5_000;
 
+// A change that is not zero is drawn at least this tall (pixels), so a $3 change in a view that
+// holds an $8,000 one can still be seen. A drawing floor only: the labels and hover stay exact.
+export const BAR_FLOOR_PX = 3;
+
 // Where the person's choice of view is remembered on this device.
 export const CHART_VIEW_STORAGE_KEY = "jane.netWorthChart.view";

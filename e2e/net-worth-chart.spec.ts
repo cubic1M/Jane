@@ -549,7 +549,9 @@ function expectOrdered(list: BarBox[]) {
   for (const a of real) {
     for (const b of real) {
       if (Math.abs(a.change) >= 12 * Math.abs(b.change)) {
-        expect(a.h).toBeGreaterThanOrEqual(3 * b.h * 0.97);
+        // A bar on the 3 px drawing floor is taller than its scale says, so only "not shorter".
+        if (b.h <= 3.01) expect(a.h).toBeGreaterThanOrEqual(b.h);
+        else expect(a.h).toBeGreaterThanOrEqual(3 * b.h * 0.97);
       }
     }
   }
@@ -609,7 +611,7 @@ test("the Changes view shows how big each period's move is: $9 and $138 differ w
   // The labels are real dollar amounts, powers of ten, both sides of zero.
   const texts = await chart.locator('[data-net-worth-scale="tick"]').allTextContents();
   expect(texts.length).toBeGreaterThanOrEqual(3);
-  for (const t of texts) expect(t).toMatch(/^[-−]?\$(10|100|1,000|10,000|100,000)$/);
+  for (const t of texts) expect(t).toMatch(/^[-−]?\$[\d,.]+[kM]?$/);
   expect(texts.some((t) => /^[-−]/.test(t))).toBe(true);
   expect(texts.some((t) => !/^[-−]/.test(t))).toBe(true);
 
@@ -695,6 +697,117 @@ test("the Changes view shows how big each period's move is: $9 and $138 differ w
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+// Founder, Nov 28 (fourth look): on a phone the Changes view showed only "$0" with ±$8,000 months,
+// and a $3 to $25 change was under a pixel. Axis labels at every width, and a drawing floor.
+const FOUNDERS_MONTHS = {
+  baseCents: 3_000_000,
+  days: 520,
+  moveMinCents: 100,
+  moveMaxCents: 900,
+  steps: [
+    { daysAgo: 300, cents: -840_200 },
+    { daysAgo: 150, cents: 832_000 },
+    { daysAgo: 20, cents: -12_800 },
+    { daysAgo: 12, cents: 13_800 },
+  ],
+};
+
+// "$8.4k", "-$1,000", "$950" in cents.
+function labelCents(text: string): number {
+  const m = /^([-−])?\$([\d,.]+)([kM])?$/.exec(text.trim());
+  if (!m) throw new Error(`not a dollar label: ${text}`);
+  const unit = m[3] === "k" ? 1_000 : m[3] === "M" ? 1_000_000 : 1;
+  return Math.round(Number(m[2].replaceAll(",", "")) * unit * 100) * (m[1] ? -1 : 1);
+}
+
+test("the Changes view labels both sides of zero and draws every real change at least 3 px, at any width", async ({
+  context,
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  const user = await signedInUser("user");
+  userId = user.userId;
+  await signInWith(context, user.sessionToken, baseURL);
+  await seedHistory(user.userId, FOUNDERS_MONTHS);
+  await page.goto("/home");
+  const chart = page.locator("[data-net-worth-chart]");
+  await expect(chart).toBeVisible();
+  await chart.locator("[data-show-value]").click();
+  await chart.getByRole("button", { name: "Changes" }).click();
+  const caption = chart.locator("[data-net-worth-caption]");
+
+  for (const range of ["ALL", "1Y", "3M", "1M"]) {
+    await chart
+      .getByRole("group", { name: "Range" })
+      .getByRole("button", { name: new RegExp(`^${range}`) })
+      .click();
+    await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(10);
+    await settled(chart);
+    const { list } = await bars(chart);
+
+    // The zero line and a real amount above and below it, in order of height, none crowded.
+    const labels = await chart
+      .locator('[data-net-worth-scale="tick"]')
+      .evaluateAll((els) =>
+        els.map((e) => ({ text: e.textContent ?? "", top: e.getBoundingClientRect().top })),
+      );
+    expect(labels.length, `${range} labels`).toBeGreaterThanOrEqual(2);
+    const cents = labels.map((l) => labelCents(l.text));
+    expect(cents.some((c) => c > 0)).toBe(true);
+    expect(cents.some((c) => c < 0)).toBe(true);
+    const byHeight = [...labels.keys()].sort((p, q) => labels[p].top - labels[q].top);
+    for (let i = 1; i < byHeight.length; i++) {
+      expect(cents[byHeight[i - 1]]).toBeGreaterThan(cents[byHeight[i]]);
+      expect(labels[byHeight[i]].top - labels[byHeight[i - 1]].top).toBeGreaterThanOrEqual(10);
+    }
+    // No label is bigger than the biggest bar of its side: the labels are real amounts.
+    const rise = Math.max(...list.map((b) => b.change));
+    const drop = Math.max(...list.map((b) => -b.change));
+    expect(Math.max(...cents)).toBeLessThanOrEqual(rise);
+    expect(-Math.min(...cents)).toBeLessThanOrEqual(drop);
+    await expect(chart.locator('[data-net-worth-scale="zero"]')).toHaveText("$0");
+    // A phone's labels are short.
+    if (isMobile) for (const l of labels) expect(l.text.length).toBeLessThanOrEqual(6);
+
+    // The floor: every real change is at least 3 px, a zero change nothing, bigger is never shorter.
+    for (const b of list) {
+      if (b.change === 0) expect(b.h).toBe(0);
+      else expect(b.h, `${range} ${b.change}`).toBeGreaterThanOrEqual(2.99);
+    }
+    const real = list
+      .filter((b) => b.change !== 0)
+      .sort((p, q) => Math.abs(p.change) - Math.abs(q.change));
+    for (let i = 1; i < real.length; i++) {
+      expect(real[i].h).toBeGreaterThanOrEqual(real[i - 1].h - 0.01);
+    }
+    // Rises sit above the zero line, drops under it.
+    const plotTop = await chart
+      .locator("[data-net-worth-plot]")
+      .evaluate((p) => p.getBoundingClientRect().top);
+    const zero = await chart
+      .locator("[data-net-worth-zero]")
+      .evaluate((e, top) => e.getBoundingClientRect().top - top, plotTop);
+    for (const b of real) {
+      if (b.change > 0) expect(b.bottom).toBeLessThanOrEqual(zero + 1);
+      else expect(b.top).toBeGreaterThanOrEqual(zero - 1);
+    }
+    // The caption stays true, and says when small changes are drawn larger.
+    await expect(caption).toContainText("labels are the real amounts");
+    if (real.some((b) => b.h < 3.5)) await expect(caption).toContainText("drawn a little taller");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, `${range} overflow`).toBeLessThanOrEqual(0);
+  }
+
+  // Hover or tap still says the exact amount, not the drawn height.
+  await chart.locator("[data-net-worth-plot]").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(chart.locator("[data-net-worth-step]")).toContainText(/[+−]\$[\d,]+ that day/);
 });
 
 // Founder, Nov 28: the line's readout shows the day's change as well as the level.
