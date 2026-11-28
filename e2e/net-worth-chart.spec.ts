@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
-import { SMALL_MOVES_PERSON, seedHistory } from "./chart-people";
+import { E2E_DATABASE_URL, addPayment, deleteUser, signedInUser } from "./db";
+import { SMALL_MOVES_PERSON, founderBalances, seedBalances, seedHistory } from "./chart-people";
 import { signInWith } from "./session";
 import { demoPerson } from "./demo-person";
 import { expectMarchingLine } from "./marching";
@@ -507,4 +507,157 @@ test("zooming into the quiet stretch between two big moves refits the axis; Rese
   // Page scrolling stays: a vertical swipe is not taken by the chart (touch-action).
   const action = await plot.evaluate((el) => getComputedStyle(el).touchAction);
   expect(action).toContain("pan-y");
+});
+
+// Founder, Nov 28 (the line, again): "it didn't show each transaction as a flat line when you
+// zoomed in because it was overshadowed by a larger transaction". With an $8,000 day in view, a
+// $9 step and a $138 step are both visibly steps, and different; the chart is the line only.
+const FOUNDER_DAYS = founderBalances();
+
+// The line's vertices, [x, y] each (one per day while the days in view are fewer than the pixels).
+const lineVertices = (chart: Locator) =>
+  chart
+    .locator("path.nw-line")
+    .evaluate((p) =>
+      [...(p.getAttribute("d") ?? "").matchAll(/[ML]([\d.-]+),([\d.-]+)/g)].map((m) => [
+        Number(m[1]),
+        Number(m[2]),
+      ]),
+    );
+
+// The drawn height of each step, by its size in dollars, for the days in view (a run of
+// consecutive days: found by matching the line's ups and downs to the balances').
+function stepHeights(vs: number[][]): Record<string, number> {
+  const k = vs.length;
+  for (let s = 0; s + k <= FOUNDER_DAYS.length; s++) {
+    let ok = true;
+    for (let i = 1; i < k && ok; i++) {
+      const dv = FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1];
+      if (Math.sign(dv) !== Math.sign(Math.round((vs[i - 1][1] - vs[i][1]) * 100) / 100))
+        ok = false;
+    }
+    if (!ok) continue;
+    const out: Record<string, number> = {};
+    for (let i = 1; i < k; i++) {
+      const key = String(Math.abs(FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1]) / 100);
+      out[key] = Math.min(out[key] ?? Infinity, Math.abs(vs[i - 1][1] - vs[i][1]));
+    }
+    return out;
+  }
+  throw new Error("the line's days were not found in the balances");
+}
+
+test("a $9 step and a $138 step both show beside an $8,000 one; the chart is only the line", async ({
+  context,
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  else await page.setViewportSize({ width: 1280, height: 800 });
+  const user = await signedInUser("user");
+  userId = user.userId;
+  await signInWith(context, user.sessionToken, baseURL);
+  await seedBalances(user.userId, FOUNDER_DAYS);
+  // Movements around the +$8,000 day, so there are dots to open there.
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  for (const [ago, cents] of [
+    [62, 900],
+    [61, 13_800],
+    [59, 4_500],
+  ]) {
+    await addPayment(user.userId, {
+      date: day(ago),
+      amountCents: cents,
+      description: "Corner Cafe",
+    });
+  }
+  await page.goto("/home");
+  const chart = page.locator("[data-net-worth-chart]");
+  await expect(chart).toBeVisible();
+
+  // Only the line: no Changes switch, no bars, anywhere on the page.
+  await expect(page.getByRole("button", { name: "Changes" })).toHaveCount(0);
+  await expect(chart.locator("rect[data-net-worth-bar]")).toHaveCount(0);
+  await expect(chart.locator("path.nw-line")).toHaveCount(1);
+  // Hidden figures: no amounts on the scale, the line the same.
+  await expect(chart.locator('[data-net-worth-scale="tick"]')).toHaveCount(0);
+  await chart.locator("[data-show-value]").click();
+  await chart.getByRole("group", { name: "Range" }).getByRole("button", { name: /^3M/ }).click();
+  await expect(chart.locator('[data-net-worth-scale="tick"]').first()).toBeVisible();
+
+  // Zoom into the days around the big one: a drag on a computer, a pinch on a phone.
+  const plot = chart.locator("[data-net-worth-plot]");
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeGreaterThan(60);
+  const all = await lineVertices(chart);
+  const bigAt = all.length - 1 - 60;
+  const box = (await plot.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const a = box.x + all[Math.max(0, bigAt - 5)][0];
+  const b = box.x + all[Math.min(all.length - 1, bigAt + 5)][0];
+  if (isMobile) {
+    const mid = (a + b) / 2;
+    const touch = (type: string, id: number, clientX: number) =>
+      plot.dispatchEvent(type, { pointerType: "touch", pointerId: id, clientX, clientY: y });
+    await touch("pointerdown", 1, mid - 3);
+    await touch("pointerdown", 2, mid + 3);
+    await touch("pointermove", 1, a);
+    await touch("pointermove", 2, b);
+    await touch("pointerup", 1, a);
+    await touch("pointerup", 2, b);
+  } else {
+    await page.mouse.move(a, y);
+    await page.mouse.down();
+    await page.mouse.move((a + b) / 2, y, { steps: 6 });
+    await page.mouse.move(b, y, { steps: 6 });
+    await page.mouse.up();
+  }
+  const reset = chart.locator("[data-net-worth-reset]");
+  await expect(reset).toBeVisible();
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeLessThan(30);
+  await expect(chart.locator("[data-net-worth-note]")).toHaveText(
+    "Big jumps are drawn smaller here so small ones show.",
+  );
+
+  // Every real step is at least the floor tall (4 px, 3 on a phone), the $138 step clearly taller
+  // than the $9 one, the $8,000 one the tallest.
+  const heights = stepHeights(await lineVertices(chart));
+  const floor = isMobile ? 3 : 4;
+  expect(heights["8000"]).toBeDefined();
+  for (const [dollars, px] of Object.entries(heights)) {
+    if (Number(dollars) >= 1) expect(px, `$${dollars} step`).toBeGreaterThanOrEqual(floor - 0.3);
+  }
+  const tallest = Math.max(...Object.values(heights));
+  expect(heights["8000"]).toBe(tallest);
+  if (heights["9"] && heights["138"])
+    expect(heights["138"]).toBeGreaterThanOrEqual(2.5 * heights["9"]);
+  if (heights["45"] && heights["138"]) expect(heights["138"]).toBeGreaterThan(heights["45"]);
+
+  // The dots are still there, on the line, and a click opens where the money went.
+  const dots = chart.locator("[data-net-worth-dots]");
+  await expect(dots).toBeAttached();
+  await dots.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(chart.locator("[data-net-worth-event-card]")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The scale's labels stay clear of the line, Reset goes back, nothing scrolls sideways.
+  const clear = await plot.evaluate((el) => {
+    const left = el.getBoundingClientRect().left;
+    const d = el.querySelector("path.nw-line")?.getAttribute("d") ?? "";
+    const firstX = Number(/^M([\d.-]+),/.exec(d)?.[1]);
+    const rights = [...el.querySelectorAll('[data-net-worth-scale="tick"]')].map(
+      (t) => t.getBoundingClientRect().right - left,
+    );
+    return firstX - Math.max(...rights);
+  });
+  expect(clear).toBeGreaterThanOrEqual(0);
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeGreaterThan(60);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

@@ -49,6 +49,8 @@ import {
   scaleAt,
   type ChartScale,
 } from "./net-worth-geometry";
+import { warpScale, warpTicks } from "./net-worth-warp";
+import { WARP_NOTE } from "@/config/net-worth-scale";
 import { dayLabel } from "@/lib/day-label";
 
 // The home hub's net worth chart (founder request; docs/design/home-hub.md): the person's net
@@ -397,12 +399,25 @@ export function NetWorthChart({
   const { lo, hi } = eased;
   // The axis labels (the target fit's, so the line does not shift as the scale eases), and the
   // room at the left they need while the figures are shown.
-  const ticks = niceTicks(fit.lo, fit.hi);
+  // When a big step in view would flatten the small ones, the heights follow net-worth-warp.ts
+  // (a monotone map, straight between values); otherwise the plain fit above, as ever.
+  const warp = useMemo(
+    () =>
+      warpScale(
+        points.slice(win.from, win.to + 1).map((p) => p.cents),
+        H,
+        narrow,
+      ),
+    [points, win.from, win.to, H, narrow],
+  );
+  const ticks = warp ? warpTicks(warp, H) : niceTicks(fit.lo, fit.hi);
   const gutter = figureShown ? gutterFor(ticks.map(dollars)) : 0;
   // A pointer's place across the days (0 to 1), left of the gutter being the first day.
   const shareOf = (clientX: number, r: { left: number; width: number }) =>
     Math.min(1, Math.max(0, (clientX - r.left - gutter) / Math.max(1, r.width - gutter)));
-  const { x, y } = scaleAt(eased, values.length, width, H, gutter);
+  const linear = scaleAt(eased, values.length, width, H, gutter);
+  const x = linear.x;
+  const y = warp ? warp.y : linear.y;
   const scale: ChartScale = { ...fit, lo, hi, x, y };
   const yDay = (i: number) => y(shown[i].cents);
 
@@ -981,6 +996,12 @@ export function NetWorthChart({
               )}
             </div>
           </div>
+
+          {warp && (
+            <p data-net-worth-note="" className="text-xs text-zinc-600 dark:text-zinc-400">
+              {WARP_NOTE}
+            </p>
+          )}
 
           {expanded && (
             <Brush
