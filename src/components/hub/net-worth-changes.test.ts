@@ -128,7 +128,7 @@ describe("the changes scale", () => {
     // A quiet stretch is linear: even steps, in the range of the bars.
     const quiet = changeScale([-900, 13_800, 6_000].map(bar), 260);
     expect(quiet.exponent).toBe(1);
-    expect(quiet.ticks).toEqual([12_000, 8_000, 4_000]);
+    expect(quiet.ticks).toEqual([12_000, 8_000, 4_000, -900]); // -$9 is the drop side's label
   });
 
   it("picks the exponent from the bars: linear when the typical bar reads, down to the floor when not", () => {
@@ -170,6 +170,27 @@ describe("the changes scale", () => {
     expect(height(equal, 5_000)).toBeGreaterThan(50);
     expect(squash(0)).toBe(0);
     expect(squash(-5_000)).toBe(-squash(5_000));
+  });
+
+  it("labels a small side too: rises to $1,400, drops only to -$137, on a phone", () => {
+    const days = [140_000, 90_000, 60_000, 40_000, 25_000, 9_000, -13_700, -4_000, -900, 3_000].map(
+      bar,
+    );
+    for (const h of [120, 160, 190, 260]) {
+      const s = changeScale(days, h);
+      expect(s.ticks.some((t) => t > 0)).toBe(true);
+      expect(
+        s.ticks.some((t) => t < 0),
+        `height ${h}`,
+      ).toBe(true);
+      // The labels' boxes (10 px tall, at labelTop) never touch each other or the "$0" label
+      // (just under the zero line), and stay inside the chart.
+      const boxes = [...s.ticks.map((t) => s.labelTop(t)), s.zero + 2].sort((a, b) => a - b);
+      for (let i = 1; i < boxes.length; i++)
+        expect(boxes[i] - boxes[i - 1]).toBeGreaterThanOrEqual(10);
+      expect(boxes[0]).toBeGreaterThanOrEqual(0);
+      expect(boxes[boxes.length - 1] + 10).toBeLessThanOrEqual(h);
+    }
   });
 
   it("labels both sides of zero at any height, each at a true, uncrowded height", () => {

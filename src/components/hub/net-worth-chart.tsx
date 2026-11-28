@@ -1091,6 +1091,7 @@ export function NetWorthChart({
                 height={H}
                 ticks={changes ? barTicks : ticks}
                 format={changes ? barText : dollars}
+                top={changes && barScale ? barScale.labelTop : (t: number) => y(t) - 5}
                 y={changes && barScale ? barScale.y : y}
                 zero={changes && barScale ? barScale.zero : lo < 0 && hi > 0 ? y(0) : null}
                 zeroLeft={changes}
@@ -1188,12 +1189,9 @@ export function NetWorthChart({
           {changes && (
             <p data-net-worth-caption="" className="text-xs text-zinc-600 dark:text-zinc-400">
               One bar per {bars[0]?.period ?? "day"}: how much net worth went up or down.
-              {barFit &&
-                barFit.exponent < 1 &&
-                " Bar heights are compressed so small and large changes both show; the labels are the real amounts."}
               {barScale &&
-                bars.some((b) => barBox(barScale, b.change).floored) &&
-                " The smallest changes are drawn a little taller than they are so you can see them."}
+                (barScale.exponent < 1 || bars.some((b) => barBox(barScale, b.change).floored)) &&
+                " Small changes are drawn a little larger so you can see them; labels show real amounts."}
             </p>
           )}
 
@@ -1527,7 +1525,10 @@ function Scale({
   zeroLeft,
   amounts,
   format,
+  top,
 }: {
+  // The top of a label's box, in pixels, from its amount.
+  top: (cents: number) => number;
   // How a label's amount is written (a phone's Changes view is short: $8.4k).
   format: (cents: number) => string;
   // Off while the figure is hidden: the labels would give it away.
@@ -1570,7 +1571,7 @@ function Scale({
               key={t}
               data-net-worth-scale="tick"
               className={label}
-              style={{ top: y(t) - 5, left: 2 }}
+              style={{ top: top(t), left: 2 }}
             >
               {format(t)}
             </span>

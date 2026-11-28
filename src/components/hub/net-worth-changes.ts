@@ -91,6 +91,9 @@ export type ChangeScale = {
   // Axis labels, in cents, both sides of zero, the real amounts: even steps when linear, powers of
   // ten ($10, $100, $1,000 ...) when compressed.
   ticks: number[];
+  // The top of a label's 10 px box, in pixels: centred on its height, but never on the "$0" label
+  // under the zero line (a side whose bars are short has its label pushed clear of it).
+  labelTop: (cents: number) => number;
 };
 
 // The two extents (the biggest rise and the biggest drop, on the scale) and the span, with the
@@ -166,13 +169,24 @@ export function changeScale(
     (m, b) => ({ up: Math.max(m.up, b.change), down: Math.max(m.down, -b.change) }),
     { up: 0, down: 0 },
   );
+  // The label of a side's biggest change needs room from the other labels on its side only: next
+  // to the zero line it is pushed clear of "$0" (labelTop) rather than left out.
   const clear = (cents: number) =>
-    [0, ...ticks].every((t) => Math.abs(y(cents) - y(t)) >= TICK_GAP_PX);
+    ticks.every(
+      (t) => Math.sign(t) !== Math.sign(cents) || Math.abs(y(cents) - y(t)) >= TICK_GAP_PX,
+    );
   const high = roundDown(reach.up);
   if (high > 0 && clear(high)) ticks.push(high);
   const low = roundDown(reach.down);
   if (low > 0 && clear(-low)) ticks.push(-low);
-  return { exponent, y, zero: y(0), ticks: ticks.sort((p, q) => q - p) };
+  const zero = y(0);
+  const labelTop = (cents: number) =>
+    cents > 0
+      ? Math.max(0, Math.min(y(cents) - 5, zero - 12))
+      : cents < 0
+        ? Math.min(height - 10, Math.max(y(cents) - 5, zero + 13))
+        : zero + 2;
+  return { exponent, y, zero, ticks: ticks.sort((p, q) => q - p), labelTop };
 }
 
 // Whole dollars, to two significant figures, rounded down: 840,200 cents is 840,000 ($8,400).
