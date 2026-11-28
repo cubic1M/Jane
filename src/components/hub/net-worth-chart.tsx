@@ -47,6 +47,7 @@ import {
   niceTicks,
   gutterFor,
   scaleAt,
+  zeroGuide,
   type ChartScale,
 } from "./net-worth-geometry";
 import { warpScale, warpTicks } from "./net-worth-warp";
@@ -905,7 +906,7 @@ export function NetWorthChart({
                 height={H}
                 ticks={ticks}
                 y={y}
-                zero={lo < 0 && hi > 0 ? y(0) : null}
+                zero={zeroGuide(warp ?? { bottom: lo, top: hi }, y, H)}
                 amounts={figureShown}
               />
             </div>
@@ -1353,7 +1354,11 @@ function Scale({
             className="absolute right-0 left-0 border-t border-zinc-400 dark:border-zinc-500"
             style={{ top: zero }}
           />
-          <span data-net-worth-scale="zero" className={label} style={{ top: zero + 2, right: 2 }}>
+          <span
+            data-net-worth-scale="zero"
+            className={label}
+            style={{ top: zero + 12 > height ? zero - 12 : zero + 2, right: 2 }}
+          >
             $0
           </span>
         </>

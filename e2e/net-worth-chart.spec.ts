@@ -303,7 +303,14 @@ test("the axis fits what is on screen: ranges, zoom buttons, keys and the wheel 
     }
   };
   const fitsView = async () => {
-    await expect.poll(async () => (await axis(chart)).share).toBeGreaterThan(0.5);
+    // The scale eases to a fit for a moment, and a label waits off the chart meanwhile: read it
+    // once it has settled.
+    await expect
+      .poll(async () => {
+        const a = await axis(chart);
+        return a.share > 0.5 && a.ticks.length >= 3;
+      })
+      .toBe(true);
     const { ticks, texts } = await axis(chart);
     expect(ticks.length).toBeGreaterThanOrEqual(3);
     expect(ticks.length).toBeLessThanOrEqual(5);
