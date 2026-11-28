@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
-import { SMALL_MOVES_PERSON, seedHistory } from "./chart-people";
+import { E2E_DATABASE_URL, addPayment, deleteUser, signedInUser } from "./db";
+import { SMALL_MOVES_PERSON, founderBalances, seedBalances, seedHistory } from "./chart-people";
 import { signInWith } from "./session";
 import { demoPerson } from "./demo-person";
 import { expectMarchingLine } from "./marching";
@@ -509,324 +509,155 @@ test("zooming into the quiet stretch between two big moves refits the axis; Rese
   expect(action).toContain("pan-y");
 });
 
-// Founder, Nov 28 (third look): "9 dollar spending and 138 looks the same because compared to
-// networth it's only a flat line". The Changes view draws one bar per period of how much net worth
-// moved, on a compressed scale with the real amounts as labels, so a $9 bar and a $138 bar differ
-// without zooming and an $18,000 day does not flatten them.
-type BarBox = { change: number; h: number; top: number; bottom: number };
-async function bars(chart: Locator): Promise<{ list: BarBox[]; plot: number; period: string }> {
-  return chart.locator("[data-net-worth-plot]").evaluate((plot) => {
-    const top = plot.getBoundingClientRect().top;
-    const list = [...plot.querySelectorAll("rect[data-net-worth-bar]")].map((r) => {
-      const b = r.getBoundingClientRect();
-      return {
-        change: Number(r.getAttribute("data-change")),
-        h: b.height,
-        top: b.top - top,
-        bottom: b.bottom - top,
-      };
-    });
-    const period = plot.querySelector("[data-net-worth-bars]")?.getAttribute("data-period") ?? "";
-    return { list, plot: plot.getBoundingClientRect().height, period };
-  });
-}
+// Founder, Nov 28 (the line, again): "it didn't show each transaction as a flat line when you
+// zoomed in because it was overshadowed by a larger transaction". With an $8,000 day in view, a
+// $9 step and a $138 step are both visibly steps, and different; the chart is the line only.
+const FOUNDER_DAYS = founderBalances();
 
-// The bars' scale has finished easing to its fit (the eased power equals the fitted one).
-async function settled(chart: Locator) {
-  await expect
-    .poll(async () =>
-      chart
-        .locator("[data-net-worth-bars]")
-        .evaluate((g) => g.getAttribute("data-exponent") === g.getAttribute("data-fit")),
-    )
-    .toBe(true);
-}
+// The line's vertices, [x, y] each (one per day while the days in view are fewer than the pixels).
+const lineVertices = (chart: Locator) =>
+  chart
+    .locator("path.nw-line")
+    .evaluate((p) =>
+      [...(p.getAttribute("d") ?? "").matchAll(/[ML]([\d.-]+),([\d.-]+)/g)].map((m) => [
+        Number(m[1]),
+        Number(m[2]),
+      ]),
+    );
 
-// Every pair of bars where one changed 12 times or more than the other: the bigger one is at least
-// 3 times taller (12 ** 0.45 is 3.06, the scale's own promise).
-function expectOrdered(list: BarBox[]) {
-  const real = list.filter((b) => b.change !== 0);
-  for (const a of real) {
-    for (const b of real) {
-      if (Math.abs(a.change) >= 12 * Math.abs(b.change)) {
-        // A bar on the 3 px drawing floor is taller than its scale says, so only "not shorter".
-        if (b.h <= 3.01) expect(a.h).toBeGreaterThanOrEqual(b.h);
-        else expect(a.h).toBeGreaterThanOrEqual(3 * b.h * 0.97);
-      }
+// The drawn height of each step, by its size in dollars, for the days in view (a run of
+// consecutive days: found by matching the line's ups and downs to the balances').
+function stepHeights(vs: number[][]): Record<string, number> {
+  const k = vs.length;
+  for (let s = 0; s + k <= FOUNDER_DAYS.length; s++) {
+    let ok = true;
+    for (let i = 1; i < k && ok; i++) {
+      const dv = FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1];
+      if (Math.sign(dv) !== Math.sign(Math.round((vs[i - 1][1] - vs[i][1]) * 100) / 100))
+        ok = false;
     }
+    if (!ok) continue;
+    const out: Record<string, number> = {};
+    for (let i = 1; i < k; i++) {
+      const key = String(Math.abs(FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1]) / 100);
+      out[key] = Math.min(out[key] ?? Infinity, Math.abs(vs[i - 1][1] - vs[i][1]));
+    }
+    return out;
   }
+  throw new Error("the line's days were not found in the balances");
 }
 
-test("the Changes view shows how big each period's move is: $9 and $138 differ with an $18,000 day in view", async ({
-  context,
-  page,
-  baseURL,
-  isMobile,
-}) => {
-  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
-  const user = await signedInUser("user");
-  userId = user.userId;
-  await signInWith(context, user.sessionToken, baseURL);
-  await seedHistory(user.userId, SMALL_MOVES_PERSON);
-  await page.goto("/home");
-  const chart = page.locator("[data-net-worth-chart]");
-  await expect(chart).toBeVisible();
-  await chart.locator("[data-show-value]").click();
-  const view = chart.getByRole("group", { name: "Chart view" });
-  // The line is the default.
-  await expect(view.getByRole("button", { name: "Net worth" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(chart.locator("path.nw-line")).toHaveCount(1);
-  await expect(chart.locator("rect[data-net-worth-bar]")).toHaveCount(0);
-
-  await view.getByRole("button", { name: "Changes" }).click();
-  await expect(view.getByRole("button", { name: "Changes" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(chart.locator("path.nw-line")).toHaveCount(0);
-  await expect(chart.locator("[data-net-worth-caption]")).toContainText(
-    "labels are the real amounts",
-  );
-
-  // ALL (150 days): a bar a week. The -$18,000 week is the tallest and inside the plot; every week
-  // with a real move is visible; no break marks, no clipping.
-  await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(15);
-  await settled(chart);
-  const all = await bars(chart);
-  expect(all.period).toBe("week");
-  const tallest = all.list.reduce((a, b) => (b.h > a.h ? b : a));
-  expect(tallest.change).toBeLessThan(-1_700_000);
-  expect(tallest.top).toBeGreaterThanOrEqual(0);
-  expect(tallest.bottom).toBeLessThanOrEqual(all.plot);
-  for (const b of all.list.filter((x) => Math.abs(x.change) >= 500)) {
-    expect(b.h).toBeGreaterThanOrEqual(Math.abs(b.change) >= 3_000 && !isMobile ? 3 : 2);
-  }
-  expectOrdered(all.list);
-  // The $18,000 week is in view: compressed, and the caption says so.
-  await expect(chart.locator("[data-net-worth-caption]")).toContainText("compressed");
-  await expect(page.locator("[data-net-worth-break]")).toHaveCount(0);
-  // The labels are real dollar amounts, powers of ten, both sides of zero.
-  const texts = await chart.locator('[data-net-worth-scale="tick"]').allTextContents();
-  expect(texts.length).toBeGreaterThanOrEqual(3);
-  for (const t of texts) expect(t).toMatch(/^[-−]?\$[\d,.]+[kM]?$/);
-  expect(texts.some((t) => /^[-−]/.test(t))).toBe(true);
-  expect(texts.some((t) => !/^[-−]/.test(t))).toBe(true);
-
-  // 3M: a bar a day (the +$9,000 day is in view, the -$18,000 one is not): every real day is
-  // plain, and the dollar-sized days differ by size.
-  await chart.getByRole("group", { name: "Range" }).getByRole("button", { name: /^3M/ }).click();
-  await expect.poll(async () => (await bars(chart)).period).toBe("day");
-  await settled(chart);
-  const days = await bars(chart);
-  for (const b of days.list.filter((x) => Math.abs(x.change) >= 500)) {
-    expect(b.h).toBeGreaterThanOrEqual(isMobile ? 2 : 3);
-  }
-  expectOrdered(days.list);
-
-  // The last month holds only ordinary days: the scale is linear (no compression, the caption
-  // says so) and a bar is as many times taller as the day is bigger.
-  await chart.getByRole("group", { name: "Range" }).getByRole("button", { name: /^1M/ }).click();
-  await expect(chart.locator("[data-net-worth-caption]")).not.toContainText("compressed");
-  await expect(chart.locator("[data-net-worth-caption]")).toContainText("One bar per day");
-  await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(20);
-  await settled(chart);
-  const month = (await bars(chart)).list.filter((b) => b.change !== 0);
-  const big = month.reduce((a, b) => (Math.abs(b.change) > Math.abs(a.change) ? b : a));
-  const small = month.reduce((a, b) => (Math.abs(b.change) < Math.abs(a.change) ? b : a));
-  expect(big.h / small.h).toBeGreaterThan((Math.abs(big.change) / Math.abs(small.change)) * 0.9);
-  expect(big.h / small.h).toBeLessThan((Math.abs(big.change) / Math.abs(small.change)) * 1.1);
-  await chart.getByRole("group", { name: "Range" }).getByRole("button", { name: /^3M/ }).click();
-  await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(60);
-
-  // Zoomed in the scale refits: the biggest day there fills much of the height.
-  const plot = chart.locator("[data-net-worth-plot]");
-  await plot.focus();
-  for (let i = 0; i < 4; i++) await page.keyboard.press("+");
-  await expect(chart.locator("[data-net-worth-reset]")).toBeVisible();
-  await expect.poll(async () => (await bars(chart)).list.length).toBeLessThan(25);
-  const quiet = await bars(chart);
-  expect(Math.max(...quiet.list.map((b) => b.h))).toBeGreaterThan(quiet.plot * 0.2);
-  await page.keyboard.press("0");
-
-  // A drag across bars zooms to exactly those bars (a computer).
-  if (!isMobile) {
-    const before = (await bars(chart)).list.length;
-    const box = (await plot.boundingBox())!;
-    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2, { steps: 6 });
-    await page.mouse.up();
-    await expect(chart.locator("[data-net-worth-reset]")).toBeVisible();
-    await expect.poll(async () => (await bars(chart)).list.length).toBeLessThan(before / 2);
-    await chart.locator("[data-net-worth-reset]").click();
-    await expect.poll(async () => (await bars(chart)).list.length).toBe(before);
-  }
-
-  // Arrow keys step bar by bar: the period, the change and the net worth at its end.
-  await plot.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(chart.locator("[data-net-worth-step]")).toContainText(/[+−]\$[\d,]+ that day/);
-  // One more to the right is the last bar (still selected); one more is back to today.
-  await page.keyboard.press("ArrowRight");
-  await expect(chart.locator("[data-net-worth-step]")).toBeVisible();
-  await page.keyboard.press("ArrowRight");
-  await expect(chart.locator("[data-net-worth-step]")).toHaveCount(0);
-  await page.keyboard.press("ArrowLeft");
-  await expect(chart.locator("[data-net-worth-change]")).toContainText(
-    /[A-Z][a-z]{2} \d{1,2}, \d{4}/,
-  );
-  await expect(chart.locator('[data-hub-number="net-worth"]')).toHaveText(/^-?\$[\d,]+$/);
-
-  // The choice is remembered on this device.
-  await page.reload();
-  await expect(chart).toBeVisible();
-  await expect(
-    chart.getByRole("group", { name: "Chart view" }).getByRole("button", { name: "Changes" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(15);
-  // And back to the line.
-  await chart.getByRole("button", { name: "Net worth", exact: true }).click();
-  await expect(chart.locator("path.nw-line")).toHaveCount(1);
-  await page.reload();
-  await expect(chart.locator("path.nw-line")).toHaveCount(1);
-  // No horizontal scroll on the page.
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-// Founder, Nov 28 (fourth look): on a phone the Changes view showed only "$0" with ±$8,000 months,
-// and a $3 to $25 change was under a pixel. Axis labels at every width, and a drawing floor.
-const FOUNDERS_MONTHS = {
-  baseCents: 3_000_000,
-  days: 520,
-  moveMinCents: 100,
-  moveMaxCents: 900,
-  steps: [
-    { daysAgo: 300, cents: -840_200 },
-    { daysAgo: 150, cents: 832_000 },
-    { daysAgo: 20, cents: -12_800 },
-    { daysAgo: 12, cents: 13_800 },
-  ],
-};
-
-// "$8.4k", "-$1,000", "$950" in cents.
-function labelCents(text: string): number {
-  const m = /^([-−])?\$([\d,.]+)([kM])?$/.exec(text.trim());
-  if (!m) throw new Error(`not a dollar label: ${text}`);
-  const unit = m[3] === "k" ? 1_000 : m[3] === "M" ? 1_000_000 : 1;
-  return Math.round(Number(m[2].replaceAll(",", "")) * unit * 100) * (m[1] ? -1 : 1);
-}
-
-test("the Changes view labels both sides of zero and draws every real change at least 3 px, at any width", async ({
+test("a $9 step and a $138 step both show beside an $8,000 one; the chart is only the line", async ({
   context,
   page,
   baseURL,
   isMobile,
 }) => {
   if (isMobile) await page.setViewportSize({ width: 375, height: 812 });
+  else await page.setViewportSize({ width: 1280, height: 800 });
   const user = await signedInUser("user");
   userId = user.userId;
   await signInWith(context, user.sessionToken, baseURL);
-  await seedHistory(user.userId, FOUNDERS_MONTHS);
+  await seedBalances(user.userId, FOUNDER_DAYS);
+  // Movements around the +$8,000 day, so there are dots to open there.
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  for (const [ago, cents] of [
+    [62, 900],
+    [61, 13_800],
+    [59, 4_500],
+  ]) {
+    await addPayment(user.userId, {
+      date: day(ago),
+      amountCents: cents,
+      description: "Corner Cafe",
+    });
+  }
   await page.goto("/home");
   const chart = page.locator("[data-net-worth-chart]");
   await expect(chart).toBeVisible();
+
+  // Only the line: no Changes switch, no bars, anywhere on the page.
+  await expect(page.getByRole("button", { name: "Changes" })).toHaveCount(0);
+  await expect(chart.locator("rect[data-net-worth-bar]")).toHaveCount(0);
+  await expect(chart.locator("path.nw-line")).toHaveCount(1);
+  // Hidden figures: no amounts on the scale, the line the same.
+  await expect(chart.locator('[data-net-worth-scale="tick"]')).toHaveCount(0);
   await chart.locator("[data-show-value]").click();
-  await chart.getByRole("button", { name: "Changes" }).click();
-  const caption = chart.locator("[data-net-worth-caption]");
+  await chart.getByRole("group", { name: "Range" }).getByRole("button", { name: /^3M/ }).click();
+  await expect(chart.locator('[data-net-worth-scale="tick"]').first()).toBeVisible();
 
-  for (const range of ["ALL", "1Y", "3M", "1M"]) {
-    await chart
-      .getByRole("group", { name: "Range" })
-      .getByRole("button", { name: new RegExp(`^${range}`) })
-      .click();
-    await expect.poll(async () => (await bars(chart)).list.length).toBeGreaterThan(10);
-    await settled(chart);
-    const { list } = await bars(chart);
-
-    // The zero line and a real amount above and below it, in order of height, none crowded.
-    const labels = await chart
-      .locator('[data-net-worth-scale="tick"]')
-      .evaluateAll((els) =>
-        els.map((e) => ({ text: e.textContent ?? "", top: e.getBoundingClientRect().top })),
-      );
-    expect(labels.length, `${range} labels`).toBeGreaterThanOrEqual(2);
-    const cents = labels.map((l) => labelCents(l.text));
-    expect(cents.some((c) => c > 0)).toBe(true);
-    expect(cents.some((c) => c < 0)).toBe(true);
-    const byHeight = [...labels.keys()].sort((p, q) => labels[p].top - labels[q].top);
-    for (let i = 1; i < byHeight.length; i++) {
-      expect(cents[byHeight[i - 1]]).toBeGreaterThan(cents[byHeight[i]]);
-      expect(labels[byHeight[i]].top - labels[byHeight[i - 1]].top).toBeGreaterThanOrEqual(10);
-    }
-    // No label is bigger than the biggest bar of its side: the labels are real amounts.
-    const rise = Math.max(...list.map((b) => b.change));
-    const drop = Math.max(...list.map((b) => -b.change));
-    expect(Math.max(...cents)).toBeLessThanOrEqual(rise);
-    expect(-Math.min(...cents)).toBeLessThanOrEqual(drop);
-    await expect(chart.locator('[data-net-worth-scale="zero"]')).toHaveText("$0");
-    // A phone's labels are short.
-    if (isMobile) for (const l of labels) expect(l.text.length).toBeLessThanOrEqual(6);
-
-    // The floor: every real change is at least 3 px, a zero change nothing, bigger is never shorter.
-    for (const b of list) {
-      if (b.change === 0) expect(b.h).toBe(0);
-      else expect(b.h, `${range} ${b.change}`).toBeGreaterThanOrEqual(2.99);
-    }
-    const real = list
-      .filter((b) => b.change !== 0)
-      .sort((p, q) => Math.abs(p.change) - Math.abs(q.change));
-    for (let i = 1; i < real.length; i++) {
-      expect(real[i].h).toBeGreaterThanOrEqual(real[i - 1].h - 0.01);
-    }
-    // Rises sit above the zero line, drops under it.
-    const plotTop = await chart
-      .locator("[data-net-worth-plot]")
-      .evaluate((p) => p.getBoundingClientRect().top);
-    const zero = await chart
-      .locator("[data-net-worth-zero]")
-      .evaluate((e, top) => e.getBoundingClientRect().top - top, plotTop);
-    for (const b of real) {
-      if (b.change > 0) expect(b.bottom).toBeLessThanOrEqual(zero + 1);
-      else expect(b.top).toBeGreaterThanOrEqual(zero - 1);
-    }
-    // The caption stays true, and says when small changes are drawn larger.
-    await expect(caption).toContainText("labels are the real amounts");
-    if (real.some((b) => b.h < 3.5)) await expect(caption).toContainText("drawn a little taller");
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow, `${range} overflow`).toBeLessThanOrEqual(0);
-  }
-
-  // Hover or tap still says the exact amount, not the drawn height.
-  await chart.locator("[data-net-worth-plot]").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(chart.locator("[data-net-worth-step]")).toContainText(/[+−]\$[\d,]+ that day/);
-});
-
-// Founder, Nov 28: the line's readout shows the day's change as well as the level.
-test("scrubbing the net worth line shows that day's change", async ({
-  context,
-  page,
-  baseURL,
-  isMobile,
-}) => {
-  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
-  const user = await signedInUser("user");
-  userId = user.userId;
-  await signInWith(context, user.sessionToken, baseURL);
-  await seedHistory(user.userId, SMALL_MOVES_PERSON);
-  await page.goto("/home");
-  const chart = page.locator("[data-net-worth-chart]");
-  await chart.locator("[data-show-value]").click();
+  // Zoom into the days around the big one: a drag on a computer, a pinch on a phone.
   const plot = chart.locator("[data-net-worth-plot]");
-  await plot.focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(chart.locator("[data-net-worth-step]")).toContainText(/[+−]\$[\d,]+ that day/);
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeGreaterThan(60);
+  const all = await lineVertices(chart);
+  const bigAt = all.length - 1 - 60;
+  const box = (await plot.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const a = box.x + all[Math.max(0, bigAt - 5)][0];
+  const b = box.x + all[Math.min(all.length - 1, bigAt + 5)][0];
+  if (isMobile) {
+    const mid = (a + b) / 2;
+    const touch = (type: string, id: number, clientX: number) =>
+      plot.dispatchEvent(type, { pointerType: "touch", pointerId: id, clientX, clientY: y });
+    await touch("pointerdown", 1, mid - 3);
+    await touch("pointerdown", 2, mid + 3);
+    await touch("pointermove", 1, a);
+    await touch("pointermove", 2, b);
+    await touch("pointerup", 1, a);
+    await touch("pointerup", 2, b);
+  } else {
+    await page.mouse.move(a, y);
+    await page.mouse.down();
+    await page.mouse.move((a + b) / 2, y, { steps: 6 });
+    await page.mouse.move(b, y, { steps: 6 });
+    await page.mouse.up();
+  }
+  const reset = chart.locator("[data-net-worth-reset]");
+  await expect(reset).toBeVisible();
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeLessThan(30);
+  await expect(chart.locator("[data-net-worth-note]")).toHaveText(
+    "Big jumps are drawn smaller here so small ones show.",
+  );
+
+  // Every real step is at least the floor tall (4 px, 3 on a phone), the $138 step clearly taller
+  // than the $9 one, the $8,000 one the tallest.
+  const heights = stepHeights(await lineVertices(chart));
+  const floor = isMobile ? 3 : 4;
+  expect(heights["8000"]).toBeDefined();
+  for (const [dollars, px] of Object.entries(heights)) {
+    if (Number(dollars) >= 1) expect(px, `$${dollars} step`).toBeGreaterThanOrEqual(floor - 0.3);
+  }
+  const tallest = Math.max(...Object.values(heights));
+  expect(heights["8000"]).toBe(tallest);
+  if (heights["9"] && heights["138"])
+    expect(heights["138"]).toBeGreaterThanOrEqual(2.5 * heights["9"]);
+  if (heights["45"] && heights["138"]) expect(heights["138"]).toBeGreaterThan(heights["45"]);
+
+  // The dots are still there, on the line, and a click opens where the money went.
+  const dots = chart.locator("[data-net-worth-dots]");
+  await expect(dots).toBeAttached();
+  await dots.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(chart.locator("[data-net-worth-event-card]")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The scale's labels stay clear of the line, Reset goes back, nothing scrolls sideways.
+  const clear = await plot.evaluate((el) => {
+    const left = el.getBoundingClientRect().left;
+    const d = el.querySelector("path.nw-line")?.getAttribute("d") ?? "";
+    const firstX = Number(/^M([\d.-]+),/.exec(d)?.[1]);
+    const rights = [...el.querySelectorAll('[data-net-worth-scale="tick"]')].map(
+      (t) => t.getBoundingClientRect().right - left,
+    );
+    return firstX - Math.max(...rights);
+  });
+  expect(clear).toBeGreaterThanOrEqual(0);
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+  await expect.poll(async () => (await lineVertices(chart)).length).toBeGreaterThan(60);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

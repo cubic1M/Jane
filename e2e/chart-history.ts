@@ -51,3 +51,24 @@ export const SMALL_MOVES_PERSON: HistoryShape = {
     { daysAgo: 45, cents: 900_000 },
   ],
 };
+
+// Founder, Nov 28 (the line, again): weeks of days that move $3, $9, $45, $128 or $138, up or down,
+// with ONE +$8,000 day (60 days ago) and ONE -$8,400 day (200 days ago). Oldest first, ending
+// today. Deterministic.
+export function founderBalances(days = 400): number[] {
+  const sizes = [300, 900, 4_500, 12_800, 13_800];
+  let seed = 11;
+  const next = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const balances: number[] = [];
+  let balance = 3_000_000;
+  for (let i = 0; i <= days; i++) {
+    if (i === days - 60) balance += 800_000;
+    else if (i === days - 200) balance -= 840_000;
+    else balance += sizes[Math.floor(next() * sizes.length)] * (next() < 0.5 ? -1 : 1);
+    balances.push(balance);
+  }
+  return balances;
+}

@@ -39,6 +39,32 @@ const place = (from: number, to: number, width: number) => {
   });
 };
 
+describe("dots spread across a day", () => {
+  it("sit on the drawn line also when the scale is not a straight map of dollars (compressed)", () => {
+    // Two days, a big step between them, drawn on a bent map: heights are joined straight, so a
+    // dot between them is at the interpolated height, not the height of the interpolated dollars.
+    const two = [
+      { date: day(0), cents: 1_000_000 },
+      { date: day(1), cents: 1_800_000 },
+    ];
+    const bent = (v: number) => 300 - Math.sqrt(Math.max(0, v - 1_000_000)) / 10;
+    const dots = layoutDots({
+      events: [0, 1, 2].map((k) => ({ ...event(0, k), date: day(0) })),
+      days: two,
+      x: (i) => i * 400,
+      y: bent,
+    });
+    expect(dots.length).toBe(3);
+    for (const d of dots) {
+      const u = d.x / 400;
+      expect(d.y).toBeCloseTo(
+        bent(two[0].cents) + (bent(two[1].cents) - bent(two[0].cents)) * u,
+        6,
+      );
+    }
+  });
+});
+
 describe("every movement", () => {
   it("is every transaction: transfers between the person's own accounts included", () => {
     const base = {

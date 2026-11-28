@@ -126,7 +126,10 @@ export function layoutDots({
     const u = Math.min(last, Math.max(0, (px - x(0)) / step));
     const i = Math.floor(u);
     const j = Math.min(last, i + 1);
-    return y(days[i].cents + (days[j].cents - days[i].cents) * (u - i));
+    // Between the two days' heights, as the line is drawn (a scale that is not a straight map of
+    // dollars to height, like the compressed one, draws straight between them too).
+    const yi = y(days[i].cents);
+    return yi + (y(days[j].cents) - yi) * (u - i);
   };
   const raw: Dot[] = [];
   for (const [i, list] of [...byDay.entries()].sort((a, b) => a[0] - b[0])) {
