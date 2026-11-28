@@ -157,38 +157,53 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
   });
 
   afterAll(async () => {
+    // Only this suite's links (the test database is shared).
+    const ids = (await client.plaidItem.findMany({ where: { userId }, select: { id: true } })).map(
+      (i) => i.id,
+    );
     await client.auditLog.deleteMany({
-      where: { event: { startsWith: "plaid_history" }, targetType: "plaid_item" },
+      where: { event: { startsWith: "plaid_history" }, targetId: { in: [...ids, oldItem] } },
     });
     await client.user.deleteMany({ where: { id: userId } });
     await client.$disconnect();
     vi.unstubAllEnvs();
   });
 
+  // The move happens once, however the tests are selected or ordered.
+  let state: Promise<{
+    before: Awaited<ReturnType<typeof derived>>;
+    beforeChart: Awaited<ReturnType<typeof chart>>;
+    result: Awaited<ReturnType<typeof replaceWithFullHistory>>;
+    after: Awaited<ReturnType<typeof derived>>;
+    afterChart: Awaited<ReturnType<typeof chart>>;
+  }> | null = null;
+  const moved = () =>
+    (state ??= (async () => {
+      await rebuildPastBalances(userId, { client, now: NOW });
+      const before = await derived();
+      const beforeChart = await chart();
+      const result = await replaceWithFullHistory(
+        userId,
+        oldItem,
+        "public-sandbox-x",
+        "Slow Platypus Bank",
+        { client, api, sleep: async () => {} },
+        NOW,
+      );
+      // What the sync after the move does.
+      await rebuildPastBalances(userId, { client, now: NOW });
+      return { before, beforeChart, result, after: await derived(), afterChart: await chart() };
+    })());
+
   it("every day held before is still there, the days back to the later failing month end are added, the chart's change is the same", async () => {
-    await rebuildPastBalances(userId, { client, now: NOW });
-    const before = await derived();
-    const beforeChart = await chart();
+    const { before, beforeChart, result, after, afterChart } = await moved();
     // Before the move: June 1 to Nov 19, 172 days; the line starts June 1.
     expect(before[0]).toEqual(["2026-06-01", 170_000]);
     expect(before.at(-1)).toEqual(["2026-11-19", 150_000]);
     expect(before).toHaveLength(172);
     expect(beforeChart.points[0].date).toBe("2026-06-01");
     expect(beforeChart.flatNote).toBeNull();
-
-    const result = await replaceWithFullHistory(
-      userId,
-      oldItem,
-      "public-sandbox-x",
-      "Slow Platypus Bank",
-      { client, api, sleep: async () => {} },
-      NOW,
-    );
     expect(result).toMatchObject({ twins: 4, added: 4 });
-    // What the sync after the move does.
-    await rebuildPastBalances(userId, { client, now: NOW });
-    const after = await derived();
-    const afterChart = await chart();
 
     // 1. Nothing held before is gone or changed.
     const now = new Map(after);
@@ -212,6 +227,7 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
   });
 
   it("says so under the chart when a held-back account is carried flat before its first kept day", async () => {
+    await moved();
     // Another bank account with a real balance from 2025-06-01: the line now starts there, and the
     // checking account (whose own transactions reach back to March 2025) stands at its first known
     // value before January 1.
