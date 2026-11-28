@@ -29,16 +29,26 @@ export type PastAccount = { id: string; type: string; anchorDay: string; anchorC
 export type PastTransaction = { accountId: string; date: string; amountCents: number };
 export type PastBalance = { accountId: string; date: string; balanceCents: number };
 
-// Whether worked-back balances are believable (as src/lib/plaid/demo-history.ts): judged at month
-// ends, no bank account far overdrawn and no card owing less than nothing. If not, the transactions
-// don't explain the balance and the account gets no history.
-const credible = (balances: readonly PastBalance[], debt: boolean) =>
-  balances
-    .filter((b) => addDays(b.date, 1).endsWith("-01"))
-    .every((b) => b.balanceCents >= (debt ? 0 : DEMO_HISTORY_LOWEST_BANK_CENTS));
+// Whether a worked-back balance is believable (as src/lib/plaid/demo-history.ts): judged at month
+// ends, no bank account far overdrawn and no card owing less than nothing.
+const believable = (b: PastBalance, debt: boolean) =>
+  !addDays(b.date, 1).endsWith("-01") ||
+  b.balanceCents >= (debt ? 0 : DEMO_HISTORY_LOWEST_BANK_CENTS);
+
+// The days worth keeping, newest first as they are worked: from the anchor back to, but not
+// including, the newest month end that does not add up. Working back from the real balance is exact
+// for every day until the transactions stop explaining it, so those days are kept; older ones would be
+// guesses and are not written. Adding older months to a history (a longer read) therefore never
+// changes or removes a day that was already held: the days after the newest failing month end are
+// worked from the same balance and the same transactions either way.
+const upToFirstDoubt = (worked: readonly PastBalance[], debt: boolean) => {
+  const doubt = worked.findIndex((b) => !believable(b, debt));
+  return doubt === -1 ? worked : worked.slice(0, doubt);
+};
 
 // Each account's balance at the end of every day from the day before its first transaction to the
-// day before its anchor (the first day it has a real balance), oldest first. `oldest` is the first
+// day before its anchor (the first day it has a real balance), oldest first; an account whose
+// transactions stop adding up at a month end is given the days after that month end only. `oldest` is the first
 // day worth keeping: the daily job deletes snapshots older than the retention period counted back
 // from today, so older rows would only be made and removed again. Pure.
 export function workBackBalances(
@@ -66,7 +76,7 @@ export function workBackBalances(
       day = addDays(day, -1);
       worked.push({ accountId: a.id, date: day, balanceCents: balance });
     }
-    if (credible(worked, debt)) out.push(...worked.reverse());
+    out.push(...[...upToFirstDoubt(worked, debt)].reverse());
   }
   return out;
 }

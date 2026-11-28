@@ -173,5 +173,9 @@ export const LEGACY_POSTED_DAYS = 10;
 // After a refusal (plaid_history_refused) the tap is not offered for this many days for that link: each
 // tap makes a billed Item, and a hole in the new read does not close by trying again at once.
 export const REFUSAL_WAIT_DAYS = 7;
+// A refusal because the person shared other accounts at the bank (accounts_differ) starts no wait: they can
+// fix it by choosing the same accounts. To stop a retap making billed links without end, a link allows this
+// many such tries in 24 hours; then the tap is held back until the oldest of them is a day old.
+export const ACCOUNTS_DIFFER_TRIES_PER_DAY = 3;
 // The nightly job raises an ops event when a hidden link has failed to be removed at Plaid this many nights.
 export const REMOVAL_FAILURES_BEFORE_ALERT = 3;

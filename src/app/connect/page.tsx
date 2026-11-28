@@ -66,7 +66,7 @@ async function ConnectContent() {
     new Set([...histories.values()].filter((h) => h.offer).map((h) => h.itemId)),
     new Map(
       [...histories.values()].flatMap((h) =>
-        h.waitingUntil ? [[h.itemId, h.waitingUntil] as const] : [],
+        h.waiting ? [[h.itemId, h.waiting] as const] : [],
       ),
     ),
   );

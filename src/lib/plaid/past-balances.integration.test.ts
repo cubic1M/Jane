@@ -35,7 +35,7 @@ describe("workBackBalances", () => {
     ]);
   });
 
-  it("leaves investments and loans alone, and an account whose transactions don't explain it", () => {
+  it("leaves investments and loans alone, and keeps only the days after a month end the transactions don't explain", () => {
     const loan = { id: "loan", type: "loan", anchorDay: "2026-11-20", anchorCents: 500000 };
     expect(
       workBackBalances(
@@ -44,7 +44,8 @@ describe("workBackBalances", () => {
         "2000-01-01",
       ),
     ).toEqual([]);
-    // A card that would have owed less than nothing at a month end: no history.
+    // A card that would have owed less than nothing at the end of November: only the days after that
+    // month end are kept (December 1 to 4); November 30 and everything before it are guesses.
     const overpaid = { id: "c2", type: "credit", anchorDay: "2026-12-05", anchorCents: 1000 };
     expect(
       workBackBalances(
@@ -52,7 +53,13 @@ describe("workBackBalances", () => {
         [{ accountId: "c2", date: "2026-12-01", amountCents: 900_000 }],
         "2000-01-01",
       ),
-    ).toEqual([]);
+    ).toEqual(
+      ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map((date) => ({
+        accountId: "c2",
+        date,
+        balanceCents: 1000,
+      })),
+    );
   });
 
   it("never goes back further than the snapshots are kept", () => {
