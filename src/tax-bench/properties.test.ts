@@ -187,12 +187,57 @@ describe("the estimate, for any person", () => {
             socialSecurityWagesCents: base.income.socialSecurityWagesCents + more,
           },
         };
-        expect(beforeRefundable(estimateTaxes(raised))).toBeGreaterThanOrEqual(
-          beforeRefundable(estimateTaxes(base)),
-        );
+        const before = estimateTaxes(base);
+        const after = estimateTaxes(raised);
+        // One cent of give where the alternative minimum tax is in play, and only there: Form 6251
+        // line 10 is line 9 (the tentative minimum tax) less line 11 (the regular tax), two lines each
+        // rounded on its own, so a cent more of wages can round the regular tax up and the tentative
+        // tax not, and the difference falls a cent (the IRS lets every line round to the dollar, where the
+        // same step is a dollar). Nothing else may fall: see the fixed case below.
+        const give = Math.max(before.amtCents, after.amtCents) > 0 ? 1 : 0;
+        expect(beforeRefundable(after) + give).toBeGreaterThanOrEqual(beforeRefundable(before));
       }),
       RUNS,
     );
+  });
+
+  // The property's counterexample of Nov 28 (seed -890962189): head of household, four children,
+  // wages 5 cents, so the regular tax is all taken by the child credit and what is owed is the
+  // alternative minimum tax alone: 15 cents, then 14 with a cent more of wages.
+  it("fixed case: the one-cent step down is the AMT line's rounding, nothing else", () => {
+    const at = (wagesCents: number) =>
+      estimateTaxes({
+        ...inputOf(
+          2026,
+          "head_of_household",
+          {
+            wagesCents,
+            socialSecurityWagesCents: wagesCents,
+            interestCents: 6_531_714,
+            dividendsCents: 15,
+            rentalCents: -1,
+            retirementCents: 6_871_226,
+            unemploymentCents: 4,
+            socialSecurityBenefitsCents: 10,
+          },
+          {
+            childrenUnder17: 4,
+            mortgageInterestCents: 3_477_141,
+            charityCents: 3_114_679,
+            otherStateLocalTaxCents: 6,
+            amtPreferenceCents: 5_221_485,
+          },
+        ),
+      });
+    const [a, b] = [at(5), at(6)];
+    expect([a.incomeTaxCents, a.credits.childTaxCreditCents, a.amtCents]).toEqual([
+      803_295, 803_295, 15,
+    ]);
+    expect([b.incomeTaxCents, b.credits.childTaxCreditCents, b.amtCents]).toEqual([
+      803_296, 803_296, 14,
+    ]);
+    // Regular tax rose a cent (rounded), the tentative minimum tax did not: the AMT fell a cent.
+    expect(a.totalTaxCents - b.totalTaxCents).toBe(1);
   });
 });
 

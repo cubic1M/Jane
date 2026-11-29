@@ -1,0 +1,57 @@
+[
+  {
+    "id": "pub596-childless-dependent-gets-no-earned-income-credit",
+    "title": "Single, age 30, wages $9,000, someone else can claim the person as a dependent: no earned income credit",
+    "taxYear": 2026,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p596",
+      "where": "Publication 596 (Earned Income Credit, 2025 returns, read 2026-11-29), Rule 12 for filers with no qualifying child: you cannot be the dependent of another person"
+    },
+    "household": {
+      "filingStatus": "single",
+      "childrenUnder17": 0,
+      "otherDependants": 0,
+      "state": null
+    },
+    "income": {
+      "wagesCents": 900000,
+      "socialSecurityWagesCents": 900000
+    },
+    "extra": {
+      "age": 30,
+      "claimedAsDependent": true
+    },
+    "expected": {
+      "earnedIncomeCredit": 0
+    },
+    "note": "The same person with nobody claiming them gets the childless maximum, $664 (the next case)."
+  },
+  {
+    "id": "pub596-childless-not-a-dependent-gets-the-credit",
+    "title": "Single, age 30, wages $9,000, nobody claims the person: the childless credit, $664",
+    "taxYear": 2026,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p596",
+      "where": "Publication 596 (2025 returns, read 2026-11-29), Rules 1 to 11 and 12 to 14 for filers with no qualifying child; the 2026 maximum is in src/config/tax-params/us-2026.ts"
+    },
+    "household": {
+      "filingStatus": "single",
+      "childrenUnder17": 0,
+      "otherDependants": 0,
+      "state": null
+    },
+    "income": {
+      "wagesCents": 900000,
+      "socialSecurityWagesCents": 900000
+    },
+    "extra": {
+      "age": 30
+    },
+    "expected": {
+      "earnedIncomeCredit": 66400
+    },
+    "note": "9,000 x 7.65% = 688.50, over the $664 maximum, and income is under the phase-out start: $664."
+  }
+]
