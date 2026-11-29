@@ -107,6 +107,8 @@ function build(
   if (!holds(share)) return null;
   const rate = ((1 - share) * room) / ordinary; // px per cent in ordinary stretches
   const gapRate = (share * room) / bigTotal; // px per cent in a shortened gap (the same for all)
+  // A shortened gap is drawn shorter than its dollars, never longer: otherwise not these gaps.
+  if (gapRate > rate) return null;
   // Breakpoints from the bottom up: [value, pixels above the bottom].
   const knots: [number, number][] = [[v[0], 0]];
   for (const g of big) {

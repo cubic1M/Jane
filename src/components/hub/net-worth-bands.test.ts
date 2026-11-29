@@ -105,3 +105,21 @@ describe("views with nothing big stay linear", () => {
     expect(warpScale(drift, H, false)).toBeNull();
   });
 });
+
+describe("a shortened gap is never drawn longer than its dollars", () => {
+  it("a $300 gap among a wide ordinary span is not enlarged", () => {
+    // Days of $3 to $138 spread over about $10,000 of ordinary span with one $300 gap in it.
+    const values = [
+      ...Array.from({ length: 40 }, (_, i) => 3_000_000 + i * 25_000),
+      4_030_000,
+      ...Array.from({ length: 10 }, (_, i) => 4_030_000 + 1_000 + i * 900),
+    ];
+    const w = warpScale(values, 260, false);
+    if (w) {
+      const rate = Math.abs(w.y(3_000_000) - w.y(3_025_000)) / 25_000;
+      for (const g of w.gaps) {
+        expect(Math.abs(w.y(g.lo) - w.y(g.hi))).toBeLessThanOrEqual((g.hi - g.lo) * rate + 1e-6);
+      }
+    }
+  });
+});
