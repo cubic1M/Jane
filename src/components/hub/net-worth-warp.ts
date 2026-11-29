@@ -72,6 +72,8 @@ export function warpScale(values: readonly number[], height: number, phone: bool
   big.sort((p, q) => p.lo - q.lo);
   const bigTotal = big.reduce((a, b) => a + b.g, 0);
   const ordinary = span - bigTotal;
+  // Nothing but big gaps (no ordinary stretch to give the rest of the height): the plain fit.
+  if (ordinary <= 0) return null;
   // The tallest ordinary move (one that crosses no big gap).
   const crosses = (a: number, b: number) =>
     big.some((g) => Math.min(a, b) <= g.lo && Math.max(a, b) >= g.hi);
@@ -88,6 +90,10 @@ export function warpScale(values: readonly number[], height: number, phone: bool
     const rate = ((1 - share) * room) / ordinary;
     if ((share * room * smallest) / bigTotal > tallest * rate) break;
   }
+  // Even at the most share a shortened gap is not drawn taller than the tallest ordinary step: the
+  // jump could not be the tallest move, so the plain fit.
+  if ((share * room * smallest) / bigTotal <= tallest * (((1 - share) * room) / ordinary))
+    return null;
   const rate = ((1 - share) * room) / ordinary; // px per cent in ordinary stretches
   const gapRate = (share * room) / bigTotal; // px per cent in a shortened gap (the same for all)
   // Breakpoints from the bottom up: [value, pixels above the bottom].

@@ -104,6 +104,18 @@ describe("warpScale", () => {
     }
   }
 
+  it("falls back to the plain fit when no ordinary stretch remains, or the jump could not be tallest", () => {
+    // Nothing but big gaps: no NaN, the plain fit.
+    expect(warpScale([0, 100, 0, 100, 0, 100, 10_100, 1_010_100], H, false)).toBeNull();
+    // A $9 jump beside an infeasible allocation: the jump would be drawn shorter than a $1 move.
+    expect(warpScale([0, 100, 0, 100, 0, 100, 1_000, 11_000, 1_011_000], H, false)).toBeNull();
+    // Whatever is returned maps every value to a number.
+    for (const values of Object.values(cases)) {
+      const w = warpScale(values, H, false)!;
+      for (const c of values) expect(Number.isFinite(w.y(c))).toBe(true);
+    }
+  });
+
   it("is straight inside a shortened gap too (the crossing line is one segment)", () => {
     const values = cases["one +$8,000 jump"];
     const w = warpScale(values, H, false)!;
