@@ -29,11 +29,11 @@ export function federalLine(
         : "";
     // Credits that pay out with no tax owed (the earned income credit) take the total below zero: say
     // it as money back, not as "about -$664 of tax" (walk fault, Nov 28).
-    const owed =
-      estimate.totalTaxCents < 0
-        ? `about ${formatWholeDollars(-estimate.totalTaxCents)} back for ${estimate.year}, from credits that are paid even when no tax is owed`
-        : `about ${formatWholeDollars(estimate.totalTaxCents)} of tax for ${estimate.year}`;
-    return `Federal: ${owed}.${seen} I need your pay stub figures to say whether that's a refund or a bill.`;
+    // With no tax owed it cannot become a bill: the pay stub figures can only add to the refund.
+    if (estimate.totalTaxCents < 0) {
+      return `Federal: about ${formatWholeDollars(-estimate.totalTaxCents)} back for ${estimate.year}, from credits that are paid even when no tax is owed.${seen} Your pay stub figures would show the full refund.`;
+    }
+    return `Federal: about ${formatWholeDollars(estimate.totalTaxCents)} of tax for ${estimate.year}.${seen} I need your pay stub figures to say whether that's a refund or a bill.`;
   }
   return `Federal: ${balancePhrase(estimate.refundCents)}.`;
 }

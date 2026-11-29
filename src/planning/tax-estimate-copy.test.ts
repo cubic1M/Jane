@@ -51,7 +51,7 @@ describe("the federal line when what was withheld isn't known", () => {
     const low = { totalTaxCents: -66_400, year: 2026, refundCents: 0 } as TaxEstimate;
     const text = federalLine(low, false, 0);
     expect(text).toBe(
-      "Federal: about $664 back for 2026, from credits that are paid even when no tax is owed. I need your pay stub figures to say whether that's a refund or a bill.",
+      "Federal: about $664 back for 2026, from credits that are paid even when no tax is owed. Your pay stub figures would show the full refund.",
     );
     expect(text).not.toContain("-$");
   });

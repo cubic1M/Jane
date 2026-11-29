@@ -557,13 +557,33 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
       clamp0(agi - P.netInvestmentIncomeTax.value.threshold[status]),
     ) * P.netInvestmentIncomeTax.value.rate,
   );
+  // Spec step 219: the alternative minimum tax, when there's a preference to count. Worked out before
+  // the child credits: they are limited by the tax on Form 1040 line 18, which has the AMT in it
+  // (Schedule 8812 instructions, Credit Limit Worksheet A line 1, read 2026-11-29), so the credit can
+  // offset it. Not the other way round: the AMT is the tentative tax less the regular tax BEFORE credits.
+  const amtResult =
+    (input.amtPreferenceCents ?? 0) > 0
+      ? amt({
+          status,
+          taxableCents: taxableBeforeClamp,
+          addBackCents: itemizes ? itemized.stateLocalTaxCents : standard,
+          preferenceCents: input.amtPreferenceCents!,
+          regularTaxCents: ordinaryTax,
+          // Form 6251 line 13 carries the gains and qualified dividends whole (not capped at regular
+          // taxable income, which may be zero below the standard deduction); amt() caps them at its
+          // own base. The regular ordinary income under them (line 20) stays the clamped figure.
+          preferentialCents: preferential,
+          regularOrdinaryCents: taxable - Math.min(preferential, taxable),
+          year: input.year,
+        })
+      : { amtCents: 0 };
   const child = childCredits({
     status,
     children: input.childrenUnder17,
     others: input.otherDependants,
     agiCents: agi,
     earnedCents: earned,
-    taxBeforeCreditsCents: ordinaryTax,
+    taxBeforeCreditsCents: ordinaryTax + amtResult.amtCents,
     year: input.year,
   });
   // A person someone else can claim as a dependent gets no earned income credit when they have no
@@ -587,23 +607,6 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
     input.otherCreditsCents ?? 0,
     clamp0(ordinaryTax - child.childCents - child.otherCents),
   );
-  // Spec step 219: the alternative minimum tax, when there's a preference to count.
-  const amtResult =
-    (input.amtPreferenceCents ?? 0) > 0
-      ? amt({
-          status,
-          taxableCents: taxableBeforeClamp,
-          addBackCents: itemizes ? itemized.stateLocalTaxCents : standard,
-          preferenceCents: input.amtPreferenceCents!,
-          regularTaxCents: ordinaryTax,
-          // Form 6251 line 13 carries the gains and qualified dividends whole (not capped at regular
-          // taxable income, which may be zero below the standard deduction); amt() caps them at its
-          // own base. The regular ordinary income under them (line 20) stays the clamped figure.
-          preferentialCents: preferential,
-          regularOrdinaryCents: taxable - Math.min(preferential, taxable),
-          year: input.year,
-        })
-      : { amtCents: 0 };
   const totalTax =
     amtResult.amtCents +
     ordinaryTax -

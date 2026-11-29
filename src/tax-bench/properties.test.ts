@@ -189,22 +189,19 @@ describe("the estimate, for any person", () => {
         };
         const before = estimateTaxes(base);
         const after = estimateTaxes(raised);
-        // One cent of give where the alternative minimum tax is in play, and only there: Form 6251
-        // line 10 is line 9 (the tentative minimum tax) less line 11 (the regular tax), two lines each
-        // rounded on its own, so a cent more of wages can round the regular tax up and the tentative
-        // tax not, and the difference falls a cent (the IRS lets every line round to the dollar, where the
-        // same step is a dollar). Nothing else may fall: see the fixed case below.
-        const give = Math.max(before.amtCents, after.amtCents) > 0 ? 1 : 0;
-        expect(beforeRefundable(after) + give).toBeGreaterThanOrEqual(beforeRefundable(before));
+        expect(beforeRefundable(after)).toBeGreaterThanOrEqual(beforeRefundable(before));
       }),
       RUNS,
     );
   });
 
-  // The property's counterexample of Nov 28 (seed -890962189): head of household, four children,
-  // wages 5 cents, so the regular tax is all taken by the child credit and what is owed is the
-  // alternative minimum tax alone: 15 cents, then 14 with a cent more of wages.
-  it("fixed case: the one-cent step down is the AMT line's rounding, nothing else", () => {
+  // The property's counterexample of Nov 28 (seed -890962189): head of household, four children, wages
+  // 5 cents. The child credit is limited by the tax on Form 1040 line 18, which includes the alternative
+  // minimum tax (Schedule 8812 instructions, Credit Limit Worksheet A line 1), so it offsets the 15 cents
+  // of AMT too. The estimate took it off the regular tax only: 15 cents owed at 5 cents of wages, 14 at 6,
+  // because the regular tax rounded up a cent and the AMT, the tentative tax less the regular tax, down
+  // a cent.
+  it("fixed case: the child credit offsets the AMT too, so a cent more of wages cannot lower the tax", () => {
     const at = (wagesCents: number) =>
       estimateTaxes({
         ...inputOf(
@@ -230,14 +227,11 @@ describe("the estimate, for any person", () => {
         ),
       });
     const [a, b] = [at(5), at(6)];
-    expect([a.incomeTaxCents, a.credits.childTaxCreditCents, a.amtCents]).toEqual([
-      803_295, 803_295, 15,
-    ]);
-    expect([b.incomeTaxCents, b.credits.childTaxCreditCents, b.amtCents]).toEqual([
-      803_296, 803_296, 14,
-    ]);
-    // Regular tax rose a cent (rounded), the tentative minimum tax did not: the AMT fell a cent.
-    expect(a.totalTaxCents - b.totalTaxCents).toBe(1);
+    // Regular tax 803,295 and AMT 15 cents: 803,310, all of it taken by the credit.
+    expect(a.incomeTaxCents + a.amtCents).toBe(803_310);
+    expect(a.credits.childTaxCreditCents).toBe(803_310);
+    expect(a.totalTaxCents).toBe(0);
+    expect(b.totalTaxCents).toBe(0);
   });
 });
 
