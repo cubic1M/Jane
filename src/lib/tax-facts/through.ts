@@ -1,3 +1,4 @@
+import type { TaxFactKey } from "@/config/tax-facts";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
@@ -74,10 +75,24 @@ export async function forgetToldRecord(
   const keys =
     what === "all" ? [...new Set(Object.values(KEYS_OF_TOLD).flat())] : KEYS_OF_TOLD[what];
   if (!keys) return;
-  const { client = defaultClient, now = new Date() } = options;
-  // What the rule engine found holds the facts it read, told ones among them: gone first, so no
-  // finding outlives the answer it was worked out from (the next scan works out the rest again).
-  await forgetFindings(userId, client);
+  const { client = defaultClient } = options;
+  try {
+    await forgetFromRecord(userId, what, keys, options);
+  } finally {
+    // What the rule engine found holds the facts it read, told ones among them: deleted last, so a
+    // scan that ran while the record was being cleared cannot leave a finding behind, and whatever
+    // else fails above, the findings still go (the next scan works out the rest again).
+    await forgetFindings(userId, client);
+  }
+}
+
+async function forgetFromRecord(
+  userId: string,
+  what: string,
+  keys: readonly TaxFactKey[],
+  options: Options,
+): Promise<void> {
+  const { client = defaultClient } = options;
   try {
     await forgetTaxFacts(userId, { keys }, { client });
   } catch (error) {

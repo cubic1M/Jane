@@ -11,6 +11,7 @@ vi.mock("@/lib/audit", () => ({
 
 import { TAX_FINDING_RENOTIFY } from "@/config/tax-facts";
 import { forgetToldRecord } from "@/lib/tax-facts/through";
+import type { TaxHousehold } from "@/planning/tax-engine/facts";
 import { householdOf, type FactSeed } from "@/planning/tax-engine/household-of";
 import type { TaxRule } from "@/planning/tax-engine/rule";
 import { TOY_CHILD_RULE, TOY_STUDENT_RULE } from "@/planning/tax-engine/toy-rules";
@@ -102,7 +103,15 @@ describe.runIf(url)("recordTaxFindings", () => {
     households: Parameters<typeof recordTaxFindings>[1],
     shown: string[] = [],
     now = NOW,
-  ) => recordTaxFindings(userId, households, new Set(shown), { client, now, rules: RULES });
+    reload?: (taxYear: number) => Promise<TaxHousehold>,
+  ) =>
+    recordTaxFindings(userId, households, new Set(shown), {
+      client,
+      now,
+      rules: RULES,
+      // The record unchanged since the scan read it, unless a test says it moved.
+      reload: reload ?? (async (year) => households![year]),
+    });
   const rows = (userId: string) =>
     client.taxFinding.findMany({ where: { userId }, orderBy: { ruleId: "asc" } });
   const row = async (userId: string, ruleId: string, year = YEAR) =>
@@ -276,6 +285,40 @@ describe.runIf(url)("recordTaxFindings", () => {
     const h = household(FACTS, 1);
     await Promise.all([record(id, { [YEAR]: h }), record(id, { [YEAR]: h })]);
     expect(await rows(id)).toHaveLength(2);
+  });
+
+  it("verdicts the record has moved on from are not written: a forgotten answer is not put back", async () => {
+    const id = await person();
+    const forgotten = household(FACTS.filter((f) => f.key !== "person.half_time"));
+    // The scan read the household with the answer; by the time it writes, the answer is gone.
+    await record(id, { [YEAR]: household(FACTS) }, [CARD.student], NOW, async () => forgotten);
+    expect(await rows(id)).toHaveLength(0);
+    expect(spies.logAudit).not.toHaveBeenCalled();
+    expect(spies.track).not.toHaveBeenCalled();
+  });
+
+  it("a Forget between a scan's reading and its writing wins: nothing is left", async () => {
+    const id = await person();
+    await record(id, { [YEAR]: household(FACTS) });
+    expect((await rows(id)).length).toBeGreaterThan(0);
+    // A second scan has read the answer; Forget runs while it is still working, and the record it
+    // reloads no longer has the fact.
+    const stale = household(FACTS);
+    const after = household(FACTS.filter((f) => f.key !== "filing.status"));
+    await forgetToldRecord(id, "filing_status", { client, now: NOW });
+    await record(id, { [YEAR]: stale }, [], NOW, async () => after);
+    expect(await rows(id)).toHaveLength(0);
+  });
+
+  it("a failed audit line leaves the finding unwritten, so the next scan writes both", async () => {
+    const id = await person();
+    spies.logAudit.mockRejectedValueOnce(new Error("audit is down"));
+    await record(id, { [YEAR]: household(FACTS) });
+    expect(await rows(id)).toHaveLength(0);
+    spies.logAudit.mockClear();
+    await record(id, { [YEAR]: household(FACTS) });
+    expect((await rows(id)).length).toBeGreaterThan(0);
+    expect(spies.logAudit.mock.calls.filter((c) => c[1] === "tax_finding_changed")).toHaveLength(2);
   });
 
   it("Forget deletes every finding, in every year", async () => {

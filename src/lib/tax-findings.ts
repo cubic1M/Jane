@@ -6,6 +6,7 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
+import { loadTaxHousehold } from "@/lib/tax-facts/load";
 import { isTrialUser } from "@/lib/trial-ids";
 import { TAX_RULES } from "@/planning/tax-engine/catalogue";
 import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
@@ -36,6 +37,9 @@ type Options = {
   now?: Date;
   rules?: readonly TaxRule[];
   figures?: EvaluateOptions;
+  // Reads a year's household again, just before its verdicts are written (the person's own record,
+  // by default). Tests give their own.
+  reload?: (taxYear: number) => Promise<TaxHousehold>;
 };
 
 export const taxFindingCardId = (rule: Pick<TaxRule, "topic">, year: number): string | null =>
@@ -79,13 +83,19 @@ function rowOf(result: RuleResult, now: Date) {
   };
 }
 
+// Whether two runs of the rules gave the same verdicts on the same facts (rule, fingerprint, outcome).
+function sameVerdicts(a: readonly RuleResult[], b: readonly RuleResult[]): boolean {
+  const key = (r: RuleResult) => `${r.ruleId}|${r.fingerprint}|${r.outcome}`;
+  return a.length === b.length && a.every((r, i) => key(r) === key(b[i]));
+}
+
 // Stores the verdicts of every rule for each year's household. `shown` holds the ids of the cards
 // the scan has just produced (taxes:<topic>:<year>).
 export async function recordTaxFindings(
   userId: string,
   households: Readonly<Record<number, TaxHousehold>> | undefined,
   shown: ReadonlySet<string>,
-  { client = defaultClient, now = new Date(), rules = TAX_RULES, figures }: Options = {},
+  { client = defaultClient, now = new Date(), rules = TAX_RULES, figures, reload }: Options = {},
 ): Promise<void> {
   if (isTrialUser(userId) || !households || rules.length === 0) return;
   const db = scopedFor(userId, client);
@@ -99,6 +109,12 @@ export async function recordTaxFindings(
         if (error instanceof NoTaxParamsError) continue;
         throw error;
       }
+      // The scan read the household some time ago. If the record has moved since (an answer was taken
+      // back, a fact was added), these verdicts are stale and are not written: they could hold a fact
+      // the person has just forgotten. The scan that follows the change writes the right ones.
+      const load = reload ?? ((year: number) => loadTaxHousehold(userId, year, { client, now }));
+      const fresh = evaluateOnce(await load(h.taxYear), rules, figures);
+      if (!sameVerdicts(results, fresh)) continue;
       const stored = await db.taxFindings.findMany({ where: { taxYear: h.taxYear } });
       const before = new Map(stored.map((row) => [row.ruleId, row]));
       for (const result of results) {
@@ -121,6 +137,21 @@ export async function recordTaxFindings(
               shownAt: now,
             }
           : {};
+        // The audit line first: a line for a write that then fails is a harmless extra (the next scan
+        // writes it again), a write with no line is not.
+        if (prev ? prev.outcome !== data.outcome : data.outcome !== "no") {
+          await logAudit(
+            SYSTEM_ACTOR,
+            "tax_finding_changed",
+            { type: "user", id: userId },
+            {
+              ruleId: result.ruleId,
+              taxYear: h.taxYear,
+              from: prev?.outcome ?? "none",
+              to: data.outcome,
+            },
+          );
+        }
         if (prev) {
           await db.taxFindings.update({ where: { id: prev.id }, data: { ...data, ...shownNow } });
         } else {
@@ -136,19 +167,6 @@ export async function recordTaxFindings(
               data: { ...data, ...shownNow },
             });
           }
-        }
-        if (prev ? prev.outcome !== data.outcome : data.outcome !== "no") {
-          await logAudit(
-            SYSTEM_ACTOR,
-            "tax_finding_changed",
-            { type: "user", id: userId },
-            {
-              ruleId: result.ruleId,
-              taxYear: h.taxYear,
-              from: prev?.outcome ?? "none",
-              to: data.outcome,
-            },
-          );
         }
         if (again) await track(userId, "tax_finding_shown", { rule_id: result.ruleId });
       }
