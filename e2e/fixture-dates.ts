@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-// Statement fixtures with fixed dates age with the calendar: e2e/fixtures/messy ends in October
-// 2026, and a month or two on, what Jane finds in it changes (a subscription last charged long ago
+// Statement fixtures with fixed dates age with the calendar: e2e/fixtures (sample-card.csv, and
+// messy) end in October 2026, and a month or two on, what Jane finds in it changes (a subscription last charged long ago
 // stops being one to review). These are the same files with every MM/DD/YYYY date moved by one
 // number of days, so the latest falls DAYS_BEFORE_TODAY days ago. The gaps between charges, and
 // between the files, stay as they were. Given to setInputFiles in place of the paths.

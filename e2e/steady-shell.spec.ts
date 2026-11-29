@@ -3,6 +3,7 @@ import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
 import { waitForImport } from "./import-wait";
 import { hydrated } from "./waits";
 import { signInWith } from "./session";
+import { datedToToday } from "./fixture-dates";
 
 // Reviewer polish: nothing jumps in the first minutes. A page that's loading already has the top
 // bar (so it doesn't draw full width and then shift under it and beside the docked chat), a tap
@@ -23,7 +24,9 @@ test("the top bar holds still while pages load", async ({ context, page, baseURL
   await signInWith(context, user.sessionToken, baseURL);
 
   await page.goto("/import");
-  await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-card.csv");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(datedToToday(["e2e/fixtures/sample-card.csv"]));
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
   await waitForImport(page, { open: "/report" });
