@@ -389,10 +389,13 @@ export function selfEmployedReply(intent: TaxIntent, view: SelfEmployedView, tod
         refs: { taxMiles: intent.miles },
       };
     }
+    // "This year" is the person's own calendar year (view.thisYearMiles), which in January to April is
+    // not the tax year the page shows: the miles counted, and the rate, are that year's own.
+    const mine = view.thisYearMiles;
     return {
-      body: view.mileage.awaited
-        ? `You've logged ${view.mileage.miles.toLocaleString("en-US")} business miles this year. ${view.mileage.awaited} Tell me "I drove 40 business miles" to add more.`
-        : `You've logged ${view.mileage.miles.toLocaleString("en-US")} business miles this year, worth about ${formatWholeDollars(view.mileage.deductionCents)} off your freelance income. Tell me "I drove 40 business miles" to add more.`,
+      body: mine.awaited
+        ? `You've logged ${mine.miles.toLocaleString("en-US")} business miles this year. ${mine.awaited} Tell me "I drove 40 business miles" to add more.`
+        : `You've logged ${mine.miles.toLocaleString("en-US")} business miles this year, worth about ${formatWholeDollars(mine.deductionCents)} off your freelance income. Tell me "I drove 40 business miles" to add more.`,
       actions: [page],
       refs: {},
     };

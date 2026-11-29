@@ -28,6 +28,7 @@ import {
   type Retention,
 } from "@/planning/audit-records";
 import { homeOfficeDeduction, mileageFigure } from "@/planning/self-employed";
+import { MILES_SELECT, milesIn } from "@/lib/business-miles";
 import { isoDay as iso } from "@/lib/dates";
 
 // Audit-ready records (spec step 171), loaded from the person's own accounts: every
@@ -106,8 +107,7 @@ export async function loadAuditRecords(
     db.taxProfiles.findFirst({
       select: {
         homeOfficeSqFt: true,
-        businessMiles: true,
-        businessMilesYear: true,
+        ...MILES_SELECT,
         retentionReminded: true,
       },
     }),
@@ -234,13 +234,14 @@ export async function loadAuditRecords(
     });
   }
   // No candidate (so no dollar figure) while the year's IRS mileage rate is not published (T32b).
-  const mileage = mileageFigure(profile?.businessMiles ?? null, year);
-  if (profile?.businessMilesYear === year && profile.businessMiles && !mileage.awaited) {
+  const miles = milesIn(profile, year);
+  const mileage = mileageFigure(miles, year);
+  if (miles > 0 && !mileage.awaited) {
     candidates.push({
       key: "mileage",
       label: "Business miles",
       claimedCents: mileage.deductionCents,
-      evidence: [{ kind: "answer", label: `${profile.businessMiles} miles, in your mileage log` }],
+      evidence: [{ kind: "answer", label: `${miles} miles, in your mileage log` }],
       needs: ["A log of dates, places and reasons for each trip."],
     });
   }

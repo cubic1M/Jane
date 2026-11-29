@@ -24,6 +24,7 @@ import { scopedFor } from "@/lib/db-scoped";
 import { timezoneOf, todayOf } from "@/lib/today";
 import { runsBusiness, type SelfEmployment } from "./business-rules";
 import { partnerFor } from "./partner";
+import { MILES_SELECT, milesIn } from "@/lib/business-miles";
 import { onlyCounted } from "@/lib/account-copies";
 
 // The household facts that matter for cover (spec step 102): whether the person owns or
@@ -230,7 +231,7 @@ async function loadHouseholdFrom(
       select: { pfcDetailed: true, amountCents: true, description: true },
     }),
     db.taxProfiles.findFirst({
-      select: { incomeKinds: true, businessMiles: true, businessMilesYear: true },
+      select: { incomeKinds: true, ...MILES_SELECT },
     }),
     db.transactions.count({
       where: {
@@ -286,10 +287,7 @@ async function loadHouseholdFrom(
       gasMonthlyCents: Math.round(
         sumOf(sideWork, "TRANSPORTATION_GAS") / (BUSINESS_LOOKBACK_DAYS / (365 / 12)),
       ),
-      miles:
-        taxProfile?.businessMilesYear === Number(today.slice(0, 4))
-          ? (taxProfile.businessMiles ?? 0)
-          : 0,
+      miles: milesIn(taxProfile, Number(today.slice(0, 4))),
       equipmentCents: sumOf(sideWork, "GENERAL_MERCHANDISE_ELECTRONICS"),
     }),
   });

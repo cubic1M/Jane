@@ -89,6 +89,7 @@ import { DAY_MS, isoDay as iso } from "@/lib/dates";
 import { TAX_PAYMENT_WINDOW } from "@/config/tax-payments";
 import { todayOf } from "@/lib/today";
 import { loadToldPartner } from "@/lib/filing-status";
+import { MILES_SELECT, milesIn } from "@/lib/business-miles";
 import { yearInterest } from "@/planning/lender-interest";
 import { monthsCovered, reachOf } from "@/profile/build";
 import { latestByPayer, stoppedPayers } from "@/profile/stopped-payers";
@@ -373,8 +374,7 @@ async function loadTaxEstimateFrom(
         w4Year: true,
         keepRefundYear: true,
         homeOfficeSqFt: true,
-        businessMiles: true,
-        businessMilesYear: true,
+        ...MILES_SELECT,
         taxPayments: true,
         rentalPriceCents: true,
         rentalPlacedOn: true,
@@ -580,7 +580,7 @@ async function loadTaxEstimateFrom(
 
   // Spec step 123: freelance income less business expenses (tagged, and miles driven), and
   // the home office for the year; estimated payments made from accounts Jane can't see.
-  const miles = stored?.businessMilesYear === year ? (stored.businessMiles ?? 0) : 0;
+  const miles = milesIn(stored, year);
   // The year's own mileage rate; when it is not published yet (2027 until the IRS notice) the miles
   // are left out of the estimate and say so, and the rest of the estimate is priced as usual.
   const mileage = mileageFigure(miles, year);
