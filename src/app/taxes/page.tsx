@@ -7,7 +7,7 @@ import { AreaPage } from "@/components/area-page/area-page";
 import { DemoAdviceLabel } from "@/components/demo-advice-label";
 import { ViewTracker } from "@/components/view-tracker";
 import { READ_ONLY_TAXES } from "@/config/read-only-beta";
-import { TAX_YEAR, whatJaneDoes } from "@/config/tax";
+import { whatJaneDoes } from "@/config/tax";
 import { TAXES_ANCHORS, TOPICS, itemId, suggestionItemId } from "@/lib/area-pages/taxes";
 import { firstSentences } from "@/lib/area-pages/tree";
 import { formatCents } from "@/lib/money";
@@ -336,7 +336,7 @@ async function TaxesContent({
       <AppHeader user={user} />
       <ViewTracker event="taxes_viewed" />
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Taxes: {TAX_YEAR}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Taxes: {year}</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
           Kept organized all year from your accounts. Open a branch to see more.
         </p>

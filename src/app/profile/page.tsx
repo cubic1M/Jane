@@ -3,6 +3,7 @@ import { loadProfile, sayFact } from "@/lib/profile";
 import { requireUser } from "@/lib/session";
 import type { Fact } from "@/profile/build";
 import { factSpec } from "@/profile/facts";
+import { splitFacts } from "@/profile/not-known";
 import { forgetProfileCorrection } from "./actions";
 import { CorrectForm } from "./correct-form";
 import { SubmitButton } from "@/components/submit-button";
@@ -76,13 +77,7 @@ function factItem(f: Fact, known: boolean) {
 async function ProfileContent() {
   const user = await requireUser();
   const profile = await loadProfile(user.id);
-  const facts = Object.values(profile.facts);
-  // With no months of data Jane has watched nothing: only what the person told it is known
-  // (debugger 11-13, a new student: "Your household: just you · My guess · 15% sure" and "You have
-  // a 401(k): no · I saw this · 81% sure", both "in 0 months of data").
-  const isKnown = (f: Fact) => f.value !== null && (profile.months > 0 || f.source === "told");
-  const known = facts.filter(isKnown);
-  const unknown = facts.filter((f) => !isKnown(f));
+  const { known, unknown } = splitFacts(profile);
   return (
     <>
       <AppHeader user={user} />

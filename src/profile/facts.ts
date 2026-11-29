@@ -13,19 +13,28 @@ export type FactSpec = {
   choices?: readonly string[];
   // False for what the bank itself reports (balances).
   correctable: boolean;
+  // Who the fact is for: it is listed as "not known yet" only to a person whose other facts are among
+  // these values ({ filing_status: ["married_separate"] }). A fact someone has told always shows. Absent:
+  // everyone. A told-only fact that applies to a few people declares them here, beside its spec.
+  appliesWhen?: Readonly<Record<string, readonly string[]>>;
 };
 
 const F = (
   key: string,
   label: string,
   kind: FactKind,
-  extra: { choices?: readonly string[]; correctable?: boolean } = {},
+  extra: {
+    choices?: readonly string[];
+    correctable?: boolean;
+    appliesWhen?: Readonly<Record<string, readonly string[]>>;
+  } = {},
 ): FactSpec => ({
   key,
   label,
   kind,
   choices: extra.choices,
   correctable: extra.correctable ?? true,
+  appliesWhen: extra.appliesWhen,
 });
 
 export const FACT_SPECS = [
@@ -102,11 +111,15 @@ export const FACT_SPECS = [
   }),
   // Married filing separately only (Tax T6): whether the spouse itemizes (then the person has no
   // standard deduction, 26 USC 63(c)(6)(A)). Told only; "unsure" reads as not known.
-  F("spouse_itemizes", "Your spouse itemizes", "choice", { choices: ["yes", "no", "unsure"] }),
+  F("spouse_itemizes", "Your spouse itemizes", "choice", {
+    choices: ["yes", "no", "unsure"],
+    appliesWhen: { filing_status: ["married_separate"] },
+  }),
   // Married filing separately only (Tax T6): lived with the spouse at any time in the year, which sets
   // the base amount for taxing Social Security benefits (Pub. 915). Told only.
   F("lived_with_spouse", "You lived with your spouse at some time in the year", "choice", {
     choices: ["yes", "no", "unsure"],
+    appliesWhen: { filing_status: ["married_separate"] },
   }),
   // At least half time decides the American opportunity credit; an undergraduate is in the first
   // four years it covers. Either is a student for the Saver's Credit.
@@ -203,3 +216,18 @@ export function factWords(key: string, value: string | number): string {
 export const FACT_KEYS = FACT_SPECS.map((f) => f.key) as readonly FactKey[];
 export const factSpec = (key: string): FactSpec | undefined =>
   FACT_SPECS.find((f) => f.key === key);
+
+// Whether a fact can apply to this person, from what Jane knows of the rest (the spec's
+// appliesWhen). A fact with no rule applies to everyone. Walk fault 3: "Your spouse itemizes" and
+// "You lived with your spouse" were listed as not known yet for everyone, a single person too.
+export function appliesTo(
+  key: string,
+  facts: Readonly<Record<string, { value: unknown } | undefined>>,
+): boolean {
+  const rule = factSpec(key)?.appliesWhen;
+  if (!rule) return true;
+  return Object.entries(rule).every(([other, values]) => {
+    const value = facts[other]?.value;
+    return typeof value === "string" && values.includes(value);
+  });
+}

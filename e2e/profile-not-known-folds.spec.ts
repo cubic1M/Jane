@@ -38,6 +38,10 @@ test("what Jane doesn't know yet is folded away, and says no guess", async ({ pa
   await expect(filing.getByRole("combobox")).toBeVisible();
   await expect(filing.locator("option", { hasText: /^single$/ })).toHaveCount(1);
   await expect(page.getByText(/My guess · not known yet/)).toHaveCount(0);
+  // Facts for a separate return are not asked of a person who has not said they file separately
+  // (walk fault 3), so a single person's list is not longer for them.
+  await expect(fold.locator("li").filter({ hasText: "Your spouse itemizes" })).toHaveCount(0);
+  await expect(fold.locator("li").filter({ hasText: "lived with your spouse" })).toHaveCount(0);
 
   // Told, it leaves the fold, said in its own words, and its box starts on the answer given
   // (not on the box's first choice, "single").

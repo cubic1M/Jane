@@ -148,7 +148,11 @@ export function studentYearOf(
   data: Pick<ProfileInput, "transactions" | "today">,
   facts: Facts,
   rateMonths: number,
+  // Take-home pay is not grossed up: what the tax estimate does when it has no pay stubs (it uses
+  // take-home as the wages and says so). Default: grossed up by netToGross, as the other cards do.
+  { takeHomeAsIs = false }: { takeHomeAsIs?: boolean } = {},
 ): StudentYear {
+  const gross = takeHomeAsIs ? 1 : DETECTOR_RATES.tax.netToGross;
   const money = studentMoney(data);
   const year = Number(data.today.slice(0, 4));
   // The rows are this year's (studentMoney), so with data from before January they're paced over
@@ -163,7 +167,7 @@ export function studentYearOf(
   // Pay as a month first, then a year grossed up: the order the profile's monthly income and the
   // other tax cards use, so the same pay is one figure on every card (debug 2, upload S5, 11-18).
   const grossYear = (cents: number) =>
-    Math.round(Math.round(cents / Math.max(1, span)) * 12 * DETECTOR_RATES.tax.netToGross);
+    Math.round(Math.round(cents / Math.max(1, span)) * 12 * gross);
   // Pay on a schedule, in data that starts this year, is a month by its schedule, as the profile
   // has it (src/profile/pay-on-schedule.ts): one month's file with three paychecks every two weeks
   // read "Income near $28,489.50" on the Saver's Credit, where the schedule says about $20,956
@@ -179,18 +183,18 @@ export function studentYearOf(
       const history = data.transactions.filter((t) => t.amountCents < 0 && t.date <= last);
       const pay = payForYear(history, rows, last, `${year}-12-31`);
       const rest = sumCents(rows.filter((t) => !pay.covered.has(t)));
-      const scheduled = Math.round((pay.paidCents + pay.leftCents) * DETECTOR_RATES.tax.netToGross);
+      const scheduled = Math.round((pay.paidCents + pay.leftCents) * gross);
       return { cents: (pay.covered.size > 0 ? scheduled : 0) + grossYear(rest), extra: 0 };
     }
     // A job that began after the data starts is what it paid and its paydays left (payInYearData).
     const on = payInYearData(rows, last, `${year}-12-31`, first);
     const rest = sumCents(rows.filter((t) => !on.covered.has(t)));
-    const extra = Math.round(on.extraCents * DETECTOR_RATES.tax.netToGross);
-    const started = Math.round(on.startedCents * DETECTOR_RATES.tax.netToGross);
+    const extra = Math.round(on.extraCents * gross);
+    const started = Math.round(on.startedCents * gross);
     // Pay off any schedule is spread over the lines' span, as the profile's month (payMonths).
     const month = on.monthCents + Math.round(rest / monthsBetweenLines(first, last));
     return {
-      cents: Math.round(month * 12 * DETECTOR_RATES.tax.netToGross) + started + extra,
+      cents: Math.round(month * 12 * gross) + started + extra,
       extra,
     };
   };
