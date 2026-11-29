@@ -116,7 +116,13 @@ function evaluateRule(
     missing.push(...unknownSlots(h, expandNeeds(h, rule.amountNeeds)));
   }
 
-  const read = slots.map((s) => fact(h, s.key, s.member)).filter((f) => f.status !== "unknown");
+  // What the verdict used: the facts the conditions and the amount actually asked for (a condition
+  // after the one that said no is never run), and the gate's own. Not every declared fact.
+  const ids = new Set([...spy.reads, ...expandNeeds(h, gateNeeds).map(slotId)]);
+  const read = [...ids]
+    .sort()
+    .map((id) => h.facts.get(id))
+    .filter((f): f is TaxFact<unknown> => f !== undefined);
   return {
     ruleId: rule.id,
     ruleVersion: rule.version,

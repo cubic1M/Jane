@@ -7,6 +7,11 @@ import { EACH_MEMBER, type Need } from "@/planning/tax-engine/rule";
 // only the facts the rule needs. A new transaction, or any fact the rule does not read, leaves it
 // unchanged; a needed fact changing, or a figure of the year's law changing, changes it. T12 stores
 // it, so a finding that did not change is not shown again.
+//
+// It does not cover the three figures of the estimator's first pass (MAGI, earned income, tax
+// before credits) that a rule's amount may read: they move with transactions, and the roadmap wants
+// a new transaction to change nothing here. The stored amount is re-priced on every evaluation, and
+// T12 compares amounts (TAX_FINDING_RENOTIFY), not fingerprints, to decide whether to say it again.
 
 export type FactSlot = Readonly<{ key: Need["key"]; member: string }>;
 

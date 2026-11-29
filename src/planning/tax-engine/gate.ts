@@ -38,7 +38,11 @@ export function residencyGate(h: TaxHousehold): Residency {
       };
     const yearsCounted = h.taxYear - first.value + 1;
     return {
-      kind: yearsCounted <= STUDENT_EXEMPT_CALENDAR_YEARS ? "likely_nonresident" : "unknown",
+      // A first year after the tax year (a typo, or a visa not yet begun) settles nothing.
+      kind:
+        yearsCounted >= 1 && yearsCounted <= STUDENT_EXEMPT_CALENDAR_YEARS
+          ? "likely_nonresident"
+          : "unknown",
       missing: [],
     };
   }

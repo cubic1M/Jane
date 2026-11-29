@@ -181,6 +181,21 @@ describe("evaluateHousehold: one no settles it", () => {
     expect(r.minConfidence).toBe(60);
   });
 
+  it("lists as read, and counts the confidence of, only the facts it actually asked for", () => {
+    // half_time is no, so the filing status is never asked for, though it is known and weak.
+    const r = byId(
+      run([
+        RESIDENT,
+        { key: "person.half_time", value: false },
+        { key: "filing.status", value: "single", status: "inferred" },
+      ]),
+      "toy.student",
+    );
+    expect(r.outcome).toBe("no");
+    expect(r.read.map((f) => f.key)).toEqual(["person.half_time", "residency.status"]);
+    expect(r.minConfidence).toBe(100);
+  });
+
   it("uses the year's own figures", () => {
     expect(byId(run(STUDENT, 2025), "toy.student").amount?.highCents).toBe(157_500);
     expect(byId(run(STUDENT, 2026), "toy.student").amount?.highCents).toBe(161_000);
@@ -217,6 +232,18 @@ describe("evaluateHousehold: the residency gate comes first", () => {
     // The toy student rule does not run for 2027; the gate itself is the same for any rule.
     const rule: TaxRule = { ...TOY_STUDENT_RULE, years: [2026, 2027] };
     const r = byId(run([...visa, ...STUDENT.slice(1)], 2027, [rule]), "toy.student");
+    expect(r.outcome).toBe("unknown");
+    expect(r.missing).toEqual([]);
+  });
+
+  it("a first visa year after the tax year settles nothing", () => {
+    const r = byId(
+      without([
+        { key: "residency.status", value: "student_visa" },
+        { key: "residency.first_visa_year", value: 2027 },
+      ]),
+      "toy.student",
+    );
     expect(r.outcome).toBe("unknown");
     expect(r.missing).toEqual([]);
   });
