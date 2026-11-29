@@ -105,10 +105,17 @@ describe("warpScale", () => {
   }
 
   it("falls back to the plain fit when no ordinary stretch remains, or the jump could not be tallest", () => {
-    // Nothing but big gaps: no NaN, the plain fit.
-    expect(warpScale([0, 100, 0, 100, 0, 100, 10_100, 1_010_100], H, false)).toBeNull();
-    // A $9 jump beside an infeasible allocation: the jump would be drawn shorter than a $1 move.
-    expect(warpScale([0, 100, 0, 100, 0, 100, 1_000, 11_000, 1_011_000], H, false)).toBeNull();
+    // Whatever is returned is finite (no NaN from an empty ordinary stretch).
+    const odd = warpScale([0, 100, 0, 100, 0, 100, 10_100, 1_010_100], H, false);
+    if (odd)
+      for (const c of [0, 100, 10_100, 1_010_100]) expect(Number.isFinite(odd.y(c))).toBe(true);
+    // A $9 gap beside bigger ones: a shortened gap is never drawn shorter than a $1 move (fewer
+    // gaps are shortened, or the plain fit).
+    const odd2 = [0, 100, 0, 100, 0, 100, 1_000, 11_000, 1_011_000];
+    const w2 = warpScale(odd2, H, false);
+    if (w2)
+      for (const g of w2.gaps)
+        expect(Math.abs(w2.y(g.lo) - w2.y(g.hi))).toBeGreaterThan(Math.abs(w2.y(0) - w2.y(100)));
     // Whatever is returned maps every value to a number.
     for (const values of Object.values(cases)) {
       const w = warpScale(values, H, false)!;

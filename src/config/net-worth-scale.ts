@@ -18,9 +18,10 @@ export const WARP_UNDER_FLOOR_SHARE = 1 / 3;
 export const WARP_FLOOR_PX = 4;
 export const WARP_FLOOR_PHONE_PX = 3;
 
-// A big gap: sort the distinct values in view; from the largest gap down, a gap is big when it is
-// more than half of the span left once the big gaps already found are taken out; stop at the first
-// that is not, and at WARP_BIG_GAPS_MAX.
+// A big gap: a gap between neighbouring sorted values in view that is at least
+// WARP_BIG_GAP_TIMES (the same 25 as the trigger) times the median real move in view; the largest
+// WARP_BIG_GAPS_MAX at most. Two big moves of about the same size are both big.
+export const WARP_BIG_GAP_TIMES = WARP_DOMINANCE_RATIO;
 export const WARP_BIG_GAPS_MAX = 3;
 
 // How much of the plot's height the big gaps together get: WARP_GAP_SHARE with one gap,
