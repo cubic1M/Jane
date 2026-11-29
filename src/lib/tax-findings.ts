@@ -1,4 +1,4 @@
-import { TAX_FINDING_RENOTIFY } from "@/config/tax-facts";
+import { TAX_FINDING_RENOTIFY, TAX_FINDINGS_LOCK } from "@/config/tax-facts";
 import { NoTaxParamsError } from "@/config/tax-params";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
@@ -6,6 +6,7 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
+import { withPersonLock } from "@/lib/person-lock";
 import { loadTaxHousehold } from "@/lib/tax-facts/load";
 import { isTrialUser } from "@/lib/trial-ids";
 import { TAX_RULES } from "@/planning/tax-engine/catalogue";
@@ -109,67 +110,82 @@ export async function recordTaxFindings(
         if (error instanceof NoTaxParamsError) continue;
         throw error;
       }
-      // The scan read the household some time ago. If the record has moved since (an answer was taken
-      // back, a fact was added), these verdicts are stale and are not written: they could hold a fact
-      // the person has just forgotten. The scan that follows the change writes the right ones.
-      const load = reload ?? ((year: number) => loadTaxHousehold(userId, year, { client, now }));
-      const fresh = evaluateOnce(await load(h.taxYear), rules, figures);
-      if (!sameVerdicts(results, fresh)) continue;
-      const stored = await db.taxFindings.findMany({ where: { taxYear: h.taxYear } });
-      const before = new Map(stored.map((row) => [row.ruleId, row]));
-      for (const result of results) {
-        const rule = rules.find((r) => r.id === result.ruleId);
-        const prev = before.get(result.ruleId);
-        const data = rowOf(result, now);
-        const cardId = rule ? taxFindingCardId(rule, h.taxYear) : null;
-        const out = cardId !== null && shown.has(cardId);
-        const again =
-          out &&
-          worthSayingAgain(
-            { outcome: prev?.shownOutcome ?? null, highCents: prev?.shownHighCents ?? null },
-            { outcome: data.outcome, highCents: data.amountHighCents },
-          );
-        const shownNow = again
-          ? {
-              shownOutcome: data.outcome,
-              shownHighCents: data.amountHighCents,
-              shownFingerprint: data.fingerprint,
-              shownAt: now,
+      // The re-read and the write are one step under the person's lock, which Forget takes too when
+      // it deletes the findings (src/lib/tax-facts/through.ts): a Forget can no longer land between
+      // the re-read and the write and be overtaken by verdicts that hold the forgotten fact.
+      const verdicts = results;
+      await withPersonLock(
+        TAX_FINDINGS_LOCK,
+        userId,
+        async () => {
+          // The scan read the household some time ago. If the record has moved since (an answer was taken
+          // back, a fact was added), these verdicts are stale and are not written: they could hold a fact
+          // the person has just forgotten. The scan that follows the change writes the right ones.
+          const load =
+            reload ?? ((year: number) => loadTaxHousehold(userId, year, { client, now }));
+          const fresh = evaluateOnce(await load(h.taxYear), rules, figures);
+          if (!sameVerdicts(verdicts, fresh)) return;
+          const stored = await db.taxFindings.findMany({ where: { taxYear: h.taxYear } });
+          const before = new Map(stored.map((row) => [row.ruleId, row]));
+          for (const result of verdicts) {
+            const rule = rules.find((r) => r.id === result.ruleId);
+            const prev = before.get(result.ruleId);
+            const data = rowOf(result, now);
+            const cardId = rule ? taxFindingCardId(rule, h.taxYear) : null;
+            const out = cardId !== null && shown.has(cardId);
+            const again =
+              out &&
+              worthSayingAgain(
+                { outcome: prev?.shownOutcome ?? null, highCents: prev?.shownHighCents ?? null },
+                { outcome: data.outcome, highCents: data.amountHighCents },
+              );
+            const shownNow = again
+              ? {
+                  shownOutcome: data.outcome,
+                  shownHighCents: data.amountHighCents,
+                  shownFingerprint: data.fingerprint,
+                  shownAt: now,
+                }
+              : {};
+            // The audit line first: a line for a write that then fails is a harmless extra (the next scan
+            // writes it again), a write with no line is not.
+            if (prev ? prev.outcome !== data.outcome : data.outcome !== "no") {
+              await logAudit(
+                SYSTEM_ACTOR,
+                "tax_finding_changed",
+                { type: "user", id: userId },
+                {
+                  ruleId: result.ruleId,
+                  taxYear: h.taxYear,
+                  from: prev?.outcome ?? "none",
+                  to: data.outcome,
+                },
+              );
             }
-          : {};
-        // The audit line first: a line for a write that then fails is a harmless extra (the next scan
-        // writes it again), a write with no line is not.
-        if (prev ? prev.outcome !== data.outcome : data.outcome !== "no") {
-          await logAudit(
-            SYSTEM_ACTOR,
-            "tax_finding_changed",
-            { type: "user", id: userId },
-            {
-              ruleId: result.ruleId,
-              taxYear: h.taxYear,
-              from: prev?.outcome ?? "none",
-              to: data.outcome,
-            },
-          );
-        }
-        if (prev) {
-          await db.taxFindings.update({ where: { id: prev.id }, data: { ...data, ...shownNow } });
-        } else {
-          try {
-            await db.taxFindings.create({
-              data: { userId, taxYear: h.taxYear, ruleId: result.ruleId, ...data, ...shownNow },
-            });
-          } catch (error) {
-            // Another scan of the same person stored it a moment ago: update that row instead.
-            if ((error as { code?: string }).code !== "P2002") throw error;
-            await db.taxFindings.updateMany({
-              where: { taxYear: h.taxYear, ruleId: result.ruleId },
-              data: { ...data, ...shownNow },
-            });
+            if (prev) {
+              await db.taxFindings.update({
+                where: { id: prev.id },
+                data: { ...data, ...shownNow },
+              });
+            } else {
+              try {
+                await db.taxFindings.create({
+                  data: { userId, taxYear: h.taxYear, ruleId: result.ruleId, ...data, ...shownNow },
+                });
+              } catch (error) {
+                // Another scan of the same person stored it a moment ago: update that row instead.
+                if ((error as { code?: string }).code !== "P2002") throw error;
+                await db.taxFindings.updateMany({
+                  where: { taxYear: h.taxYear, ruleId: result.ruleId },
+                  data: { ...data, ...shownNow },
+                });
+              }
+            }
+            if (again) await track(userId, "tax_finding_shown", { rule_id: result.ruleId });
           }
-        }
-        if (again) await track(userId, "tax_finding_shown", { rule_id: result.ruleId });
-      }
+        },
+        { client, wait: true },
+      );
     } catch (error) {
       log.error("tax findings: could not be recorded", {
         year: h.taxYear,

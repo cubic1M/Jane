@@ -33,6 +33,8 @@ const RP1313 = "https://www.irs.gov/pub/irs-drop/rp-13-13.pdf";
 const SSA_NOTICE = "https://www.federalregister.gov/d/2026-21796";
 const SSA_NOTICE_PDF = "https://public-inspection.federalregister.gov/2026-21796.pdf";
 const MILEAGE_PAGE = "https://www.irs.gov/tax-professionals/standard-mileage-rates";
+const P970 = "https://www.irs.gov/publications/p970";
+const I8863 = "https://www.irs.gov/instructions/i8863";
 const code = (section: string) => `https://www.law.cornell.edu/uscode/text/26/${section}`;
 
 const cited = <const T>(
@@ -43,13 +45,14 @@ const cited = <const T>(
     status?: ParamStatus;
     alsoSources?: readonly string[];
     verify?: string;
+    checkedOn?: string;
   },
 ): Cited<T> => ({
   value,
   source: meta.source,
   ...(meta.alsoSources ? { alsoSources: meta.alsoSources } : {}),
   where: meta.where,
-  checkedOn: READ,
+  checkedOn: meta.checkedOn ?? READ,
   status: meta.status ?? "verified",
   ...(meta.verify ? { verify: meta.verify } : {}),
 });
@@ -517,6 +520,28 @@ export const US_2027: FederalParams = {
       source: code("25A"),
       where:
         "26 USC 25A(b) (100% of $2,000 and 25% of the next $2,000; 40% refundable), 25A(c) (20% of up to $10,000), 25A(d)(2) ($80,000 / $160,000 start, $10,000 / $20,000 range). Subsection (h), which indexed the Lifetime Learning Credit range, was repealed by Pub. L. 116-260, so the range is fixed; Rev. Proc. 2026-35 lists no 25A item. Read 2026-11-27.",
+      checkedOn: "2026-11-29",
+    },
+  ),
+  aotc: cited(
+    {
+      firstCents: $(2_000),
+      secondCents: $(2_000),
+      secondRate: 0.25,
+      refundableShare: 0.4,
+      maxClaimYears: 4,
+      firstYearsOfStudy: 4,
+      ssnRequiredFromYear: 2026,
+      refundableAgeCutoff: 24,
+      adultAge: 18,
+      fullTimeStudentMonths: 5,
+    },
+    {
+      source: code("25A"),
+      alsoSources: [P970, I8863],
+      where:
+        '26 USC 25A(b)(1) (100 percent of the first $2,000 and 25 percent of the next $2,000 of qualified expenses), 25A(b)(2)(A) and (C) (four tax years; not after the first four years of postsecondary education), 25A(i) (40 percent of the credit is refundable), 25A(g)(1) as amended by Pub. L. 119-21 section 70606(c) (a Social Security number, for taxable years beginning after 2025); the same amounts as Publication 970 (2025) chapter 2, Table 2-1, and the 2025 Form 8863 instructions. The line 7 ages and the five calendar months of a full-time student are from the 2025 Form 8863 instructions (line 7 and "full-time student"). None of these is indexed. Read 2026-11-29.',
+      checkedOn: "2026-11-29",
     },
   ),
   energy: cited(

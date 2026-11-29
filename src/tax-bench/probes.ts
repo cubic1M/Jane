@@ -490,7 +490,16 @@ export function probePlan(year: number): Record<string, GroupPlan> {
       exempt: "The child and dependent care credit is not in the estimate.",
       step: "T17",
     },
-    education: { exempt: "The education credits are not in the estimate.", step: "T14" },
+    education: {
+      exempt:
+        "Priced by the education rules (src/planning/tax-engine/rules/education.ts), not by estimateTaxes: the rule bench cases (Publication 970 examples and hand cases at the phase-out ends) check each figure.",
+      step: "none",
+    },
+    aotc: {
+      exempt:
+        "Priced by the education rules (src/planning/tax-engine/rules/education.ts), not by estimateTaxes: the rule bench cases check the two steps, the refundable share and the year limits.",
+      step: "none",
+    },
     energy: {
       exempt:
         "Tax year 2025 figures kept on the 2026 record until T3 moves them; no estimate reads them.",

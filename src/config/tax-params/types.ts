@@ -179,6 +179,30 @@ export type FederalParams = Readonly<{
       married_joint: readonly [number, number];
     };
   }>;
+  // The American opportunity credit's own figures (26 USC 25A(b), (i); Form 8863): the education
+  // group above holds the phase-out and the lifetime learning figures both credits share.
+  aotc: Cited<{
+    // 100% of the first `firstCents` of adjusted qualified expenses, `secondRate` of the next
+    // `secondCents`.
+    firstCents: number;
+    secondCents: number;
+    secondRate: number;
+    // The share of the credit paid even with no tax owed.
+    refundableShare: number;
+    // The credit is open for at most this many tax years per student, and only before the student
+    // has completed this many years of postsecondary education.
+    maxClaimYears: number;
+    firstYearsOfStudy: number;
+    // The first tax year the student, spouse and filer must each have a Social Security number
+    // (25A(g)(1) as amended by Pub. L. 119-21 section 70606).
+    ssnRequiredFromYear: number;
+    // Form 8863 line 7: under `refundableAgeCutoff` at the year's end, a student who is under
+    // `adultAge`, or a full-time student (`fullTimeStudentMonths` calendar months) with a living
+    // parent and no joint return, cannot take the refundable part.
+    refundableAgeCutoff: number;
+    adultAge: number;
+    fullTimeStudentMonths: number;
+  }>;
   // Tax year 2025 home energy credits, kept here until the 2025 file exists (T3).
   energy: Cited<{
     rate: number;

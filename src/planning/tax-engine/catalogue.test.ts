@@ -28,6 +28,18 @@ describe("catalogueProblems", () => {
     ]);
   });
 
+  it("lets two rules that exclude each other share a card (one student's choice of credit)", () => {
+    const a = {
+      ...TOY_STUDENT_RULE,
+      topic: "education_credit" as const,
+      excludes: ["toy.child"],
+    };
+    const b = { ...TOY_CHILD_RULE, topic: "education_credit" as const, excludes: ["toy.student"] };
+    expect(catalogueProblems([a, b])).toEqual([]);
+    // Only when each names the other.
+    expect(catalogueProblems([a, { ...b, excludes: [] }]).length).toBeGreaterThan(0);
+  });
+
   it("lets two rules share a topic in different years, and any number have no topic", () => {
     const a = { ...TOY_STUDENT_RULE, topic: "education_credit" as const, years: [2025] };
     const b = { ...TOY_CHILD_RULE, topic: "education_credit" as const, years: [2026, 2027] };

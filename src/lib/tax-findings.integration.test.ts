@@ -310,6 +310,24 @@ describe.runIf(url)("recordTaxFindings", () => {
     expect(await rows(id)).toHaveLength(0);
   });
 
+  it("a Forget that lands between the re-read and the write is not overtaken (T14: the person lock)", async () => {
+    const id = await person();
+    const stale = household(FACTS);
+    let forgetting: Promise<void> | undefined;
+    // The scan's re-read comes back unchanged, and Forget starts at that very moment. Forget gets
+    // 1.5 seconds to finish: without the lock it deletes (nothing yet), the scan writes after it and
+    // the finding of a forgotten answer stays; with the lock Forget's delete waits for the write.
+    await record(id, { [YEAR]: stale }, [], NOW, async () => {
+      forgetting = forgetToldRecord(id, "filing_status", { client, now: NOW });
+      await Promise.race([forgetting, new Promise((resolve) => setTimeout(resolve, 1_500))]);
+      return stale;
+    });
+    await forgetting;
+    // The scan did write (its audit line says so) and Forget deleted what it wrote.
+    expect(spies.logAudit.mock.calls.some((c) => c[1] === "tax_finding_changed")).toBe(true);
+    expect(await rows(id)).toHaveLength(0);
+  });
+
   it("a failed audit line leaves the finding unwritten, so the next scan writes both", async () => {
     const id = await person();
     spies.logAudit.mockRejectedValueOnce(new Error("audit is down"));

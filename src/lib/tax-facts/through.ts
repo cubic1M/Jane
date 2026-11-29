@@ -1,9 +1,10 @@
-import type { TaxFactKey } from "@/config/tax-facts";
+import { TAX_FINDINGS_LOCK, type TaxFactKey } from "@/config/tax-facts";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
 import { onlyDemoBank } from "@/lib/only-demo-bank";
+import { withPersonLock } from "@/lib/person-lock";
 import { legacyRows, readLegacySources, type LegacySources } from "@/lib/tax-facts/legacy";
 import { readRows } from "@/lib/tax-facts/load";
 import { markNeedsRepair, purgeRemovedMembers, repairRecord } from "@/lib/tax-facts/repair";
@@ -119,7 +120,13 @@ const PURGE_TRIES = 3;
 async function forgetFindings(userId: string, client: PrismaClient): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      await scopedFor(userId, client).taxFindings.deleteMany({});
+      // Under the lock the scan's re-read-and-write holds, so the delete is never between the two.
+      await withPersonLock(
+        TAX_FINDINGS_LOCK,
+        userId,
+        () => scopedFor(userId, client).taxFindings.deleteMany({}),
+        { client, wait: true },
+      );
       return;
     } catch (error) {
       if (attempt >= PURGE_TRIES) throw error;

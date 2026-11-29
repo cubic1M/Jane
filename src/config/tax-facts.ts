@@ -98,6 +98,19 @@ export const TAX_FACT_SPECS = [
     "number",
     "Years you have claimed the American opportunity credit",
   ),
+  // Form 8863 line 7 (T14): the two facts, beside age and full-time study, that bar a young student
+  // from the refundable part of the American opportunity credit. Not asked yet (T22 adds the
+  // questions): until they are known the refundable part is a range.
+  spec(
+    "person.parent_alive",
+    "boolean",
+    "At least one of your parents was alive at the end of the year",
+  ),
+  spec(
+    "person.earned_under_half_support",
+    "boolean",
+    "Your earned income was under half of your own support",
+  ),
   // Member (one per person in the household)
   spec("member.birth_date", "date", "Their birth date (a date, a year, or two possible years)", {
     yearScoped: false,
@@ -220,6 +233,10 @@ export const TAX_FINDING_RENOTIFY = { risePercent: 20, riseCents: 10_000 } as co
 // tax return, and a verdict still waiting for a fact is less. The card shows the lower of the cap
 // and the least sure fact the verdict read.
 export const TAX_FINDING_CONFIDENCE_CAP = { yes: 85, unknown: 45 } as const;
+
+// The per-person lock (src/lib/person-lock.ts) that the scan's re-read-and-write of the findings and
+// Forget's delete of them both take, so a Forget cannot land between the two (T14).
+export const TAX_FINDINGS_LOCK = "tax-findings";
 
 // A student on an F, J, M or Q visa is an exempt individual (so not counted as a resident by the days
 // test) for at most this many calendar years, a year being counted if any part of it is spent as one
