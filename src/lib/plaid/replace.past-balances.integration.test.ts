@@ -249,7 +249,7 @@ describe.runIf(url)("the move keeps the past balances Jane already had", () => {
     const { points, flatNote } = await chart();
     expect(points[0].date).toBe("2025-06-01");
     expect(flatNote).toBe(
-      "Before Jan 20, 2026, bank and card balances are shown at their first known value.",
+      "Before Jan 20, 2026, bank balances are shown at their first known value.",
     );
     await client.balanceSnapshot.deleteMany({ where: { accountId: other.id } });
     await client.account.delete({ where: { id: other.id } });

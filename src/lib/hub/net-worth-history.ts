@@ -2,7 +2,6 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { dailyNetWorth, type SeriesPoint } from "@/insights/net-worth-series";
 import { db as defaultClient } from "@/lib/db";
 import { isoDay as day } from "@/lib/dates";
-import { scopedFor } from "@/lib/db-scoped";
 import { loadNetWorthInputs } from "@/lib/net-worth-history";
 import { dayLabel } from "@/lib/day-label";
 import { todayOf } from "@/lib/today";
@@ -22,10 +21,14 @@ export async function netWorthHistory(
   return (await netWorthHistoryWithNote(userId, todayCents, options)).points;
 }
 
-// What is carried flat before it was first known, said under the chart: bank and card balances are
-// worked back from their transactions (src/lib/plaid/past-balances.ts), but investments and loans
-// have no transactions to work back from, so they stand at their first known value, never invented.
+// What is carried flat before it was first known, said under the chart, read from the series the
+// chart draws: an account is named only when its own first balance (a snapshot, real or worked back
+// from its transactions, src/lib/plaid/past-balances.ts) comes after the chart's first day, so before
+// that it stands at its first known value. Investments and loans have no transactions to work back
+// from; a bank or card is named only when its past could not be worked back that far.
 const FLAT_KINDS: [string, (type: string) => boolean][] = [
+  ["bank balances", (t) => t === "depository"],
+  ["card balances", (t) => t === "credit"],
   ["investments", (t) => t === "investment"],
   ["loans", (t) => t === "loan"],
   ["other accounts", (t) => !["depository", "credit", "investment", "loan"].includes(t)],
@@ -71,29 +74,6 @@ export async function netWorthHistoryWithNote(
       .sort();
     return carried.length > 0 ? [{ words, from: carried[0] }] : [];
   });
-  // A bank or card whose own transactions reach back before its first known balance: its past could not
-  // be worked back (src/lib/plaid/past-balances.ts stops where they no longer add up), so before that
-  // day it stands at its first known value. Said only for such an account: one whose history simply
-  // begins when it was linked has nothing older to hold back.
-  const worked = accounts.filter(
-    (a) => (a.type === "depository" || a.type === "credit") && a.currentBalanceCents !== null,
-  );
-  if (worked.length > 0 && points[0]) {
-    const oldest = await scopedFor(userId, client).transactions.groupBy({
-      by: ["accountId"],
-      where: { accountId: { in: worked.map((a) => a.id) }, pending: false, source: "plaid" },
-      _min: { date: true },
-    });
-    const firstTransaction = new Map(
-      oldest.flatMap((o) => (o._min.date ? [[o.accountId, day(o._min.date)] as const] : [])),
-    );
-    const held = worked
-      .map((a) => ({ from: known(a.id, a.createdAt), first: firstTransaction.get(a.id) }))
-      .filter((h) => h.first && h.first < h.from && points[0].date < h.from)
-      .map((h) => h.from)
-      .sort();
-    if (held.length > 0) flat.push({ words: "bank and card balances", from: held[0] });
-  }
   // What the person owns counts across the whole line at its entered value.
   const lateOwned = owned
     .map((o) => o.valuedOn)
