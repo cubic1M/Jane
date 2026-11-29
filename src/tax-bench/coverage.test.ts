@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { federalParams, isAwaited, SUPPORTED_TAX_YEARS } from "@/config/tax-params";
+import { TAX_RULES } from "@/planning/tax-engine/catalogue";
+import { TOY_STUDENT_RULE } from "@/planning/tax-engine/toy-rules";
 import { FIGURE_IDS } from "./figures";
 import { probePlan } from "./probes";
+import { loadRuleCases, ruleCaseProblems, ruleCoverageGaps, sourceHostOk } from "./rule-cases";
 import { ESTIMATOR_YEARS, loadCases } from "./serialize";
+import type { RuleCase } from "./types";
 
 // "No figure ships without a case" (Tax T2).
 
@@ -85,5 +89,103 @@ describe.each(ESTIMATOR_YEARS)("every figure of the %i parameters has a boundary
       loose,
       `${key}: figures with no probe (add one, or list it as an amount with a reason)`,
     ).toEqual([]);
+  });
+});
+
+// The same rule for the engine's rules (T11): no rule ships without a bench case for each year it
+// applies to, and every case runs and says what it expects.
+describe("every rule of the catalogue has a case for each year it applies to", () => {
+  const cases = SUPPORTED_TAX_YEARS.flatMap((y) => loadRuleCases(y));
+
+  it("has no gaps", () => {
+    expect(ruleCoverageGaps(TAX_RULES, cases)).toEqual([]);
+  });
+
+  it.each(cases.map((c) => [c.id, c] as const))("%s runs and agrees", (_id, c) => {
+    expect(ruleCaseProblems(c).problems).toEqual([]);
+    expect(sourceHostOk(c.source.url), `${c.id}: ${c.source.url}`).toBe(true);
+    expect(c.source.where.length, c.id).toBeGreaterThan(10);
+    if (c.source.kind === "hand")
+      expect(c.note?.length ?? 0, `${c.id} needs its arithmetic`).toBeGreaterThan(20);
+  });
+
+  it("has distinct case ids", () => {
+    expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
+  });
+});
+
+describe("the coverage rule itself, on toy rules", () => {
+  const caseFor = (ruleId: string, taxYear: number, over: Partial<RuleCase> = {}): RuleCase => ({
+    id: `${ruleId}-${taxYear}`,
+    title: "a toy case",
+    ruleId,
+    taxYear,
+    source: {
+      kind: "hand",
+      url: "https://www.irs.gov/publications/p501",
+      where: "a toy case, not tax law",
+    },
+    facts: [
+      { key: "residency.status", value: "citizen_or_green_card" },
+      { key: "person.half_time", value: true },
+      { key: "filing.status", value: "single" },
+    ],
+    expected: { outcome: "yes", lowCents: 80_500, highCents: 161_000, missing: [] },
+    note: "A tenth of the single standard deduction, $16,100 in 2026: $1,610.",
+    ...over,
+  });
+
+  it("fails for a toy rule without a case", () => {
+    expect(ruleCoverageGaps([TOY_STUDENT_RULE], [])).toEqual([
+      "rule toy.student has no bench case for 2025",
+      "rule toy.student has no bench case for 2026",
+    ]);
+  });
+
+  it("fails for a toy rule with a case for one year only", () => {
+    expect(ruleCoverageGaps([TOY_STUDENT_RULE], [caseFor("toy.student", 2026)])).toEqual([
+      "rule toy.student has no bench case for 2025",
+    ]);
+  });
+
+  it("passes with a case for each year", () => {
+    const cases = [
+      caseFor("toy.student", 2025, { expected: { outcome: "yes" } }),
+      caseFor("toy.student", 2026),
+    ];
+    expect(ruleCoverageGaps([TOY_STUDENT_RULE], cases)).toEqual([]);
+    for (const c of cases) expect(ruleCaseProblems(c, [TOY_STUDENT_RULE]).problems).toEqual([]);
+  });
+
+  it("fails a case for a rule that does not exist or does not apply that year", () => {
+    const cases = [
+      caseFor("toy.student", 2025),
+      caseFor("toy.student", 2026),
+      caseFor("toy.student", 2027),
+      caseFor("toy.nothing", 2026),
+    ];
+    expect(ruleCoverageGaps([TOY_STUDENT_RULE], cases)).toEqual([
+      "case toy.student-2027: rule toy.student does not apply to 2027",
+      "case toy.nothing-2026: no rule toy.nothing",
+    ]);
+  });
+
+  it("fails a case whose answer is wrong, and one for a rule that did not run", () => {
+    const wrong = caseFor("toy.student", 2026, {
+      expected: { outcome: "no", failed: "half_time" },
+    });
+    expect(ruleCaseProblems(wrong, [TOY_STUDENT_RULE]).problems).toEqual([
+      'toy.student-2026: outcome is "yes", expected "no"',
+      'toy.student-2026: failed condition is undefined, expected "half_time"',
+    ]);
+    expect(ruleCaseProblems(caseFor("toy.student", 2027), [TOY_STUDENT_RULE]).problems).toEqual([
+      "toy.student-2027: rule toy.student did not run",
+    ]);
+  });
+
+  it("a case file's source must be an IRS or law page", () => {
+    expect(sourceHostOk("https://www.irs.gov/publications/p501")).toBe(true);
+    expect(sourceHostOk("http://www.irs.gov/publications/p501")).toBe(false);
+    expect(sourceHostOk("https://example.com/p501")).toBe(false);
   });
 });
