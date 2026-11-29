@@ -9,6 +9,22 @@ import { placeBoxes, summaryLine, transactionsHref } from "./net-worth-chart";
 const inside = (r: { left: number; top: number; width: number }, width: number) =>
   r.left >= 0 && r.top >= 0 && r.left + r.width <= width;
 
+describe("a day's summary line with the figures hidden", () => {
+  it("masks the amount, keeps the words", () => {
+    const e = {
+      date: "2026-11-01",
+      kind: "purchase",
+      label: "Bought: Shop",
+      cents: -164_000,
+      href: "/transactions",
+      account: "Chase ····5003",
+    } as NetWorthEvent;
+    expect(summaryLine(e)).toContain("$1,640");
+    expect(summaryLine(e, true)).toBe("••• · purchase · Chase ····5003");
+    expect(summaryLine(e, true)).not.toContain("$");
+  });
+});
+
 describe("a day's summary line", () => {
   it("says what it did, what it was and where, briefly", () => {
     const payment: NetWorthEvent = {

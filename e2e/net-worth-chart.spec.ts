@@ -534,7 +534,8 @@ const lineVertices = (chart: Locator) =>
 
 // The drawn height of each step, by its size in dollars, for the days in view (a run of
 // consecutive days: found by matching the line's ups and downs to the balances').
-function stepHeights(vs: number[][]): Record<string, number> {
+// Every step in view: its dollars and its drawn height.
+function stepList(vs: number[][]): { dollars: string; px: number }[] {
   const k = vs.length;
   for (let s = 0; s + k <= FOUNDER_DAYS.length; s++) {
     let ok = true;
@@ -544,10 +545,12 @@ function stepHeights(vs: number[][]): Record<string, number> {
         ok = false;
     }
     if (!ok) continue;
-    const out: Record<string, number> = {};
+    const out: { dollars: string; px: number }[] = [];
     for (let i = 1; i < k; i++) {
-      const key = String(Math.abs(FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1]) / 100);
-      out[key] = Math.min(out[key] ?? Infinity, Math.abs(vs[i - 1][1] - vs[i][1]));
+      out.push({
+        dollars: String(Math.abs(FOUNDER_DAYS[s + i] - FOUNDER_DAYS[s + i - 1]) / 100),
+        px: Math.abs(vs[i - 1][1] - vs[i][1]),
+      });
     }
     return out;
   }
@@ -597,6 +600,16 @@ test("a $9 step and a $138 step both show beside an $8,000 one; the chart is onl
   const plot = chart.locator("[data-net-worth-plot]");
   await expect.poll(async () => (await lineVertices(chart)).length).toBeGreaterThan(60);
   const all = await lineVertices(chart);
+  // The whole 3M view is one scale too: steps in different months, the same pixels per dollar.
+  const quarter = stepList(all).filter((p) => p.dollars !== "8000");
+  const quarterRate =
+    quarter.reduce((a, p) => a + p.px, 0) / quarter.reduce((a, p) => a + Number(p.dollars), 0);
+  for (const p of quarter) {
+    expect(
+      Math.abs(p.px - quarterRate * Number(p.dollars)),
+      `3M $${p.dollars}`,
+    ).toBeLessThanOrEqual(1);
+  }
   const bigAt = all.length - 1 - 60;
   const box = (await plot.boundingBox())!;
   const y = box.y + box.height / 2;
@@ -626,19 +639,20 @@ test("a $9 step and a $138 step both show beside an $8,000 one; the chart is onl
     "Big jumps are drawn smaller here so small ones show.",
   );
 
-  // Every real step is at least the floor tall (4 px, 3 on a phone), the $138 step clearly taller
-  // than the $9 one, the $8,000 one the tallest.
-  const heights = stepHeights(await lineVertices(chart));
-  const floor = isMobile ? 3 : 4;
-  expect(heights["8000"]).toBeDefined();
-  for (const [dollars, px] of Object.entries(heights)) {
-    if (Number(dollars) >= 1) expect(px, `$${dollars} step`).toBeGreaterThanOrEqual(floor - 0.3);
+  // One scale: every ordinary step is drawn at the same pixels per dollar (within 1 px), so a $138
+  // step is 15 times a $9 one wherever it is; the $8,000 jump (its empty gap shortened) is the
+  // tallest move.
+  const list = stepList(await lineVertices(chart));
+  const jump = list.filter((p) => p.dollars === "8000");
+  expect(jump.length).toBe(1);
+  const ordinary = list.filter((p) => p.dollars !== "8000");
+  const dollarsTotal = ordinary.reduce((a, p) => a + Number(p.dollars), 0);
+  const rate = ordinary.reduce((a, p) => a + p.px, 0) / dollarsTotal;
+  for (const p of ordinary) {
+    expect(Math.abs(p.px - rate * Number(p.dollars)), `$${p.dollars} step`).toBeLessThanOrEqual(1);
   }
-  const tallest = Math.max(...Object.values(heights));
-  expect(heights["8000"]).toBe(tallest);
-  if (heights["9"] && heights["138"])
-    expect(heights["138"]).toBeGreaterThanOrEqual(2.5 * heights["9"]);
-  if (heights["45"] && heights["138"]) expect(heights["138"]).toBeGreaterThan(heights["45"]);
+  expect(jump[0].px).toBeGreaterThan(Math.max(...ordinary.map((p) => p.px)));
+  expect(jump[0].px).toBeLessThan(rate * 8000);
 
   // The dots are still there, on the line, and a click opens where the money went.
   const dots = chart.locator("[data-net-worth-dots]");
