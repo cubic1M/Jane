@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NoTaxParamsError } from "@/config/tax-params";
-import { catalogueProblems, CREDIT_ORDER, TAX_RULES } from "./catalogue";
+import { catalogueProblems, CREDIT_ORDER, creditOrderProblems, TAX_RULES } from "./catalogue";
 import { evaluateHousehold, type EvaluateOptions } from "./evaluate";
 import { householdOf, type FactSeed } from "./household-of";
 import type { TaxRule } from "./rule";
@@ -37,6 +37,7 @@ describe("the real catalogue", () => {
     expect(TAX_RULES).toEqual([]);
     expect(CREDIT_ORDER).toEqual([]);
     expect(catalogueProblems(TAX_RULES)).toEqual([]);
+    expect(creditOrderProblems(TAX_RULES)).toEqual([]);
     expect(catalogueProblems(TOY_RULES)).toEqual([]);
   });
 

@@ -44,6 +44,7 @@ import {
   loadToldSpouseItemizes,
   loadToldYesNo,
 } from "@/lib/tax-dependency";
+import { creditsCountedLines, ruleResultsFor } from "@/lib/tax-estimate-rules";
 import { earnedIncomeHeldLine } from "@/planning/tax-engine/residency-gate";
 import { LOCAL_TAXES } from "@/config/tax-states";
 import {
@@ -899,7 +900,13 @@ async function loadTaxEstimateFrom(
   // pure estimator on view.input (what-ifs, family, giving, business structure, multi-year) leaves
   // it out too. The default stays true, so the bench and the goldens do not move.
   if (!toldStatus.allowed) input.residentCreditsAllowed = false;
-  const base = estimateTaxes(input);
+  // The credit rules (Tax T13): the first pass prices nothing from them; the rules price on its
+  // figures and the estimate runs again with their results. No rule for the year: no second run.
+  const noCredits = estimateTaxes(input);
+  const ruleResults = await ruleResultsFor(userId, noCredits, input, { client, now });
+  if (ruleResults.length > 0) input.ruleResults = ruleResults;
+  const base = ruleResults.length > 0 ? estimateTaxes(input) : noCredits;
+  assumptions.push(...creditsCountedLines(base.ruleCredits));
   const withCredit = toldStatus.allowed
     ? base
     : estimateTaxes({ ...input, residentCreditsAllowed: true });

@@ -3,6 +3,16 @@ import type { FilingStatus } from "@/config/tax";
 import { ADDITIONAL_STANDARD_AGE, federalParams, type FederalParams } from "@/config/tax-params";
 import { TAX_RATES_YEAR, type Bracket } from "@/config/tax-rates";
 import { amt } from "@/planning/equity-tax";
+import { CREDIT_ORDER } from "@/planning/tax-engine/catalogue";
+import {
+  beforeChildCredit,
+  placeRuleCredits,
+  takeFromTax,
+  type AppliedCredit,
+  type CreditEnd,
+  type ForOthers,
+} from "@/planning/tax-engine/credits";
+import type { RuleResult } from "@/planning/tax-engine/rule";
 import { deductibleMortgageInterest, saltCap } from "@/planning/home-taxes";
 import { bracketTax, bracketTaxExact } from "@/planning/tax-brackets";
 import {
@@ -88,8 +98,18 @@ export type EstimateInput = {
   // Other above-the-line adjustments (an IRA deduction, an HSA contribution outside
   // payroll): step 122's what-ifs.
   otherAdjustmentsCents?: number;
-  // Credits Jane works out elsewhere (education, dependent care), not refundable.
+  // Credits Jane works out elsewhere (education, dependent care), not refundable. DEPRECATED for the
+  // estimate itself, which takes credits from `ruleResults`; kept for the advice callers that add a
+  // what-if credit. It is a Schedule 3 credit: it uses the tax before the child tax credit does, and
+  // it is summed with the rule credits.
   otherCreditsCents?: number;
+  // The rule engine's verdicts for this year (src/planning/tax-engine, step T13), from a first pass of
+  // this same estimate without credits (earnedIncomeCents, agiCents, tax before credits). The estimate
+  // takes the credit rules' amounts in CREDIT_ORDER; absent or empty changes nothing. A what-if that
+  // re-runs the estimate on a changed income keeps these amounts as they were priced (the engine is
+  // async and this function is pure): fine for a delta between two runs, not for an income-sensitive
+  // credit near its phase-out. T14 decides whether what-ifs re-price (next batch).
+  ruleResults?: readonly RuleResult[];
   // Spec step 219: the alternative minimum tax preference from ISOs exercised and held.
   amtPreferenceCents?: number;
   // False when the person has not said they are a citizen or green card holder: the earned income
@@ -176,6 +196,10 @@ export type TaxEstimate = {
   netInvestmentIncomeTaxCents: number;
   // Spec step 219: the alternative minimum tax, on top of the regular tax.
   amtCents: number;
+  // Only when rule results were given: the credits the rules gave, in the order they were applied,
+  // and what could change if Jane learns more. One source with the rule's card: `amountCents` is the
+  // rule's own amount.
+  ruleCredits?: RuleCredits;
   credits: {
     childTaxCreditCents: number;
     otherDependantCreditCents: number;
@@ -190,11 +214,36 @@ export type TaxEstimate = {
   state: StateEstimate | null;
 };
 
+export type RuleCredits = {
+  // Counted in the total tax (the "sure" end), in CREDIT_ORDER.
+  applied: AppliedCredit[];
+  nonrefundableCents: number;
+  refundableCents: number;
+  // Credits that go on someone else's return (a parent's), never counted here.
+  forOthers: ForOthers[];
+  // Credit rules with no place in CREDIT_ORDER: never counted.
+  unplaced: string[];
+  // Everything that might apply (rules that cannot tell yet, at their high end): null when it is the
+  // same as what was counted.
+  mostCredits: {
+    applied: AppliedCredit[];
+    totalTaxCents: number;
+    refundCents: number;
+  } | null;
+};
+
 const round = (cents: number) => Math.round(cents);
 const clamp0 = (cents: number) => Math.max(0, cents);
 
 // The rate on the next dollar: at exactly a bracket's start that is the bracket that starts there
 // (Pub. 505 Tax Rate Schedules: "over $12,400" is taxed at 12% from the first dollar above it).
+// Earned income for the credits: pay plus net self-employment less half its tax (a loss counts as none).
+export const earnedIncomeCents = (
+  inc: Pick<EstimateIncome, "wagesCents">,
+  seCents: number,
+  halfSeCents: number,
+) => inc.wagesCents + clamp0(seCents - halfSeCents);
+
 export const marginalRateOf = (incomeCents: number, brackets: readonly Bracket[]) =>
   [...brackets].reverse().find((b) => incomeCents >= b.over)?.rate ?? brackets[0].rate;
 
@@ -541,7 +590,7 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
   const taxableBeforeClamp = beforeClamp - qbi;
 
   const ordinaryTax = incomeTax(taxable, preferential, status, input.year);
-  const earned = inc.wagesCents + clamp0(se - halfSe);
+  const earned = earnedIncomeCents(inc, se, halfSe);
   const addlMedicare = round(
     clamp0(
       inc.wagesCents +
@@ -577,15 +626,42 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
           year: input.year,
         })
       : { amtCents: 0 };
-  const child = childCredits({
-    status,
-    children: input.childrenUnder17,
-    others: input.otherDependants,
-    agiCents: agi,
-    earnedCents: earned,
-    taxBeforeCreditsCents: ordinaryTax + amtResult.amtCents,
-    year: input.year,
-  });
+  // The credits in form order (tax roadmap 1.5, Tax T13). Form 1040 line 18 is the tax with the AMT in
+  // it. The Schedule 3 credits (care, education, saver's: the rules' credits and the deprecated
+  // otherCreditsCents) use it first, each limited to the tax left, because the child tax credit is
+  // limited to line 18 LESS Schedule 3 lines 1 to 4 (Schedule 8812 instructions, Credit Limit Worksheet
+  // A, read 2026-11-29). The child tax credit takes what is left; refundable parts come last and are
+  // not limited by the tax.
+  const line18 = ordinaryTax + amtResult.amtCents;
+  const creditsAt = (end: CreditEnd) => {
+    const placed = placeRuleCredits(input.ruleResults ?? [], CREDIT_ORDER, end);
+    const legacy = Math.min(input.otherCreditsCents ?? 0, clamp0(line18));
+    const before = takeFromTax(placed.items.filter(beforeChildCredit), clamp0(line18) - legacy);
+    const child = childCredits({
+      status,
+      children: input.childrenUnder17,
+      others: input.otherDependants,
+      agiCents: agi,
+      earnedCents: earned,
+      taxBeforeCreditsCents: before.leftCents,
+      year: input.year,
+    });
+    const after = takeFromTax(
+      placed.items.filter((i) => !beforeChildCredit(i)),
+      before.leftCents - child.childCents - child.otherCents,
+    );
+    const applied = [...before.applied, ...after.applied];
+    return {
+      placed,
+      applied,
+      child,
+      legacy,
+      ruleTaken: applied.reduce((s, a) => s + a.nonrefundableUsedCents, 0),
+      ruleRefundable: applied.reduce((s, a) => s + a.refundableCents, 0),
+    };
+  };
+  const used = creditsAt("sure");
+  const child = used.child;
   // A person someone else can claim as a dependent gets no earned income credit when they have no
   // qualifying child of their own (a child of 17 or 18 is counted in otherDependants, so with any other
   // dependant the guard leaves the credit as it was): Pub. 596, Rule 12 for filers with no qualifying child, "you cannot be
@@ -606,22 +682,37 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
           age: input.age,
           year: input.year,
         });
-  const otherCredits = Math.min(
-    input.otherCreditsCents ?? 0,
-    clamp0(ordinaryTax - child.childCents - child.otherCents),
-  );
-  const totalTax =
+  const totalTaxWith = (c: ReturnType<typeof creditsAt>) =>
     amtResult.amtCents +
     ordinaryTax -
-    child.childCents -
-    child.otherCents -
-    otherCredits +
+    c.child.childCents -
+    c.child.otherCents -
+    c.legacy -
+    c.ruleTaken +
     seTax +
     addlMedicare +
     niit -
-    child.refundableCents -
-    eitc;
+    c.child.refundableCents -
+    eitc -
+    c.ruleRefundable;
+  const totalTax = totalTaxWith(used);
   const paid = input.federalWithheldCents + input.federalEstimatedPaidCents;
+  let ruleCredits: RuleCredits | undefined;
+  if (input.ruleResults && input.ruleResults.length > 0) {
+    const most = creditsAt("most");
+    const mostTax = totalTaxWith(most);
+    ruleCredits = {
+      applied: used.applied,
+      nonrefundableCents: used.ruleTaken,
+      refundableCents: used.ruleRefundable,
+      forOthers: [...most.placed.forOthers],
+      unplaced: [...used.placed.unplaced],
+      mostCredits:
+        mostTax === totalTax
+          ? null
+          : { applied: most.applied, totalTaxCents: mostTax, refundCents: paid - mostTax },
+    };
+  }
 
   return {
     year: input.year,
@@ -648,6 +739,7 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
     additionalMedicareCents: addlMedicare,
     netInvestmentIncomeTaxCents: niit,
     amtCents: amtResult.amtCents,
+    ...(ruleCredits ? { ruleCredits } : {}),
     credits: {
       childTaxCreditCents: child.childCents,
       otherDependantCreditCents: child.otherCents,
