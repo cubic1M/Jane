@@ -215,6 +215,13 @@ export const TAX_FACT_PRIORS: Readonly<Partial<Record<TaxFactKey, number>>> = {}
 // end rises by this much (T12).
 export const TAX_FINDING_RENOTIFY = { risePercent: 20, riseCents: 10_000 } as const;
 
+// A student on an F, J, M or Q visa is an exempt individual (so not counted as a resident by the days
+// test) for at most this many calendar years, a year being counted if any part of it is spent as one
+// (26 USC 7701(b)(5)(E)(i), "more than 5 calendar years"). It is a statutory count, not indexed, so
+// it is not a params group. Read at https://www.irs.gov/publications/p519 (Publication 519 (2025),
+// chapter 1, "Students") on 2026-11-29. The engine's residency gate uses it (T11).
+export const STUDENT_EXEMPT_CALENDAR_YEARS = 5;
+
 // The fact written once a person's legacy answers have been copied in, so the copy happens once.
 export const LEGACY_DONE_KEY: TaxFactKey = "household.legacy_done";
 
