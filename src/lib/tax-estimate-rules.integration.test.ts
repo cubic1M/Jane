@@ -33,7 +33,8 @@ const SEVEN_PM = new Date("2026-11-06T03:00:00Z");
 
 describe.runIf(url)("the estimate takes rule results", { timeout: 300_000 }, () => {
   let client: PrismaClient;
-  let id: string;
+  // Empty until setup made the person: cleanup then has nothing to delete.
+  let id = "";
 
   const tell = (
     key: "person.half_time" | "residency.status" | "filing.status",
@@ -51,7 +52,7 @@ describe.runIf(url)("the estimate takes rule results", { timeout: 300_000 }, () 
   });
 
   afterAll(async () => {
-    await deleteCheckPerson(id, { client }).catch(() => {});
+    if (id) await deleteCheckPerson(id, { client }).catch(() => {});
     await client.$disconnect();
   });
 

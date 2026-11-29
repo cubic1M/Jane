@@ -105,7 +105,10 @@ export type EstimateInput = {
   otherCreditsCents?: number;
   // The rule engine's verdicts for this year (src/planning/tax-engine, step T13), from a first pass of
   // this same estimate without credits (earnedIncomeCents, agiCents, tax before credits). The estimate
-  // takes the credit rules' amounts in CREDIT_ORDER; absent or empty changes nothing.
+  // takes the credit rules' amounts in CREDIT_ORDER; absent or empty changes nothing. A what-if that
+  // re-runs the estimate on a changed income keeps these amounts as they were priced (the engine is
+  // async and this function is pure): fine for a delta between two runs, not for an income-sensitive
+  // credit near its phase-out. T14 decides whether what-ifs re-price (next batch).
   ruleResults?: readonly RuleResult[];
   // Spec step 219: the alternative minimum tax preference from ISOs exercised and held.
   amtPreferenceCents?: number;
