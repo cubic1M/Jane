@@ -4,6 +4,7 @@ import { E2E_DATABASE_URL, deleteUser, signedInUser, treatAsDemoBank } from "./d
 import { openFinding } from "./report-page";
 import { waitForImport } from "./import-wait";
 import { signInWith } from "./session";
+import { datedToToday } from "./fixture-dates";
 
 // The team's queue: non-admins get a 404 everywhere under /admin; an admin can move an
 // approved action and the person sees the new status on /actions.
@@ -78,7 +79,9 @@ test.describe("signed in", () => {
     await addAccount.getByRole("button", { name: "Add account" }).click();
     // The upload goes into it once it shows as chosen.
     await expect(page.locator('select[name="accountId"] option:checked')).toHaveText(/^Test Card /);
-    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-card.csv");
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles(datedToToday(["e2e/fixtures/sample-card.csv"]));
     await page.getByRole("button", { name: "Preview" }).click();
     await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
     await waitForImport(page);

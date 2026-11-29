@@ -6,6 +6,7 @@ import { openFinding } from "./report-page";
 import { waitForImport } from "./import-wait";
 import { holdSaves } from "./waits";
 import { signInWith } from "./session";
+import { datedToToday } from "./fixture-dates";
 
 // Read-only mode, on a 375px-wide screen. A real account (a CSV import): import -> report ->
 // "Show me how" -> the steps and drafts to do it themselves, Copy and Mark done, and nothing
@@ -41,7 +42,9 @@ async function importSampleCard(page: Page) {
   await addAccount.getByRole("button", { name: "Add account" }).click();
   // The upload goes into it once it shows as chosen.
   await expect(page.locator('select[name="accountId"] option:checked')).toHaveText(/^Test Card /);
-  await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-card.csv");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(datedToToday(["e2e/fixtures/sample-card.csv"]));
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
   await waitForImport(page);

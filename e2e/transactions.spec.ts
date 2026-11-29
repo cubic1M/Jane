@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
 import { waitForImport } from "./import-wait";
 import { signInWith } from "./session";
+import { datedToToday } from "./fixture-dates";
 
 test.skip(!E2E_DATABASE_URL, "needs E2E_DATABASE_URL pointing at a scratch database");
 test.setTimeout(120_000);
@@ -28,7 +29,9 @@ test("a person fixes a category for a merchant @critical", async ({ context, pag
   await addAccount.getByRole("button", { name: "Add account" }).click();
   // The upload goes into it once it shows as chosen.
   await expect(page.locator('select[name="accountId"] option:checked')).toHaveText(/^Test Card /);
-  await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-card.csv");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(datedToToday(["e2e/fixtures/sample-card.csv"]));
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
   await waitForImport(page);

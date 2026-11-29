@@ -5,6 +5,7 @@ import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
 import { expectFinding } from "./report-page";
 import { waitForImport } from "./import-wait";
 import { signInWith } from "./session";
+import { datedToToday } from "./fixture-dates";
 
 // Every page, signed out and in, light and dark: no serious or critical WCAG 2.1 A/AA
 // problems found by axe (step 33). Desktop only; the pages are the same on phones.
@@ -160,7 +161,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.locator('select[name="accountId"] option:checked')).toHaveText(
           /^Test Card /,
         );
-        await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-card.csv");
+        await page
+          .locator('input[type="file"]')
+          .setInputFiles(datedToToday(["e2e/fixtures/sample-card.csv"]));
         await page.getByRole("button", { name: "Preview" }).click();
         await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
         await waitForImport(page);
