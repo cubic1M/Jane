@@ -262,16 +262,27 @@ export async function saveMiles(
   }
   const today = await todayOf(userId, { client, now });
   const year = via === "page" ? defaultTaxYear(today) : Number(today.slice(0, 4));
-  const db = scopedFor(userId, client);
-  const current = await db.taxProfiles.findFirst({ select: MILES_SELECT });
-  const sofar = milesIn(current, year);
-  const next = Math.min(MAX_BUSINESS_MILES, add ? sofar + miles : miles);
-  const written = milesWritten(current, year, next);
-  await db.taxProfiles.upsert({
-    where: { userId },
-    create: { userId, ...written },
-    update: written,
-  });
+  // Read, add and write under one lock, so a page save for one year and a chat save for another
+  // cannot each write the whole object from an older read and drop the other's year.
+  const next = await personTransaction(
+    userId,
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`business-miles:${userId}`}))`;
+      const current = await tx.taxProfile.findFirst({
+        where: { userId },
+        select: MILES_SELECT,
+      });
+      const total = Math.min(MAX_BUSINESS_MILES, add ? milesIn(current, year) + miles : miles);
+      const written = milesWritten(current, year, total);
+      await tx.taxProfile.upsert({
+        where: { userId },
+        create: { userId, ...written },
+        update: written,
+      });
+      return total;
+    },
+    client,
+  );
   await audit(userId, "businessMiles", via);
   return next;
 }

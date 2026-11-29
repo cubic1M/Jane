@@ -121,6 +121,15 @@ describe.runIf(url)("business miles are kept for each tax year", { timeout: 240_
     expect((await loadSelfEmployed(nobody, { client, now: JAN15 })).mileage.miles).toBe(800);
   });
 
+  it("a page save for one year and a chat save for another, at once, both stay", async () => {
+    await Promise.all([
+      saveMiles(nobody, 900, { client, now: JAN15, via: "page" }),
+      saveMiles(nobody, 6, { client, now: JAN15, via: "chat", add: true }),
+    ]);
+    const row = await client.taxProfile.findFirst({ where: { userId: nobody } });
+    expect(row?.businessMilesByYear).toEqual({ "2026": 900, "2027": 11 });
+  });
+
   it("Dec 28 to Jan 20: the 2026 miles never move, and the entry lands in the person's own year (3pm = 7pm)", async () => {
     const seen = new Set<string>();
     for (let n = 0; n <= 23; n++) {

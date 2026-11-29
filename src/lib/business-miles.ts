@@ -6,6 +6,11 @@
 // While both versions of the code run, an old instance can only change the old pair, so for the year
 // the old pair holds it is the one read; every other year is read from the object. An old row has
 // only the old pair: it reads as the year it was entered for.
+// The limit: code from before the column writes only the old pair, so if one such instance wrote a
+// year's miles and then another year's while the object still held an earlier number for the first,
+// that first number would be lost. That needs the old code to run past a change of year after this
+// one is deployed: the old code is gone well before January (the deploy and the first entry of the
+// new year are weeks apart), and nothing else writes the old pair on its own.
 
 export const MILES_SELECT = {
   businessMiles: true,
