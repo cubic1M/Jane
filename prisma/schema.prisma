@@ -456,6 +456,7 @@ model User {
   offerWatches         OfferWatch[]
   taxFacts             TaxFact[]
   taxHouseholdMembers  TaxHouseholdMember[]
+  taxFindings          TaxFinding[]
 
   @@map("users")
 }
@@ -3501,6 +3502,50 @@ model TaxHouseholdMember {
 
   @@unique([userId, taxYear, memberKey])
   @@map("tax_household_members")
+}
+
+// What the tax rule engine found for one person, one tax year and one rule (tax roadmap 1.8, step
+// T12): the verdict of src/planning/tax-engine/ (yes, unknown or no), the range it priced, the
+// facts it is still waiting for and the trace behind it (the facts read, with where each came from,
+// and the cited parameters). One row per (user, year, rule), updated in place by every scan; it is
+// worked out again each time, so it holds nothing the engine cannot rebuild. The fingerprint covers
+// only the facts the rule reads and the year's parameters, so an unrelated new transaction changes
+// nothing. shown_* is what the person was last shown. Because the trace holds told facts, Forget
+// deletes these rows (src/lib/tax-facts/through.ts). Never holds an SSN, ITIN, EIN or account number.
+model TaxFinding {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  taxYear          Int       @map("tax_year")
+  ruleId           String    @map("rule_id")
+  ruleVersion      Int       @map("rule_version")
+  // PARAMS_VERSION of the year, from src/config/tax-params/params-version.json.
+  paramsVersion    String    @map("params_version")
+  // sha256 over the rule, version, year, params version and the values of the rule's needs only.
+  fingerprint      String
+  // "yes" | "unknown" | "no".
+  outcome          String
+  // "self" | "spouse" | "joint" | "claiming_person".
+  claimant         String
+  // The priced range, in cents; 0 and 0 when the outcome is "no".
+  amountLowCents   Int       @default(0) @map("amount_low_cents")
+  amountHighCents  Int       @default(0) @map("amount_high_cents")
+  // "member/key" of each fact the verdict is still waiting for.
+  missing          String[]
+  // { figure, read, failed }: the Figure JSON of the amount, the facts read and the failing condition.
+  trace            Json
+  firstSeenAt      DateTime  @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastEvaluatedAt  DateTime  @map("last_evaluated_at") @db.Timestamptz(3)
+  // What a card last showed: the outcome and the high end, so a card is renewed only for a change
+  // of outcome or a real rise (TAX_FINDING_RENOTIFY). Null until a card was shown.
+  shownOutcome     String?   @map("shown_outcome")
+  shownHighCents   Int?      @map("shown_high_cents")
+  shownFingerprint String?   @map("shown_fingerprint")
+  shownAt          DateTime? @map("shown_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taxYear, ruleId])
+  @@map("tax_findings")
 }
 
 // What the person pointed out on their tax calculation (/taxes, "This year's numbers"): income
