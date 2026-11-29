@@ -1,5 +1,8 @@
 import type { FilingStatus } from "@/config/tax";
 import type { EstimateIncome } from "@/planning/tax-estimate";
+import type { Member } from "@/planning/tax-engine/facts";
+import type { FactSeed } from "@/planning/tax-engine/household-of";
+import type { Tri } from "@/planning/tax-engine/tri";
 import type { FigureId } from "./figures";
 
 // The accuracy bench (Tax T2, roadmap part 1.10): fixed cases with a known right answer and where it
@@ -51,5 +54,29 @@ export type BenchCase = Readonly<{
   // widen it, with the reason in `note`.
   tolerance?: Readonly<Partial<Record<FigureId, number>>>;
   expectedFailure?: ExpectedFailure;
+  note?: string;
+}>;
+
+// A case for one rule of the engine (T11): the household's facts and what the rule must say. Cases
+// live in src/tax-bench/rule-cases/<year>/*.json, one or more per rule per year it applies to.
+export type RuleCase = Readonly<{
+  id: string;
+  title: string;
+  ruleId: string;
+  taxYear: number;
+  source: CaseSource;
+  facts: readonly FactSeed[];
+  members?: readonly Member[];
+  // The first pass's figures, in cents; left out they are 0.
+  figures?: Readonly<{ magiCents?: number; earnedCents?: number; taxBeforeCreditsCents?: number }>;
+  expected: Readonly<{
+    outcome: Tri;
+    lowCents?: number;
+    highCents?: number;
+    // "member/key" for each fact still needed, in order.
+    missing?: readonly string[];
+    // The condition that says no.
+    failed?: string;
+  }>;
   note?: string;
 }>;
