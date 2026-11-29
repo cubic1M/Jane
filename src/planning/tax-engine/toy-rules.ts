@@ -13,6 +13,7 @@ const HTTPS = "https://www.irs.gov/publications/p501";
 // married separate. The amount is a tenth of the single standard deduction, half of it at the low end.
 export const TOY_STUDENT_RULE: TaxRule = {
   id: "toy.student",
+  name: "the toy student credit",
   version: 1,
   jurisdiction: "US",
   years: [2025, 2026],
@@ -61,6 +62,7 @@ export const TOY_STUDENT_RULE: TaxRule = {
 // months, so it shows the "each_member" need.
 export const TOY_CHILD_RULE: TaxRule = {
   id: "toy.child",
+  name: "the toy child credit",
   version: 3,
   jurisdiction: "US",
   years: [2025, 2026, 2027],

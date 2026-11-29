@@ -17,9 +17,20 @@ export const CREDIT_ORDER: readonly CreditLine[] = [];
 export function catalogueProblems(rules: readonly TaxRule[]): string[] {
   const problems: string[] = [];
   const ids = new Set<string>();
+  // A card's id is taxes:<topic>:<year>, so two rules cannot share a topic in one year.
+  const cardIds = new Map<string, string>();
   for (const r of rules) {
     if (ids.has(r.id)) problems.push(`${r.id}: id used twice`);
     ids.add(r.id);
+    if (r.name.trim() === "") problems.push(`${r.id}: no name for the wording`);
+    if (r.topic)
+      for (const y of r.years) {
+        const card = `${r.topic}:${y}`;
+        const other = cardIds.get(card);
+        if (other && other !== r.id)
+          problems.push(`${r.id}: topic ${r.topic} is ${other}'s too for ${y}: one card each`);
+        cardIds.set(card, r.id);
+      }
     if (r.jurisdiction !== "US") problems.push(`${r.id}: only US rules until the state steps`);
     if (r.years.length === 0) problems.push(`${r.id}: applies to no year`);
     for (const y of r.years)

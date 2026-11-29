@@ -215,6 +215,12 @@ export const TAX_FACT_PRIORS: Readonly<Partial<Record<TaxFactKey, number>>> = {}
 // end rises by this much (T12).
 export const TAX_FINDING_RENOTIFY = { risePercent: 20, riseCents: 10_000 } as const;
 
+// The most sure a finding's card says it is, in whole percent (every suggestion shows one): a
+// verdict that every condition is met is still an estimate from accounts and answers, never a
+// tax return, and a verdict still waiting for a fact is less. The card shows the lower of the cap
+// and the least sure fact the verdict read.
+export const TAX_FINDING_CONFIDENCE_CAP = { yes: 85, unknown: 45 } as const;
+
 // A student on an F, J, M or Q visa is an exempt individual (so not counted as a resident by the days
 // test) for at most this many calendar years, a year being counted if any part of it is spent as one
 // (26 USC 7701(b)(5)(E)(i), "more than 5 calendar years"). It is a statutory count, not indexed, so
