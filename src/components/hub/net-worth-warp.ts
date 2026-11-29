@@ -8,6 +8,7 @@
 import {
   REAL_STEP_CENTS,
   WARP_BIG_GAPS_MAX,
+  WARP_BIG_GAP_TIMES,
   WARP_DOMINANCE_RATIO,
   WARP_FLOOR_PHONE_PX,
   WARP_FLOOR_PX,
@@ -55,24 +56,37 @@ export function warpScale(values: readonly number[], height: number, phone: bool
   if (moves.filter((m) => linearPx(m) < floor).length < moves.length * WARP_UNDER_FLOOR_SHARE) {
     return null;
   }
-  // The big gaps: from the largest down, one is big when it is more than half of the span left
-  // once the big gaps found so far are taken out.
-  const gapsBySize = v
+  // The big gaps: a gap between neighbouring sorted values that is at least WARP_BIG_GAP_TIMES the
+  // median real move; the largest three at most. If the height cannot be shared so that each is
+  // drawn taller than the tallest ordinary step, fewer are shortened (the smallest dropped first)
+  // before the plain fit.
+  const candidates = v
     .slice(1)
     .map((hi, i) => ({ lo: v[i], hi, g: hi - v[i] }))
-    .sort((p, q) => q.g - p.g);
-  const big: { lo: number; hi: number; g: number }[] = [];
-  let left = span;
-  for (const gap of gapsBySize) {
-    if (big.length >= WARP_BIG_GAPS_MAX || gap.g <= left / 2) break;
-    big.push(gap);
-    left -= gap.g;
+    .filter((gap) => gap.g >= WARP_BIG_GAP_TIMES * median)
+    .sort((p, q) => q.g - p.g)
+    .slice(0, WARP_BIG_GAPS_MAX);
+  for (let k = candidates.length; k >= 1; k--) {
+    const warp = build(values, v, candidates.slice(0, k), height, room);
+    if (warp) return warp;
   }
-  if (big.length === 0) return null;
-  big.sort((p, q) => p.lo - q.lo);
+  return null;
+}
+
+// The map with these gaps shortened, or null when it cannot hold (no ordinary stretch, or a
+// shortened gap that cannot be drawn taller than the tallest ordinary step).
+function build(
+  values: readonly number[],
+  v: readonly number[],
+  gaps: { lo: number; hi: number; g: number }[],
+  height: number,
+  room: number,
+): Warp | null {
+  const big = [...gaps].sort((p, q) => p.lo - q.lo);
+  const span = v[v.length - 1] - v[0];
   const bigTotal = big.reduce((a, b) => a + b.g, 0);
   const ordinary = span - bigTotal;
-  // Nothing but big gaps (no ordinary stretch to give the rest of the height): the plain fit.
+  // Nothing but big gaps (no ordinary stretch to give the rest of the height): not this one.
   if (ordinary <= 0) return null;
   // The tallest ordinary move (one that crosses no big gap).
   const crosses = (a: number, b: number) =>
@@ -86,16 +100,15 @@ export function warpScale(values: readonly number[], height: number, phone: bool
   // ordinary step, up to the most.
   let share = big.length === 1 ? WARP_GAP_SHARE : WARP_GAP_SHARE_MANY;
   const smallest = Math.min(...big.map((g) => g.g));
-  for (; share < WARP_GAP_SHARE_MAX - 1e-9; share += WARP_GAP_SHARE_STEP) {
-    const rate = ((1 - share) * room) / ordinary;
-    if ((share * room * smallest) / bigTotal > tallest * rate) break;
-  }
-  // Even at the most share a shortened gap is not drawn taller than the tallest ordinary step: the
-  // jump could not be the tallest move, so the plain fit.
-  if ((share * room * smallest) / bigTotal <= tallest * (((1 - share) * room) / ordinary))
-    return null;
+  const holds = (sh: number) =>
+    (sh * room * smallest) / bigTotal > tallest * (((1 - sh) * room) / ordinary);
+  for (; share < WARP_GAP_SHARE_MAX - 1e-9 && !holds(share); share += WARP_GAP_SHARE_STEP);
+  // Even at the most share a shortened gap is not drawn taller than the tallest ordinary step.
+  if (!holds(share)) return null;
   const rate = ((1 - share) * room) / ordinary; // px per cent in ordinary stretches
   const gapRate = (share * room) / bigTotal; // px per cent in a shortened gap (the same for all)
+  // A shortened gap is drawn shorter than its dollars, never longer: otherwise not these gaps.
+  if (gapRate > rate) return null;
   // Breakpoints from the bottom up: [value, pixels above the bottom].
   const knots: [number, number][] = [[v[0], 0]];
   for (const g of big) {

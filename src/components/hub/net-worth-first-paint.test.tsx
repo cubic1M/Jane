@@ -34,6 +34,13 @@ describe("the net worth chart before the page wakes", () => {
       <NetWorthChart points={walk([...small, 800_000, ...small])} />,
     );
     expect(big).toContain("Big jumps are drawn smaller here so small ones show.");
+    // Two big moves of similar size (+$8,000, then -$8,400) are both shortened: the note shows.
+    const two = renderToStaticMarkup(
+      <NetWorthChart
+        points={walk([...small, 800_000, ...small, ...small, -1_600_000, ...small])}
+      />,
+    );
+    expect(two).toContain("Big jumps are drawn smaller here so small ones show.");
     const ordinary = renderToStaticMarkup(
       <NetWorthChart points={walk([2_000, 4_000, 6_000, -3_000, 5_000, -2_000, 4_000])} />,
     );

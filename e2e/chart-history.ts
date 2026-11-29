@@ -72,3 +72,23 @@ export function founderBalances(days = 400): number[] {
   }
   return balances;
 }
+
+// The same kind of person with TWO big moves of similar size: +$8,000 sixty days ago and -$8,400
+// thirty days ago, $3 to $138 days around them. Oldest first, ending today. Deterministic.
+export function twoJumpBalances(days = 400): number[] {
+  const sizes = [300, 900, 4_500, 12_800, 13_800];
+  let seed = 11;
+  const next = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const out: number[] = [];
+  let c = 3_000_000;
+  for (let i = 0; i <= days; i++) {
+    if (i === days - 60) c += 800_000;
+    else if (i === days - 30) c -= 840_000;
+    else c += sizes[Math.floor(next() * sizes.length)] * (next() < 0.5 ? -1 : 1);
+    out.push(c);
+  }
+  return out;
+}
