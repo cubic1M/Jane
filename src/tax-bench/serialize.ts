@@ -74,6 +74,7 @@ const INPUT_KEY_FLAGS: Record<keyof EstimateInput, true> = {
   studentLoanInterestCents: true,
   otherAdjustmentsCents: true,
   otherCreditsCents: true,
+  ruleResults: true,
   amtPreferenceCents: true,
   residentCreditsAllowed: true,
   mortgageInterestCents: true,
