@@ -7,7 +7,7 @@ import {
   ROTH_UNTIL_RATE,
   TRADITIONAL_FROM_RATE,
 } from "@/config/tax-decisions";
-import { federalParams } from "@/config/tax-params";
+import { federalParams, NoTaxParamsError } from "@/config/tax-params";
 import { HOME_OFFICE_SIMPLIFIED } from "@/config/tax-rates";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { debtFirst } from "@/lib/debt-first";
@@ -25,6 +25,7 @@ import { loadTaxSavings } from "@/lib/tax-savings";
 import { checkFrom } from "@/lib/tax-withholding";
 import { formatCents, formatWholeDollars } from "@/lib/money";
 import { dayLabel } from "@/lib/day-label";
+import { chatToday } from "@/lib/today";
 import { nonItemizerGift } from "@/planning/tax-estimate";
 import { taxPaidText } from "@/planning/tax-estimate-copy";
 import { formatPercent as pct } from "@/lib/percent";
@@ -50,6 +51,27 @@ export type Decision = {
   // The figures in the answer, in cents, so a test (or Claude) can check them.
   figures: number[];
 };
+
+// The law of the person's own calendar year, for an answer about "this year": the estimate's own
+// when it is that year (or when Jane has no figures for the calendar year yet, so the answer names
+// the year it used).
+async function ownYearLaw(
+  userId: string,
+  estimateYear: number,
+  estimateLaw: ReturnType<typeof federalParams>,
+  { client, now }: { client: PrismaClient; now: Date },
+) {
+  const year = Number((await chatToday(userId, { client, now })).slice(0, 4));
+  if (year === estimateYear) return { year, law: estimateLaw, sameYear: true };
+  try {
+    return { year, law: federalParams(year), sameYear: false };
+  } catch (error) {
+    if (error instanceof NoTaxParamsError) {
+      return { year: estimateYear, law: estimateLaw, sameYear: true };
+    }
+    throw error;
+  }
+}
 
 export async function decideTax(
   userId: string,
@@ -472,11 +494,20 @@ export async function decideTax(
       );
     }
     case "k401_limit": {
-      const limit = law.contributionLimits.value.workplace;
+      // "This year" is the person's own calendar year, which from January to April is not the year of
+      // the estimate (still last year's): that year's limit, named, and its room only when the pay
+      // stubs read are that year's (walk fault 5: "The 2026 limit ... leaves $20,851 of room" on Jan 15).
+      const mine = await ownYearLaw(userId, e.year, law, { client, now });
+      const limit = mine.law.contributionLimits.value.workplace;
       const put = est.pay.projected.retirementCents;
+      const room = !mine.sameYear
+        ? `I don't have your ${mine.year} paychecks yet, so I can't tell how much of it is left.`
+        : put > 0
+          ? `Your pay stubs show a 401(k) deferral that comes to about ${formatWholeDollars(put)} this year (no retirement account is linked, so I can't see the balance), which leaves ${formatWholeDollars(Math.max(0, limit - put))} of room.`
+          : "I don't see a 401(k) deferral on your pay stubs, so I can't tell how much of it is left.";
       return made(
-        `The ${e.year} limit for a 401(k) is ${formatCents(limit)} (more from age 50). ${put > 0 ? `Your pay stubs show a 401(k) deferral that comes to about ${formatWholeDollars(put)} this year (no retirement account is linked, so I can't see the balance), which leaves ${formatWholeDollars(Math.max(0, limit - put))} of room.` : "I don't see a 401(k) deferral on your pay stubs, so I can't tell how much of it is left."}`,
-        [limit, put],
+        `The ${mine.year} limit for a 401(k) is ${formatCents(limit)} (more from age 50). ${room}`,
+        mine.sameYear ? [limit, put] : [limit],
       );
     }
     case "mortgage_interest": {

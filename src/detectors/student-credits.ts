@@ -184,7 +184,11 @@ const studentLoanInterest: Detector = {
     // year beside "$217.40 a month" (debug 2, 11-18).
     const monthly = monthlyPaymentOf(money.loanPayments);
     const paidYear = monthly * 12;
-    const year = studentYearOf(data, facts, months);
+    // The income the tax estimate uses: with no pay stubs it takes take-home pay as the wages, not
+    // grossed up (walk fault 2: "save $250" beside $210 of tax for the year on the Taxes page).
+    const year = studentYearOf(data, facts, months, {
+      takeHomeAsIs: data.extras?.taxSetAside?.withholdingKnown === false,
+    });
     const left = share(year.agiCents, range);
     const rate = marginalRateFor(
       year.agiCents,
