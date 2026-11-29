@@ -587,12 +587,15 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
     year: input.year,
   });
   // A person someone else can claim as a dependent gets no earned income credit when they have no
-  // qualifying child of their own: Pub. 596, Rule 12 for filers with no qualifying child, "you cannot be
+  // qualifying child of their own (a child of 17 or 18 is counted in otherDependants, so with any other
+  // dependant the guard leaves the credit as it was): Pub. 596, Rule 12 for filers with no qualifying child, "you cannot be
   // the dependent of another person" (https://www.irs.gov/publications/p596, the 2025 edition for 2025
   // returns, read 2026-11-29; the 2026 edition is not out).
   const eitc =
     input.residentCreditsAllowed === false ||
-    (input.claimedAsDependent === true && input.childrenUnder17 === 0)
+    (input.claimedAsDependent === true &&
+      input.childrenUnder17 === 0 &&
+      input.otherDependants === 0)
       ? 0
       : earnedIncomeCredit({
           status,
