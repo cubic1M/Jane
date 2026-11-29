@@ -120,6 +120,14 @@ describe.runIf(url)("the scan stores what the rules find", { timeout: 180_000 },
 
   it("an answer turns it into a 'may fit' card: the same card, the finding moves to yes", async () => {
     spies.advice.on = false;
+    // Its own start, whatever ran before: no answers, the finding unknown.
+    await client.taxFact.deleteMany({
+      where: { userId, key: { in: ["person.half_time", "filing.status"] }, origin: "answer" },
+    });
+    await client.taxFinding.deleteMany({ where: { userId } });
+    await scanSuggestions(userId, { client, now: NOW, learn: false });
+    expect((await findings())[0].outcome).toBe("unknown");
+    spies.logAudit.mockClear();
     await answer("person.half_time", true);
     await answer("filing.status", "single");
     await scanSuggestions(userId, { client, now: NOW, learn: false });

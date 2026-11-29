@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEMO_ADVICE_LABEL } from "@/config/advice";
 import { TAX_FACT_KEYS, TAX_FINDING_CONFIDENCE_CAP } from "@/config/tax-facts";
 import { HEADLINE_MAX, HEADLINE_MAX_WORDS, SHORT_MAX } from "@/detectors/contract";
-import { checkGuardrails, dollarFigures } from "@/lib/guardrails";
+import { checkGuardrails } from "@/lib/guardrails";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import type { Missing, RuleResult, TaxRule } from "@/planning/tax-engine/rule";
 import { TOY_CHILD_RULE, TOY_STUDENT_RULE } from "@/planning/tax-engine/toy-rules";
@@ -189,12 +189,8 @@ describe("demo advice texts (W-A)", () => {
           /\bguaranteed\b|\bwill get\b|\bexpert\b|\btax professional\b/i,
         );
         expect(
-          checkGuardrails(
-            text,
-            [...allowed, ...dollarFigures(text).map((f) => f.cents)],
-            undefined,
-            "demo_advice",
-          ),
+          // Only the figures the fixture says the card may show: one it invents would be reported.
+          checkGuardrails(text, allowed, undefined, "demo_advice"),
           text,
         ).toEqual({
           ok: true,
