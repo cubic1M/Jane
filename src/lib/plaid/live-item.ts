@@ -14,4 +14,19 @@ export async function lockLiveItem(tx: PersonTx, itemId: string) {
     WHERE id = ${itemId} AND status NOT IN (${Prisma.join([...HIDDEN_ITEM_STATUSES])})
     FOR SHARE`;
   if (live.length === 0) throw new Error("Plaid item was replaced");
+  // The writes of one link's rows never interleave: two syncs of one link (transactions and investments,
+  // two webhooks, a webhook and the nightly job) take turns, each for one short write. Taken after the
+  // shared row lock, so a move waiting for the link's row never holds one end of a wait the other needs.
+  // Other links, and the move's own claim, are not held up by it.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`plaid-item-write:${itemId}`}, 0))`;
+}
+
+// Takes the row locks of the given accounts in the order of their ids, before a statement that updates
+// them together: such a statement locks rows in whatever order its plan reaches them, and two that
+// overlap can each hold the row the other wants (40P01).
+export async function lockAccountRows(tx: PersonTx, userId: string, plaidAccountIds: string[]) {
+  await tx.$queryRaw`
+    SELECT id FROM accounts
+    WHERE user_id = ${userId} AND plaid_account_id = ANY(${plaidAccountIds}::text[])
+    ORDER BY id FOR UPDATE`;
 }

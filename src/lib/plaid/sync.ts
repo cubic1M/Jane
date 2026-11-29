@@ -5,7 +5,8 @@ import { scrub } from "@/lib/scrub";
 import { rebuildPastBalances } from "@/lib/plaid/past-balances";
 import { heldHistory, latestNotes, recordHistory, rescanDue } from "@/lib/plaid/history";
 import { deleteRemoved } from "@/lib/plaid/reread-removals";
-import { lockLiveItem } from "@/lib/plaid/live-item";
+import { lockAccountRows, lockLiveItem } from "@/lib/plaid/live-item";
+import { retryOnceOnAbort } from "@/lib/plaid/retry-write";
 import { finishRead, type RereadResult } from "@/lib/plaid/reread-finish";
 import { categorizeTransactions } from "@/categorize/categorize";
 import { normalizeLiabilities } from "@/data-sources/plaid/liabilities";
@@ -172,7 +173,17 @@ type Options = {
   onReady?: () => void;
 };
 
-async function saveAccounts(
+// One write of a sync's rows: a transaction Postgres aborted for a deadlock or a serialization failure
+// changed nothing, so it runs once more before the sync fails.
+function writeOnce<T>(
+  userId: string,
+  run: (tx: PersonTx) => Promise<T>,
+  client: PrismaClient,
+): Promise<T> {
+  return retryOnceOnAbort(() => personTransaction(userId, run, client));
+}
+
+export async function saveAccounts(
   db: ScopedDb,
   itemId: string,
   sync: { accounts: NormalizedAccount[] },
@@ -183,7 +194,7 @@ async function saveAccounts(
   const accounts = [...sync.accounts].sort((x, y) => x.ref.localeCompare(y.ref));
   if (accounts.length === 0) return new Map<string, string>();
   const userId = db.userId;
-  const ids = await personTransaction(
+  const ids = await writeOnce(
     userId,
     async (tx) => {
       await lockLiveItem(tx, itemId);
@@ -202,6 +213,11 @@ async function saveAccounts(
         })),
         skipDuplicates: true,
       });
+      await lockAccountRows(
+        tx,
+        userId,
+        accounts.map((x) => x.ref),
+      );
       await tx.$executeRaw`
         UPDATE accounts AS a SET name = v.name, mask = v.mask, current_balance_cents = v.balance,
           subtype = COALESCE(v.subtype, a.subtype), updated_at = now()
@@ -331,7 +347,7 @@ async function saveTransactions(
     }
     return deleteRemoved(tx.transaction, userId, sync.removedTransactionIds);
   };
-  const { replacedIds, changed, added, done } = await personTransaction(
+  const { replacedIds, changed, added, done } = await writeOnce(
     userId,
     async (tx) => {
       await lockLiveItem(tx, itemId);
@@ -448,7 +464,7 @@ async function saveTransactions(
   );
   if (done) return { added, updated: changed.length, removed: done.removed };
   for (let i = 0; i < changed.length; i += WRITE_CHUNK) {
-    await personTransaction(
+    await writeOnce(
       userId,
       async (tx) => {
         await lockLiveItem(tx, itemId);
@@ -457,7 +473,7 @@ async function saveTransactions(
       client,
     );
   }
-  const removed = await personTransaction(
+  const removed = await writeOnce(
     userId,
     async (tx) => {
       await lockLiveItem(tx, itemId);
