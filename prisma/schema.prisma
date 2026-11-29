@@ -3338,6 +3338,9 @@ model TaxProfile {
   homeOfficeSqFt        Int?      @map("home_office_sq_ft")
   businessMiles         Int?      @map("business_miles")
   businessMilesYear     Int?      @map("business_miles_year")
+  // Miles per tax year, { "2026": 1200 }: a January entry no longer replaces last year's miles.
+  // businessMiles/businessMilesYear stay as the latest entry (what the code before this column reads).
+  businessMilesByYear   Json      @default("{}") @map("business_miles_by_year")
   taxPayments           Json      @default("[]") @map("tax_payments")
   // Spec step 125: refunds (transaction ids) whose plan the person set up, or said no to.
   refundsHandled        String[]  @default([]) @map("refunds_handled")
