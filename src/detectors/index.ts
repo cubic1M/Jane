@@ -31,6 +31,7 @@ import { STUDENT_TAX_DETECTORS } from "./student-taxes";
 import { STUDENT_CREDIT_DETECTORS } from "./student-credits";
 import { STUDENT_WITHHOLDING_DETECTORS } from "./student-withholding";
 import { TAX_FACT_DETECTORS } from "./tax-facts";
+import { TAX_RULE_DETECTORS } from "./tax-rules";
 import { SIDE_INCOME_DETECTORS } from "./side-income";
 import { STATE_MOVE_DETECTORS } from "./state-move";
 import { TAX_FORM_DETECTORS } from "./tax-forms";
@@ -80,6 +81,8 @@ export const DETECTORS: readonly Detector[] = [
   ...STUDENT_CREDIT_DETECTORS,
   ...STUDENT_WITHHOLDING_DETECTORS,
   ...TAX_FACT_DETECTORS,
+  // The rule engine's findings (tax roadmap T12): none until the catalogue has rules.
+  ...TAX_RULE_DETECTORS,
   ...SIDE_INCOME_DETECTORS,
   ...STATE_MOVE_DETECTORS,
   ...TAX_FORM_DETECTORS,

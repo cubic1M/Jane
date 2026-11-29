@@ -153,8 +153,20 @@ export type Detector = {
 
 // A detector's suggestion: its id ("<capability>:<topic>"), capability and topic first, then
 // the rest.
+// A suggestion that holds for one tax year (a credit is for 2026, then again for 2027) takes the
+// year: its id is "<capability>:<topic>:<year>", so a "no" for one year does not end the next
+// (tax roadmap D2).
 export const suggestion = (
   capability: string,
   topic: SuggestionTopic,
   rest: Omit<Suggestion, "id" | "capability" | "topic">,
-): Suggestion => ({ id: `${capability}:${topic}`, capability, topic, ...rest });
+  options: { year?: number } = {},
+): Suggestion => ({
+  id:
+    options.year === undefined
+      ? `${capability}:${topic}`
+      : `${capability}:${topic}:${options.year}`,
+  capability,
+  topic,
+  ...rest,
+});

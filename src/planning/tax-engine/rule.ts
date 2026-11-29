@@ -75,6 +75,10 @@ export type AmountResult = Readonly<{
 
 export type TaxRule = Readonly<{
   id: string;
+  // What the rule is called in a sentence, lower case and with its article: "the American
+  // opportunity credit". The findings' wording (wording.ts) puts it into every text the person
+  // reads, so it names the credit and nothing else.
+  name: string;
   version: number;
   jurisdiction: "US" | "CA";
   // The tax years the rule applies to; every one must be a year Jane has figures for.
@@ -82,6 +86,8 @@ export type TaxRule = Readonly<{
   kind: RuleKind;
   // Not open to a nonresident alien (Pub. 519): the residency gate runs first.
   residentOnly: boolean;
+  // The suggestion topic its card is filed under (the card's id is taxes:<topic>:<year>), or null for
+  // a rule that gets no card of its own. Two rules never share a topic for one year.
   topic: SuggestionTopic | null;
   // Position in CREDIT_ORDER (form-line order); ties broken by id.
   order: number;
