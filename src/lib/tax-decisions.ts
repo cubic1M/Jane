@@ -62,12 +62,15 @@ async function ownYearLaw(
   { client, now }: { client: PrismaClient; now: Date },
 ) {
   const year = Number((await chatToday(userId, { client, now })).slice(0, 4));
-  if (year === estimateYear) return { year, law: estimateLaw, sameYear: true };
+  if (year === estimateYear) {
+    return { year, limitYear: year, law: estimateLaw, sameYear: true };
+  }
   try {
-    return { year, law: federalParams(year), sameYear: false };
+    return { year, limitYear: year, law: federalParams(year), sameYear: false };
   } catch (error) {
     if (error instanceof NoTaxParamsError) {
-      return { year: estimateYear, law: estimateLaw, sameYear: true };
+      // No figures for the calendar year yet: the estimate's year is named, and it is not "this year".
+      return { year, limitYear: estimateYear, law: estimateLaw, sameYear: false };
     }
     throw error;
   }
@@ -501,12 +504,14 @@ export async function decideTax(
       const limit = mine.law.contributionLimits.value.workplace;
       const put = est.pay.projected.retirementCents;
       const room = !mine.sameYear
-        ? `I don't have your ${mine.year} paychecks yet, so I can't tell how much of it is left.`
+        ? mine.limitYear === mine.year
+          ? `I don't have your ${mine.year} paychecks yet, so I can't tell how much of it is left.`
+          : `Jane doesn't have the IRS figures for ${mine.year} yet, so that is the latest limit, and I can't tell how much of ${mine.year}'s is left.`
         : put > 0
           ? `Your pay stubs show a 401(k) deferral that comes to about ${formatWholeDollars(put)} this year (no retirement account is linked, so I can't see the balance), which leaves ${formatWholeDollars(Math.max(0, limit - put))} of room.`
           : "I don't see a 401(k) deferral on your pay stubs, so I can't tell how much of it is left.";
       return made(
-        `The ${mine.year} limit for a 401(k) is ${formatCents(limit)} (more from age 50). ${room}`,
+        `The ${mine.limitYear} limit for a 401(k) is ${formatCents(limit)} (more from age 50). ${room}`,
         mine.sameYear ? [limit, put] : [limit],
       );
     }

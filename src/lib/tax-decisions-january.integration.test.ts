@@ -63,6 +63,13 @@ describe.runIf(url)("the 401(k) limit answer, around New Year", { timeout: 120_0
     },
   );
 
+  it("with no IRS figures for the calendar year yet it names the latest limit and does not call last year's pay this year's", async () => {
+    const text = await ask("2028-01-15T18:00:00Z");
+    expect(text).toContain("The 2027 limit for a 401(k) is $25,500.00");
+    expect(text).toContain("doesn't have the IRS figures for 2028 yet");
+    expect(text).not.toContain("of room");
+  });
+
   it("from May the estimate and the calendar year are both 2027, as before", async () => {
     const text = await ask("2027-05-02T18:00:00Z");
     expect(text).toContain("The 2027 limit for a 401(k) is $25,500.00");
