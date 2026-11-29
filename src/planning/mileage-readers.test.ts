@@ -32,6 +32,13 @@ const view2027 = (miles: number): SelfEmployedView =>
     businessCents: 0,
     homeOffice: { sqft: null, deductionCents: 0 },
     mileage: { miles, ...mileageFigure(miles, 2027) },
+    // The chat's "this year" is the calendar year's: awaited also with no miles (walk fault 1).
+    thisYearMiles: {
+      year: 2027,
+      miles,
+      ...mileageFigure(miles, 2027),
+      awaited: mileageFigure(1, 2027).awaited,
+    },
   }) as unknown as SelfEmployedView;
 
 const mileageCents = /\$\s?\d|\d\s*cents/;

@@ -593,6 +593,7 @@ export async function exportUserData(
         homeOfficeSqFt: true,
         businessMiles: true,
         businessMilesYear: true,
+        businessMilesByYear: true,
         taxPayments: true,
         refundsHandled: true,
         // The gift receipts they ticked, and the record years Jane reminded them about.

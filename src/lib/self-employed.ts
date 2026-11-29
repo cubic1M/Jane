@@ -6,6 +6,7 @@ import {
 } from "@/config/tax";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { adviceMode } from "@/lib/advice-mode";
+import { MILES_SELECT, milesIn, milesWritten } from "@/lib/business-miles";
 import { track } from "@/lib/analytics";
 import { logAudit } from "@/lib/audit";
 import { log } from "@/lib/log";
@@ -26,7 +27,7 @@ import {
 } from "@/planning/self-employed";
 import { loadTaxTags } from "@/lib/tax-organizer";
 import { estimateTaxes } from "@/planning/tax-estimate";
-import { estimatedTaxDates } from "@/planning/tax-pack";
+import { defaultTaxYear, estimatedTaxDates } from "@/planning/tax-pack";
 import { payeeOf } from "@/planning/tax-tags";
 import { isoDay as iso } from "@/lib/dates";
 import { chatToday, todayOf } from "@/lib/today";
@@ -53,6 +54,9 @@ export type SelfEmployedView = {
   // `awaited` is the W-N sentence when the year's IRS rate is not published (the figure is then 0 and
   // must not be shown as a deduction).
   mileage: { miles: number; deductionCents: number; awaited: string | null };
+  // The same for the person's own calendar year, which is what "this year" means in the chat. Its
+  // `awaited` is set whenever that year's rate is not published, also with 0 miles.
+  thisYearMiles: { year: number; miles: number; deductionCents: number; awaited: string | null };
   // Share of each payment to set aside (0–0.5).
   setAsideRate: number;
   federal: QuarterlyPlan;
@@ -95,8 +99,7 @@ export async function loadSelfEmployed(
       select: {
         incomeKinds: true,
         homeOfficeSqFt: true,
-        businessMiles: true,
-        businessMilesYear: true,
+        ...MILES_SELECT,
         taxPayments: true,
       },
     }),
@@ -171,7 +174,12 @@ export async function loadSelfEmployed(
       : null;
 
   const since = iso(new Date(now.getTime() - SET_ASIDE_RECENT_DAYS * 86_400_000));
-  const miles = profile?.businessMilesYear === year ? (profile.businessMiles ?? 0) : 0;
+  const miles = milesIn(profile, year);
+  // "This year" in the chat is the person's own calendar year, which in January to April is not the
+  // tax year this view is for: the miles counted there are that year's, priced with its own rate,
+  // and a year whose rate is not published says so even with no miles (walk fault 1).
+  const calendarYear = Number(today.slice(0, 4));
+  const calendarMiles = milesIn(profile, calendarYear);
   return {
     year,
     active,
@@ -184,6 +192,12 @@ export async function loadSelfEmployed(
       deductionCents: homeOfficeDeduction(profile?.homeOfficeSqFt ?? null),
     },
     mileage: { miles, ...mileageFigure(miles, year) },
+    thisYearMiles: {
+      year: calendarYear,
+      miles: calendarMiles,
+      ...mileageFigure(calendarMiles, calendarYear),
+      awaited: mileageFigure(1, calendarYear).awaited,
+    },
     setAsideRate: rate,
     federal,
     state,
@@ -228,7 +242,11 @@ export async function saveHomeOffice(
   await audit(userId, "homeOffice", via);
 }
 
-// Business miles driven so far this year: set, or add to.
+// Business miles driven so far in a year: set, or add to. The year is kept apart from every other
+// (walk fault 1: a January entry replaced the year before). A chat entry ("I drove 10 miles") is
+// for the calendar year of the person's own day, the year the chat quotes before it saves
+// (selfEmployedReply); the miles box on the freelance page is for the tax year the page shows, which
+// in January to April is still last year's.
 export async function saveMiles(
   userId: string,
   miles: number,
@@ -242,19 +260,17 @@ export async function saveMiles(
   if (!Number.isInteger(miles) || miles < 0 || miles > MAX_BUSINESS_MILES) {
     throw new SelfEmployedError("Give the miles as a whole number.");
   }
-  // The calendar year of the person's own day, which is the year the chat quotes before it saves
-  // (selfEmployedReply): in January to April it is not the tax year the freelance page shows.
-  const year = Number((await todayOf(userId, { client, now })).slice(0, 4));
+  const today = await todayOf(userId, { client, now });
+  const year = via === "page" ? defaultTaxYear(today) : Number(today.slice(0, 4));
   const db = scopedFor(userId, client);
-  const current = await db.taxProfiles.findFirst({
-    select: { businessMiles: true, businessMilesYear: true },
-  });
-  const sofar = current?.businessMilesYear === year ? (current.businessMiles ?? 0) : 0;
+  const current = await db.taxProfiles.findFirst({ select: MILES_SELECT });
+  const sofar = milesIn(current, year);
   const next = Math.min(MAX_BUSINESS_MILES, add ? sofar + miles : miles);
+  const written = milesWritten(current, year, next);
   await db.taxProfiles.upsert({
     where: { userId },
-    create: { userId, businessMiles: next, businessMilesYear: year },
-    update: { businessMiles: next, businessMilesYear: year },
+    create: { userId, ...written },
+    update: written,
   });
   await audit(userId, "businessMiles", via);
   return next;

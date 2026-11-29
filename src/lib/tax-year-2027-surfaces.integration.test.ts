@@ -110,12 +110,13 @@ describe.runIf(url)("tax year 2027 on every surface", { timeout: 240_000 }, () =
       );
       expect(reply.body).toContain(MILEAGE_W_N);
       expect(reply.body).not.toMatch(/\$\d/);
-      // Saved for 2027, the year quoted: the 2026 record is replaced, not added to.
+      // Saved for 2027, the year quoted; the 2026 miles stay (walk fault 1).
       expect(await saveMiles(freelancer, 40, { client, now: JAN15, via: "chat", add: true })).toBe(
         40,
       );
       const stored = await client.taxProfile.findFirst({ where: { userId: freelancer } });
       expect(stored?.businessMilesYear).toBe(2027);
+      expect(stored?.businessMilesByYear).toEqual({ "2026": 1_000, "2027": 40 });
     });
 
     it("the retirement section prices 2027 (the Medicare surcharge it sets is for 2029)", async () => {
