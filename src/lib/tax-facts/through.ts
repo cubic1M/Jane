@@ -1,5 +1,7 @@
+import type { TaxFactKey } from "@/config/tax-facts";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
+import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
 import { onlyDemoBank } from "@/lib/only-demo-bank";
 import { legacyRows, readLegacySources, type LegacySources } from "@/lib/tax-facts/legacy";
@@ -73,7 +75,24 @@ export async function forgetToldRecord(
   const keys =
     what === "all" ? [...new Set(Object.values(KEYS_OF_TOLD).flat())] : KEYS_OF_TOLD[what];
   if (!keys) return;
-  const { client = defaultClient, now = new Date() } = options;
+  const { client = defaultClient } = options;
+  try {
+    await forgetFromRecord(userId, what, keys, options);
+  } finally {
+    // What the rule engine found holds the facts it read, told ones among them: deleted last, so a
+    // scan that ran while the record was being cleared cannot leave a finding behind, and whatever
+    // else fails above, the findings still go (the next scan works out the rest again).
+    await forgetFindings(userId, client);
+  }
+}
+
+async function forgetFromRecord(
+  userId: string,
+  what: string,
+  keys: readonly TaxFactKey[],
+  options: Options,
+): Promise<void> {
+  const { client = defaultClient } = options;
   try {
     await forgetTaxFacts(userId, { keys }, { client });
   } catch (error) {
@@ -93,6 +112,20 @@ export async function forgetToldRecord(
 }
 
 const PURGE_TRIES = 3;
+
+// Deletes every stored finding of the person (all years): they are worked out again by the next
+// scan. Tried again if it fails; if it still fails the forget fails, so it is never reported as
+// done while a finding that holds the forgotten answer is left.
+async function forgetFindings(userId: string, client: PrismaClient): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await scopedFor(userId, client).taxFindings.deleteMany({});
+      return;
+    } catch (error) {
+      if (attempt >= PURGE_TRIES) throw error;
+    }
+  }
+}
 
 // Deletes the members that say the person had a child, then brings the record in line with the
 // stores again: the purge works from a reading of the stores taken a moment earlier, so a member
