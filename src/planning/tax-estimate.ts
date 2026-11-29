@@ -557,32 +557,10 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
       clamp0(agi - P.netInvestmentIncomeTax.value.threshold[status]),
     ) * P.netInvestmentIncomeTax.value.rate,
   );
-  const child = childCredits({
-    status,
-    children: input.childrenUnder17,
-    others: input.otherDependants,
-    agiCents: agi,
-    earnedCents: earned,
-    taxBeforeCreditsCents: ordinaryTax,
-    year: input.year,
-  });
-  const eitc =
-    input.residentCreditsAllowed === false
-      ? 0
-      : earnedIncomeCredit({
-          status,
-          children: input.childrenUnder17,
-          earnedCents: earned,
-          agiCents: agi,
-          investmentIncomeCents: investmentIncome,
-          age: input.age,
-          year: input.year,
-        });
-  const otherCredits = Math.min(
-    input.otherCreditsCents ?? 0,
-    clamp0(ordinaryTax - child.childCents - child.otherCents),
-  );
-  // Spec step 219: the alternative minimum tax, when there's a preference to count.
+  // Spec step 219: the alternative minimum tax, when there's a preference to count. Worked out before
+  // the child credits: they are limited by the tax on Form 1040 line 18, which has the AMT in it
+  // (Schedule 8812 instructions, Credit Limit Worksheet A line 1, read 2026-11-29), so the credit can
+  // offset it. Not the other way round: the AMT is the tentative tax less the regular tax BEFORE credits.
   const amtResult =
     (input.amtPreferenceCents ?? 0) > 0
       ? amt({
@@ -599,6 +577,39 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
           year: input.year,
         })
       : { amtCents: 0 };
+  const child = childCredits({
+    status,
+    children: input.childrenUnder17,
+    others: input.otherDependants,
+    agiCents: agi,
+    earnedCents: earned,
+    taxBeforeCreditsCents: ordinaryTax + amtResult.amtCents,
+    year: input.year,
+  });
+  // A person someone else can claim as a dependent gets no earned income credit when they have no
+  // qualifying child of their own (a child of 17 or 18 is counted in otherDependants, so with any other
+  // dependant the guard leaves the credit as it was): Pub. 596, Rule 12 for filers with no qualifying child, "you cannot be
+  // the dependent of another person" (https://www.irs.gov/publications/p596, the 2025 edition for 2025
+  // returns, read 2026-11-29; the 2026 edition is not out).
+  const eitc =
+    input.residentCreditsAllowed === false ||
+    (input.claimedAsDependent === true &&
+      input.childrenUnder17 === 0 &&
+      input.otherDependants === 0)
+      ? 0
+      : earnedIncomeCredit({
+          status,
+          children: input.childrenUnder17,
+          earnedCents: earned,
+          agiCents: agi,
+          investmentIncomeCents: investmentIncome,
+          age: input.age,
+          year: input.year,
+        });
+  const otherCredits = Math.min(
+    input.otherCreditsCents ?? 0,
+    clamp0(ordinaryTax - child.childCents - child.otherCents),
+  );
   const totalTax =
     amtResult.amtCents +
     ordinaryTax -

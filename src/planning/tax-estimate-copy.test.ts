@@ -47,6 +47,15 @@ describe("the federal line when what was withheld isn't known", () => {
     );
   });
 
+  it("says money back, not a negative tax, when a credit paid with no tax owed takes the total below zero", () => {
+    const low = { totalTaxCents: -66_400, year: 2026, refundCents: 0 } as TaxEstimate;
+    const text = federalLine(low, false, 0);
+    expect(text).toBe(
+      "Federal: about $664 back for 2026, from credits that are paid even when no tax is owed. Your pay stub figures would show the full refund.",
+    );
+    expect(text).not.toContain("-$");
+  });
+
   it("says nothing of them when there are none, or when the full picture is known", () => {
     expect(federalLine(estimate, false, 0)).not.toContain("estimated tax");
     expect(federalLine(estimate, true, 3_600_000)).not.toContain("estimated tax");

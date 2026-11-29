@@ -187,12 +187,51 @@ describe("the estimate, for any person", () => {
             socialSecurityWagesCents: base.income.socialSecurityWagesCents + more,
           },
         };
-        expect(beforeRefundable(estimateTaxes(raised))).toBeGreaterThanOrEqual(
-          beforeRefundable(estimateTaxes(base)),
-        );
+        const before = estimateTaxes(base);
+        const after = estimateTaxes(raised);
+        expect(beforeRefundable(after)).toBeGreaterThanOrEqual(beforeRefundable(before));
       }),
       RUNS,
     );
+  });
+
+  // The property's counterexample of Nov 28 (seed -890962189): head of household, four children, wages
+  // 5 cents. The child credit is limited by the tax on Form 1040 line 18, which includes the alternative
+  // minimum tax (Schedule 8812 instructions, Credit Limit Worksheet A line 1), so it offsets the 15 cents
+  // of AMT too. The estimate took it off the regular tax only: 15 cents owed at 5 cents of wages, 14 at 6,
+  // because the regular tax rounded up a cent and the AMT, the tentative tax less the regular tax, down
+  // a cent.
+  it("fixed case: the child credit offsets the AMT too, so a cent more of wages cannot lower the tax", () => {
+    const at = (wagesCents: number) =>
+      estimateTaxes({
+        ...inputOf(
+          2026,
+          "head_of_household",
+          {
+            wagesCents,
+            socialSecurityWagesCents: wagesCents,
+            interestCents: 6_531_714,
+            dividendsCents: 15,
+            rentalCents: -1,
+            retirementCents: 6_871_226,
+            unemploymentCents: 4,
+            socialSecurityBenefitsCents: 10,
+          },
+          {
+            childrenUnder17: 4,
+            mortgageInterestCents: 3_477_141,
+            charityCents: 3_114_679,
+            otherStateLocalTaxCents: 6,
+            amtPreferenceCents: 5_221_485,
+          },
+        ),
+      });
+    const [a, b] = [at(5), at(6)];
+    // Regular tax 803,295 and AMT 15 cents: 803,310, all of it taken by the credit.
+    expect(a.incomeTaxCents + a.amtCents).toBe(803_310);
+    expect(a.credits.childTaxCreditCents).toBe(803_310);
+    expect(a.totalTaxCents).toBe(0);
+    expect(b.totalTaxCents).toBe(0);
   });
 });
 
