@@ -99,6 +99,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   // when step T9's code is written it says how those are retired.
   TaxFact: "entered",
   TaxHouseholdMember: "entered",
+  // What the rule engine found (T12): worked out again by every scan from the record above.
+  TaxFinding: rescan,
   PayrollChange: rescan,
   SuddenMoney: rescan,
 
@@ -238,6 +240,7 @@ export const CLEARED_WITHOUT_DATA: Readonly<Record<string, string | [string, obj
   BooksIssue: "booksIssues",
   CostlyProduct: "costlyProducts",
   TaxTag: "taxTags",
+  TaxFinding: "taxFindings",
   PayrollChange: "payrollChanges",
   SuddenMoney: "suddenMoneys",
   MonthClose: "monthCloses",
