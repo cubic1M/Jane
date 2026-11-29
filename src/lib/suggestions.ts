@@ -33,6 +33,7 @@ import {
 import { DAY_MS, isoDay as dayOf } from "@/lib/dates";
 import { picksSince } from "@/lib/picks-since";
 import { todayOf } from "@/lib/today";
+import { recordTaxFindings } from "@/lib/tax-findings";
 import { withReadCache } from "@/lib/read-cache";
 import { suggestionCard } from "@/lib/jane-agent/sources/suggestions";
 
@@ -345,6 +346,12 @@ async function scanSuggestionsWork(
     answeredTopics(userId, client),
   ]);
   const found = detected.filter((s) => !answered.has(s.topic));
+  // What the tax rule engine found is kept (tax roadmap T12): the verdicts, and which of them are
+  // out as a card now. It never fails the scan.
+  await recordTaxFindings(userId, input.taxHouseholds, new Set(found.map((s) => s.id)), {
+    client,
+    now,
+  });
   // What the scan saw is evidence for what Jane knows about the person (src/lib/memory/).
   if (learn) await learnFromData(userId, profile, input, { client, now });
   // Advice offered while the person was in demo advice mode must not outlive it: once a real

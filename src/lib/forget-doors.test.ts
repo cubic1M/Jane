@@ -64,6 +64,24 @@ describe("every delete of what a person told Jane clears the tax record too", ()
     expect(functionBody(text, "deletePreference")).toContain("forgetToldRecord(");
   });
 
+  // What the rule engine found holds the told facts it read (tax_findings.trace), so forgetting a
+  // told fact deletes every finding too (tax roadmap T12). Every table that keeps a told fact's value
+  // is cleared here; a new one is added to this list and to forgetToldRecord.
+  it("forgetToldRecord deletes the stored findings, and nothing else keeps a told value", () => {
+    const text = readFileSync(join(SRC, "lib/tax-facts/through.ts"), "utf8");
+    expect(functionBody(text, "forgetToldRecord")).toContain("forgetFindings(");
+    expect(text).toContain("taxFindings.deleteMany");
+    // The only writers of tax_findings are the store and the tests.
+    const writers = sources(SRC)
+      .filter((file) =>
+        /\btaxFindings?\s*\.\s*(?:create|update|upsert|createMany)/.test(
+          readFileSync(file, "utf8"),
+        ),
+      )
+      .map((file) => relative(SRC, file));
+    expect(writers).toEqual(["lib/tax-findings.ts"]);
+  });
+
   it("forgetFact and forgetEverything clear the household record", () => {
     const text = readFileSync(join(SRC, "lib/memory/facts.ts"), "utf8");
     expect(functionBody(text, "forgetFact")).toContain("forgetToldRecord(");
