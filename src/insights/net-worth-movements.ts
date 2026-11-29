@@ -145,15 +145,17 @@ export function layoutDots({
   // grid of gap-sized cells; again until no two groups are that close (a group's centre moves as
   // it grows).
   let dots = raw.sort((a, b) => a.x - b.x);
-  for (let pass = 0; pass < 6; pass++) {
-    const next = groupByPixel(dots, gap);
+  for (let pass = 0; pass < 24; pass++) {
+    const next = groupByPixel(dots, gap, lineAt);
     if (next.length === dots.length) break;
     dots = next;
   }
   return dots;
 }
 
-function groupByPixel(dots: readonly Dot[], gap: number): Dot[] {
+// A group sits at the average x of its dots and, always, ON the drawn line there (the line's own
+// height at that x: an average of the dots' heights is off the line wherever the line bends).
+function groupByPixel(dots: readonly Dot[], gap: number, lineAt: (px: number) => number): Dot[] {
   const out: Dot[] = [];
   const cells = new Map<string, number[]>();
   const cell = (cx: number, cy: number) => `${cx},${cy}`;
@@ -178,7 +180,7 @@ function groupByPixel(dots: readonly Dot[], gap: number): Dot[] {
       const n = g.events.length;
       const m = d.events.length;
       g.x = (g.x * n + d.x * m) / (n + m);
-      g.y = (g.y * n + d.y * m) / (n + m);
+      g.y = lineAt(g.x);
       g.events.push(...d.events);
       g.events.sort((a, b) => a.date.localeCompare(b.date));
     } else {

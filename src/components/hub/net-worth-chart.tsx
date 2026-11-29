@@ -141,11 +141,21 @@ const percent = (share: number) =>
 
 // What an event did, as its card says it: "+$3,000", or "$800 moved" for money moved between
 // the person's own accounts.
-const effect = (e: NetWorthEvent) =>
-  e.cents !== 0 ? signed(e.cents) : e.moved ? `${dollars(e.moved)} moved` : "";
+// While the figures are hidden (`hide`) the amount is masked, as the rest of the chart's text is.
+const MASK = "•••";
+const effect = (e: NetWorthEvent, hide = false) =>
+  hide
+    ? e.cents !== 0 || e.moved
+      ? MASK
+      : ""
+    : e.cents !== 0
+      ? signed(e.cents)
+      : e.moved
+        ? `${dollars(e.moved)} moved`
+        : "";
 // One line of a day's summary: "−$1,640 · card payment · Chase ····5003".
-export const summaryLine = (e: NetWorthEvent) =>
-  [effect(e), EVENT_KIND_WORDS[e.kind], e.account ?? e.name].filter(Boolean).join(" · ");
+export const summaryLine = (e: NetWorthEvent, hide = false) =>
+  [effect(e, hide), EVENT_KIND_WORDS[e.kind], e.account ?? e.name].filter(Boolean).join(" · ");
 
 type Rect = { left: number; top: number; width: number; height: number };
 
@@ -922,7 +932,8 @@ export function NetWorthChart({
             )}
             {focused && (
               <p aria-live="polite" className="sr-only">
-                {datesOf(focused)}: {focused.events.map(summaryLine).join("; ")}
+                {datesOf(focused)}:{" "}
+                {focused.events.map((e) => summaryLine(e, !figureShown)).join("; ")}
               </p>
             )}
             {/* The significant days (collapsed) as dots, and whatever is open, inside the chart:
@@ -934,7 +945,7 @@ export function NetWorthChart({
                   type="button"
                   data-net-worth-event={group.date}
                   aria-label={`${dayLabel(group.date, { year: true })}: ${group.events
-                    .map((e) => `${e.label} ${effect(e)}`)
+                    .map((e) => `${e.label} ${effect(e, !figureShown)}`)
                     .join("; ")}`}
                   aria-expanded={opened?.key === group.date}
                   aria-controls={opened?.key === group.date ? "net-worth-day" : undefined}
@@ -973,12 +984,14 @@ export function NetWorthChart({
                     details={details}
                     onDetails={() => setDetails((d) => !d)}
                     onClose={shut}
+                    hide={!figureShown}
                   />
                   {details && narrow && (
                     <DetailsSheet
                       group={open.group}
                       title={open.title}
                       onClose={() => setDetails(false)}
+                      hide={!figureShown}
                     />
                   )}
                   {details && !narrow && place.detail && (
@@ -990,6 +1003,7 @@ export function NetWorthChart({
                         title={open.title}
                         at={place.detail}
                         onClose={() => setDetails(false)}
+                        hide={!figureShown}
                       />
                     </>
                   )}
@@ -1398,8 +1412,11 @@ function DaySummary({
   details,
   onDetails,
   onClose,
+  hide,
 }: {
   ref: React.Ref<HTMLDivElement>;
+  // The figures are hidden: the amounts are masked.
+  hide: boolean;
   group: EventGroup;
   // Net worth at the end of that day, from the line.
   worth?: number;
@@ -1435,7 +1452,7 @@ function DaySummary({
       <ul className="flex flex-col gap-0.5">
         {group.events.slice(0, SUMMARY_LINES).map((e, k) => (
           <li key={k} className="tabular-nums [overflow-wrap:anywhere]">
-            {summaryLine(e)}
+            {summaryLine(e, hide)}
           </li>
         ))}
       </ul>
@@ -1475,7 +1492,9 @@ function DayDetails({
   title,
   at,
   onClose,
+  hide,
 }: {
+  hide: boolean;
   ref: React.Ref<HTMLDivElement>;
   group: EventGroup;
   title: string;
@@ -1492,7 +1511,7 @@ function DayDetails({
       className="nw-box-in pointer-events-auto absolute z-10 flex flex-col gap-2 border-2 border-current bg-white p-2 text-xs shadow-lg dark:bg-zinc-950"
       style={{ left: at.left, top: at.top, width: at.width }}
     >
-      <DetailsBody group={group} title={title} onClose={onClose} />
+      <DetailsBody group={group} title={title} onClose={onClose} hide={hide} />
     </div>
   );
 }
@@ -1504,7 +1523,9 @@ function DetailsSheet({
   group,
   title,
   onClose,
+  hide,
 }: {
+  hide: boolean;
   group: EventGroup;
   title: string;
   onClose: () => void;
@@ -1526,7 +1547,7 @@ function DetailsSheet({
         data-sheet-details=""
         className="nw-sheet-in fixed inset-x-0 bottom-0 z-[61] flex max-h-[70vh] flex-col gap-2 overflow-y-auto border-t-2 border-current bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm shadow-2xl outline-none dark:bg-zinc-950"
       >
-        <DetailsBody group={group} title={title} onClose={onClose} />
+        <DetailsBody group={group} title={title} onClose={onClose} hide={hide} />
       </div>
     </>,
     document.body,
@@ -1537,7 +1558,9 @@ function DetailsBody({
   group,
   title,
   onClose,
+  hide,
 }: {
+  hide: boolean;
   group: EventGroup;
   title: string;
   onClose: () => void;
@@ -1568,7 +1591,7 @@ function DetailsBody({
               >
                 {e.label}
               </Link>
-              <span className="shrink-0 font-semibold tabular-nums">{effect(e)}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{effect(e, hide)}</span>
             </span>
             <span className="text-zinc-600 dark:text-zinc-400">
               {[EVENT_KIND_WORDS[e.kind], e.account, dayLabel(e.date, { year: true })]
@@ -1580,7 +1603,7 @@ function DetailsBody({
       </ul>
       <p className="flex justify-between gap-2 border-t border-current pt-1 font-semibold tabular-nums">
         <span>{group.events.some((e) => e.date !== group.date) ? "Together" : "That day"}</span>
-        <span>{group.cents === 0 ? "No change" : signed(group.cents)}</span>
+        <span>{group.cents === 0 ? "No change" : hide ? MASK : signed(group.cents)}</span>
       </p>
     </>
   );

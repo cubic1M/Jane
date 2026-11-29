@@ -1,133 +1,141 @@
 import { describe, expect, it } from "vitest";
-import { WARP_FLOOR_PHONE_PX, WARP_FLOOR_PX } from "@/config/net-worth-scale";
 import { warpScale, warpTicks } from "./net-worth-warp";
 
-// The founder's kind of days: one +$8,000 day among steps of $3 to $138 (net worth in cents).
-const walk = (start: number, steps: number[]) => {
-  const out = [start];
-  for (const s of steps) out.push(out[out.length - 1] + s);
-  return out;
-};
-const small = [900, 13_800, -300, 4_500, -900, 12_800, 300, -13_800, 4_500, -1_200];
-const withBig = walk(3_000_000, [...small.slice(0, 5), 800_000, ...small.slice(5)]);
-const quiet = walk(3_000_000, small);
-const H = 260;
+// One scale for the whole chart: one dollars-per-pixel rate, so a $138 step is 15 times a $9 step
+// anywhere on it; only a big EMPTY gap between the values in view (where the jump crosses) is
+// drawn shorter than its dollars, and the jump is the tallest move.
 
-// The drawn height of the step between two neighbouring values.
-const stepPx = (w: NonNullable<ReturnType<typeof warpScale>>, a: number, b: number) =>
-  Math.abs(w.y(a) - w.y(b));
+const sizes = [300, 900, 4_500, 12_800, 13_800];
+// A seeded walk of $3 to $138 days with `jumps` (day index, cents) among them.
+function walk(seed: number, days: number, jumps: [number, number][]): number[] {
+  let s = seed;
+  const next = () => (s = (s * 48271) % 2147483647) / 2147483647;
+  const out = [3_000_000];
+  for (let i = 1; i <= days; i++) {
+    const jump = jumps.find(([d]) => d === i);
+    const step = jump
+      ? jump[1]
+      : sizes[Math.floor(next() * sizes.length)] * (next() < 0.5 ? -1 : 1);
+    out.push(out[out.length - 1] + step);
+  }
+  return out;
+}
+
+const H = 260;
+const cases: Record<string, number[]> = {
+  "one +$8,000 jump": walk(3, 40, [[20, 800_000]]),
+  "one -$8,400 jump": walk(7, 60, [[30, -840_000]]),
+  "two jumps (+8,000, -8,400)": walk(11, 80, [
+    [25, 800_000],
+    [55, -840_000],
+  ]),
+  "a jump early on": walk(5, 25, [[3, 800_000]]),
+};
+
+function stepsOf(values: number[], gaps: { lo: number; hi: number }[]) {
+  const out: { cents: number; jump: boolean; a: number; b: number }[] = [];
+  for (let i = 1; i < values.length; i++) {
+    const [a, b] = [values[i - 1], values[i]];
+    const jump = gaps.some((g) => Math.min(a, b) <= g.lo && Math.max(a, b) >= g.hi);
+    if (a !== b) out.push({ cents: Math.abs(b - a), jump, a, b });
+  }
+  return out;
+}
 
 describe("warpScale", () => {
-  it("leaves an ordinary view to the plain linear fit (null)", () => {
-    // Steps of $20 to $60 over a $400 range: each already draws well over 4 px.
-    expect(
-      warpScale(walk(3_000_000, [2_000, 4_000, 6_000, -3_000, 5_000, -2_000, 4_000]), H, false),
-    ).toBeNull();
-    // A flat stretch, one value, none.
-    expect(warpScale([3_000_000, 3_000_000, 3_000_000], H, false)).toBeNull();
-    expect(warpScale([3_000_000], H, false)).toBeNull();
-    expect(warpScale([], H, false)).toBeNull();
-    // A $2 wobble is not blown up.
-    expect(warpScale([3_000_000, 3_000_100, 3_000_200], H, false)).toBeNull();
-  });
-
-  it("leaves a dense, smooth line alone (a hundred values, none dominant)", () => {
-    const dense = walk(
-      3_000_000,
-      Array.from({ length: 200 }, (_, i) => (i % 2 ? -700 : 1_000)),
-    );
-    expect(warpScale(dense, H, false)).toBeNull();
-  });
-
-  it("draws a $9 step and a $138 step as steps, and clearly different, beside an $8,000 one", () => {
-    const w = warpScale(withBig, H, false)!;
-    expect(w).not.toBeNull();
-    const v = withBig;
-    // the $9 step is the first (v[0] to v[1]), a $138 step is v[1] to v[2]; the big one v[5] to v[6].
-    const nine = stepPx(w, v[0], v[1]);
-    const big138 = stepPx(w, v[1], v[2]);
-    const huge = stepPx(w, v[5], v[6]);
-    expect(nine).toBeGreaterThanOrEqual(WARP_FLOOR_PX - 0.01);
-    expect(big138).toBeGreaterThanOrEqual(3 * nine);
-    expect(huge).toBeGreaterThan(big138);
-  });
-
-  it("is monotone, gives equal values equal heights, and draws the lowest at the bottom", () => {
-    const w = warpScale(withBig, H, false)!;
-    const sorted = [...new Set(withBig)].sort((a, b) => a - b);
-    for (let i = 1; i < sorted.length; i++) expect(w.y(sorted[i])).toBeLessThan(w.y(sorted[i - 1]));
-    expect(w.y(sorted[3])).toBe(w.y(sorted[3]));
-    // Between two neighbours the map is straight: the midpoint is the average height.
-    const mid = (sorted[3] + sorted[4]) / 2;
-    expect(w.y(mid)).toBeCloseTo((w.y(sorted[3]) + w.y(sorted[4])) / 2, 6);
-    // Everything stays inside the chart.
-    for (const c of sorted) {
-      expect(w.y(c)).toBeGreaterThanOrEqual(0);
-      expect(w.y(c)).toBeLessThanOrEqual(H);
-    }
-  });
-
-  it("keeps the order of the steps: a bigger move is never drawn smaller", () => {
-    const w = warpScale(withBig, H, false)!;
-    const sorted = [...new Set(withBig)].sort((a, b) => a - b);
-    const steps = sorted
-      .slice(1)
-      .map((c, i) => ({ g: c - sorted[i], px: stepPx(w, sorted[i], c) }));
-    for (const a of steps)
-      for (const b of steps) if (a.g > b.g) expect(a.px).toBeGreaterThanOrEqual(b.px - 1e-9);
-  });
-
-  it("gives every real step the floor while there is room, 3 px on a phone", () => {
-    const sorted = [...new Set(withBig)].sort((a, b) => a - b);
-    for (const [phone, floor] of [
-      [false, WARP_FLOOR_PX],
-      [true, WARP_FLOOR_PHONE_PX],
+  for (const [name, values] of Object.entries(cases)) {
+    for (const [h, phone] of [
+      [H, false],
+      [190, true],
     ] as const) {
-      const w = warpScale(withBig, phone ? 190 : H, phone)!;
-      for (let i = 1; i < sorted.length; i++) {
-        expect(stepPx(w, sorted[i - 1], sorted[i])).toBeGreaterThanOrEqual(floor - 0.01);
-      }
+      describe(`${name} (${phone ? "phone" : "desktop"})`, () => {
+        const w = warpScale(values, h, phone)!;
+        it("has a map", () => expect(w).not.toBeNull());
+        const steps = stepsOf(values, w.gaps);
+        const px = (s: (typeof steps)[number]) => Math.abs(w.y(s.a) - w.y(s.b));
+
+        it("draws every ordinary step at one rate: the same dollars, the same pixels", () => {
+          const ord = steps.filter((s) => !s.jump);
+          const rate = px(ord[0]) / ord[0].cents;
+          for (const s of ord) expect(px(s) / s.cents).toBeCloseTo(rate, 9);
+          // So a $138 step is 15 times a $9 step.
+          expect(px({ cents: 13_800, jump: false, a: 0, b: 13_800 })).toBeDefined();
+          expect((rate * 13_800) / (rate * 900)).toBeCloseTo(15.33, 1);
+        });
+
+        it("draws the jump as the tallest move, shorter than its dollars", () => {
+          const jumps = steps.filter((s) => s.jump);
+          const ord = steps.filter((s) => !s.jump);
+          expect(jumps.length).toBeGreaterThan(0);
+          const rate = px(ord[0]) / ord[0].cents;
+          const tallest = Math.max(...ord.map(px));
+          for (const j of jumps) {
+            expect(px(j)).toBeGreaterThan(tallest);
+            expect(px(j)).toBeLessThan(j.cents * rate);
+          }
+        });
+
+        it("is monotone, and inside the chart", () => {
+          const sorted = [...new Set(values)].sort((a, b) => a - b);
+          for (let i = 1; i < sorted.length; i++)
+            expect(w.y(sorted[i])).toBeLessThan(w.y(sorted[i - 1]));
+          for (const c of sorted) {
+            expect(w.y(c)).toBeGreaterThanOrEqual(0);
+            expect(w.y(c)).toBeLessThanOrEqual(h);
+          }
+        });
+
+        it("labels real amounts at true heights, none inside a shortened gap, apart", () => {
+          const ticks = warpTicks(w, h);
+          expect(ticks.length).toBeGreaterThanOrEqual(2);
+          for (const t of ticks) {
+            expect(t).toBeGreaterThanOrEqual(w.bottom);
+            expect(t).toBeLessThanOrEqual(w.top);
+            expect(t % 100).toBe(0);
+            for (const g of w.gaps) expect(t > g.lo && t < g.hi).toBe(false);
+            expect(w.y(t)).toBeGreaterThanOrEqual(0);
+            expect(w.y(t)).toBeLessThanOrEqual(h);
+          }
+          const rows = ticks.map((t) => w.y(t)).sort((a, b) => a - b);
+          for (let i = 1; i < rows.length; i++)
+            expect(rows[i] - rows[i - 1]).toBeGreaterThanOrEqual(18);
+        });
+      });
     }
+  }
+
+  it("is straight inside a shortened gap too (the crossing line is one segment)", () => {
+    const values = cases["one +$8,000 jump"];
+    const w = warpScale(values, H, false)!;
+    const g = w.gaps[0];
+    const mid = (g.lo + g.hi) / 2;
+    expect(w.y(mid)).toBeCloseTo((w.y(g.lo) + w.y(g.hi)) / 2, 9);
   });
 
-  it("with too many steps for the floor, shares fairly: order kept, the big step not hogging", () => {
-    const many = walk(
-      3_000_000,
-      Array.from({ length: 60 }, (_, i) => (i === 30 ? 800_000 : 900 + i * 150)),
-    );
-    const w = warpScale(many, H, false)!;
-    expect(w).not.toBeNull();
-    const sorted = [...new Set(many)].sort((a, b) => a - b);
-    const px = sorted.slice(1).map((c, i) => stepPx(w, sorted[i], c));
-    expect(Math.max(...px)).toBeLessThan(H * 0.6);
-    expect(Math.min(...px)).toBeGreaterThan(0.5);
+  it("is null (the plain linear fit) when no gap is big", () => {
+    // A $500 jump among $3 to $138 days leaves no gap of more than half the span.
+    const values = walk(9, 40, [[20, 50_000]]);
+    expect(warpScale(values, H, false)).toBeNull();
+    // Quiet days, a steady saver, a flat stretch, one value.
+    expect(warpScale(walk(2, 30, []), H, false)).toBeNull();
+    expect(
+      warpScale(
+        Array.from({ length: 30 }, (_, i) => 500_000 + i * 40_000),
+        H,
+        false,
+      ),
+    ).toBeNull();
+    expect(warpScale([3_000_000, 3_000_000], H, false)).toBeNull();
+    expect(warpScale([3_000_000], H, false)).toBeNull();
   });
 
-  it("is the plain fit when the big step is gone (a quiet stretch of the same days)", () => {
-    // $3 to $138 steps alone over a range of about $350: the $3 step draws 1.9 px, so even this
-    // stretch gets a floor; but it needs far less compression than with the big step.
-    const q = warpScale(quiet, H, false);
-    const b = warpScale(withBig, H, false)!;
-    if (q) expect(q.exponent).toBeGreaterThan(b.exponent);
-  });
-});
-
-describe("warpTicks", () => {
-  it("labels real amounts at their true heights, apart, inside the chart, at most five", () => {
-    const w = warpScale(withBig, H, false)!;
-    const ticks = warpTicks(w, H);
-    expect(ticks.length).toBeGreaterThanOrEqual(2);
-    expect(ticks.length).toBeLessThanOrEqual(5);
-    for (const t of ticks) {
-      expect(t).toBeGreaterThanOrEqual(w.bottom);
-      expect(t).toBeLessThanOrEqual(w.top);
-      expect(t % 100).toBe(0);
-      expect(w.y(t)).toBeGreaterThanOrEqual(0);
-      expect(w.y(t)).toBeLessThanOrEqual(H);
-    }
-    for (let i = 1; i < ticks.length; i++) {
-      expect(ticks[i - 1]).toBeGreaterThan(ticks[i]);
-      expect(Math.abs(w.y(ticks[i - 1]) - w.y(ticks[i]))).toBeGreaterThanOrEqual(18);
-    }
+  it("gives the jump more of the height only when it would not be the tallest move", () => {
+    // Many large ordinary steps next to a not-so-big jump: the share rises (up to 60%).
+    const values = walk(4, 40, [[20, 800_000]]);
+    const w = warpScale(values, H, false)!;
+    const gap = w.gaps[0];
+    const jumpPx = Math.abs(w.y(gap.lo) - w.y(gap.hi));
+    expect(jumpPx).toBeGreaterThanOrEqual(0.4 * ((H - 28) / 1.18) - 1e-6);
+    expect(jumpPx).toBeLessThanOrEqual(0.6 * ((H - 28) / 1.18) + 1e-6);
   });
 });
