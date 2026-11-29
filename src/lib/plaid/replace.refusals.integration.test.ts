@@ -36,6 +36,10 @@ describe("what each refusal says (the table in the pull request)", () => {
     expect(REPLACE_WORDS.read_differs).toContain("about a week");
     expect(REPLACE_WORDS.waiting_read).toContain("about a week");
     expect(REPLACE_WORDS.waiting_tries).toContain("Try again tomorrow");
+    expect(REPLACE_WORDS.accounts_differ_last).toContain(
+      "try again tomorrow with the same accounts",
+    );
+    expect(REPLACE_WORDS.accounts_differ_last).not.toContain("try again.");
     // Every reason that changes nothing says so.
     for (const [reason, words] of Object.entries(REPLACE_WORDS)) {
       if (reason !== "not_offered")
@@ -213,7 +217,13 @@ describe.runIf(url)("refusals: the wait and the words, per reason", () => {
     read(other());
     for (let i = 0; i < ACCOUNTS_DIFFER_TRIES_PER_DAY; i += 1) {
       expect((await offered()).offer, `try ${i}`).toBe(true);
-      await expect(tap()).rejects.toMatchObject({ reason: "accounts_differ" });
+      const last = i === ACCOUNTS_DIFFER_TRIES_PER_DAY - 1;
+      // The first and second say "pick the same accounts and try again"; the third, which uses up the
+      // day's allowance, says nothing changed and that it can be tried again tomorrow.
+      const answer = await tap().catch((e: { reason: string }) => e.reason);
+      expect(answer, `try ${i}`).toBe(last ? "accounts_differ_last" : "accounts_differ");
+      expect(REPLACE_WORDS[answer as string]).toContain(last ? "try again tomorrow" : "try again.");
+      expect(REPLACE_WORDS[answer as string]).toContain("nothing was changed");
     }
     expect(exchange).toHaveBeenCalledTimes(ACCOUNTS_DIFFER_TRIES_PER_DAY);
     // The fourth tap makes no new link at Plaid and says why.

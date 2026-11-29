@@ -223,6 +223,22 @@ export async function refusalsFor(
   return out;
 }
 
+// How many tries a link has had in the last 24 hours that were refused because other accounts were shared.
+export async function accountsDifferTries(
+  itemId: string,
+  { client = defaultClient, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+): Promise<number> {
+  return systemDb(WHY, client).auditLog.count({
+    where: {
+      event: "plaid_history_refused",
+      targetType: "plaid_item",
+      targetId: itemId,
+      createdAt: { gt: new Date(now.getTime() - DAY_MS) },
+      metadata: { path: ["reason"], equals: "accounts_differ" },
+    },
+  });
+}
+
 // What a link's accounts hold now.
 export async function heldHistory(db: ScopedDb, itemId: string): Promise<HeldHistory> {
   const r = await db.transactions.aggregate({

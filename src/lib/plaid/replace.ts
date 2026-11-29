@@ -1,5 +1,6 @@
 import type { PlaidApi } from "plaid";
 import {
+  ACCOUNTS_DIFFER_TRIES_PER_DAY,
   HISTORY_COMPLETE,
   REMOVAL_FAILURES_BEFORE_ALERT,
   REPLACE_COMMIT_MARGIN_MS,
@@ -34,7 +35,13 @@ import { safeMetadata } from "@/lib/audit";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import { systemDb } from "@/lib/system-db";
 import { PlaidRequestError, plaid, plaidCall } from "./client";
-import { heldHistory, latestNotes, offerFullHistory, refusalsFor } from "./history";
+import {
+  accountsDifferTries,
+  heldHistory,
+  latestNotes,
+  offerFullHistory,
+  refusalsFor,
+} from "./history";
 import {
   LinkingClosedError,
   releaseItemClaim,
@@ -87,6 +94,8 @@ export const REPLACE_WORDS: Record<string, string> = {
   not_offered: "Jane has nothing more to get from this bank right now.",
   waiting_read:
     "Jane tried this lately and the longer history did not line up with what it already has, so nothing was changed. It is offered again in about a week.",
+  accounts_differ_last:
+    "The accounts you shared are not the same as the ones Jane already has from this bank, so nothing was changed. That was the last try for today: you can try again tomorrow with the same accounts.",
   waiting_tries:
     "The accounts you shared did not match the ones Jane already has from this bank, three times today, so nothing was changed. Try again tomorrow and pick the same accounts.",
   different_bank: "That is a different bank from the one Jane has. Nothing was changed.",
@@ -451,10 +460,11 @@ export async function replaceWithFullHistory(
   if (isDemoToken(oldToken)) throw new ReplaceRefused("not_offered");
   // The tap is only on offer when Plaid says the history is complete, the link was read again from the
   // start, and it still holds less than asked: asked again here, not trusted from the page.
-  const [held, notes, refusals] = await Promise.all([
+  const [held, notes, refusals, triesToday] = await Promise.all([
     heldHistory(db, old.id),
     latestNotes([old.id], { client }),
     refusalsFor([old.id], { client, now }),
+    accountsDifferTries(old.id, { client, now }),
   ]);
   const last = notes.get(old.id);
   const judged = {
@@ -795,6 +805,14 @@ export async function replaceWithFullHistory(
     // A refusal after the new Item was made is recorded (a reason code and counts, nothing else).
     if (error instanceof ReplaceRefused) await recordRefusal(userId, old.id, client, error);
     await undoNew();
+    // The try that uses up the day's allowance says so: after it the tap is held until tomorrow.
+    if (
+      error instanceof ReplaceRefused &&
+      error.reason === "accounts_differ" &&
+      triesToday + 1 >= ACCOUNTS_DIFFER_TRIES_PER_DAY
+    ) {
+      throw new ReplaceRefused("accounts_differ_last", error.counts);
+    }
     throw error;
   }
 
