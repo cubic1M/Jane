@@ -87,20 +87,24 @@ export const TOY_CHILD_RULE: TaxRule = {
     { key: "member.months_lived_with_you", member: EACH_MEMBER, relationship: "child" },
   ],
   amount: (h, p) => {
-    const kids = membersOf(h, "child").filter(
-      (m) => (fact<number>(h, "member.months_lived_with_you", m.key).value ?? 0) >= 6,
-    ).length;
+    const months = membersOf(h, "child").map(
+      (m) => fact<number>(h, "member.months_lived_with_you", m.key).value,
+    );
+    // Sure of these; the ones with no answer yet may count too, at the high end.
+    const sure = months.filter((n) => typeof n === "number" && n >= 6).length;
+    const maybe = sure + months.filter((n) => n === null).length;
     const per = p.ctc.value.perChild;
-    const refundable = Math.min(per, p.ctc.value.refundablePerChild) * kids;
+    const refundablePer = Math.min(per, p.ctc.value.refundablePerChild);
     return {
-      figure: figureOf("credit.toy_child", per * kids, `${kids} x child tax credit per child`, {
+      figure: figureOf("credit.toy_child", per * maybe, `${maybe} x child tax credit per child`, {
         params: [paramRef("ctc.perChild", p.year, per, p.ctc)],
         ruleIds: ["toy.child"],
       }),
-      lowCents: per * kids,
-      highCents: per * kids,
-      refundableCents: refundable,
-      nonrefundableCents: per * kids - refundable,
+      lowCents: per * sure,
+      highCents: per * maybe,
+      // The split is of the high end.
+      refundableCents: refundablePer * maybe,
+      nonrefundableCents: (per - refundablePer) * maybe,
       claimant: "self",
     };
   },

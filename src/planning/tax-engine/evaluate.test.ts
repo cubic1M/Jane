@@ -6,6 +6,7 @@ import { householdOf, type FactSeed } from "./household-of";
 import type { TaxRule } from "./rule";
 import { TOY_CHILD_RULE, TOY_RULES, TOY_STUDENT_RULE } from "./toy-rules";
 import { figureOf } from "./trace";
+import type { Tri } from "./tri";
 
 const OPTS: EvaluateOptions = {
   magiCents: figureOf("magi", 0, "none"),
@@ -236,6 +237,16 @@ describe("evaluateHousehold: the residency gate comes first", () => {
     expect(r.missing).toEqual([]);
   });
 
+  it("lists only the gate facts it read: a citizen's weak first visa year is not one", () => {
+    const r = byId(
+      run([...STUDENT, { key: "residency.first_visa_year", value: 2020, status: "inferred" }]),
+      "toy.student",
+    );
+    expect(r.outcome).toBe("yes");
+    expect(r.read.map((f) => f.key)).not.toContain("residency.first_visa_year");
+    expect(r.minConfidence).toBe(100);
+  });
+
   it("a first visa year after the tax year settles nothing", () => {
     const r = byId(
       without([
@@ -318,6 +329,23 @@ describe("evaluateHousehold: the child toy rule, split amounts", () => {
   });
 });
 
+describe("evaluateHousehold: a child whose months are not known yet", () => {
+  it("is in the high end and not the low end, and the result asks about it", () => {
+    const h = householdOf({
+      taxYear: 2026,
+      members: [
+        { key: "child:a", label: "Child 1", relationship: "child" },
+        { key: "child:b", label: "Child 2", relationship: "child" },
+      ],
+      facts: [{ key: "member.months_lived_with_you", member: "child:a", value: 12 }],
+    });
+    const r = evaluateHousehold(h, OPTS, [TOY_CHILD_RULE])[0];
+    expect(r.outcome).toBe("yes");
+    expect(r.amount).toMatchObject({ lowCents: 220_000, highCents: 440_000 });
+    expect(r.missing).toEqual([{ key: "member.months_lived_with_you", member: "child:b" }]);
+  });
+});
+
 describe("evaluateHousehold: purity", () => {
   const people: FactSeed[][] = [[], STUDENT, [RESIDENT, { key: "person.half_time", value: false }]];
 
@@ -359,22 +387,32 @@ describe("evaluateHousehold: purity", () => {
     expect(JSON.stringify([...h.facts])).toBe(before);
   });
 
-  it("reports a fact read that the rule did not declare", () => {
-    const sloppy: TaxRule = {
+  it("reports a fact read that the rule did not declare, whether it is there or not, and however it is read", () => {
+    const sloppy = (test: (facts: ReadonlyMap<string, unknown>) => Tri): TaxRule => ({
       ...TOY_CHILD_RULE,
       id: "toy.sloppy",
       conditions: [
         {
           ...TOY_STUDENT_RULE.conditions[0],
-          // Reads filing.status, declares person.half_time only.
-          test: (h) => (h.facts.get("self/filing.status") ? "yes" : "unknown"),
+          // Declares person.half_time only.
+          test: (h) => test(h.facts),
         },
       ],
       amountNeeds: [],
       amount: TOY_STUDENT_RULE.amount,
-    };
-    const r = evaluateHousehold(householdOf({ taxYear: 2026 }), OPTS, [sloppy])[0];
-    expect(r.undeclared).toEqual(["self/filing.status"]);
+    });
+    const reads: [string, (facts: ReadonlyMap<string, unknown>) => Tri][] = [
+      ["get", (f) => (f.get("self/filing.status") ? "yes" : "unknown")],
+      ["has", (f) => (f.has("self/filing.status") ? "yes" : "unknown")],
+      ["walk", (f) => ([...f.keys()].length >= 0 && [...f].length >= 0 ? "yes" : "unknown")],
+    ];
+    for (const known of [true, false])
+      for (const [how, test] of reads) {
+        const facts: FactSeed[] = known ? [{ key: "filing.status", value: "single" }] : [];
+        const r = evaluateHousehold(householdOf({ taxYear: 2026, facts }), OPTS, [sloppy(test)])[0];
+        if (how === "walk" && !known) expect(r.undeclared, how).toEqual([]);
+        else expect(r.undeclared, `${how}, known ${known}`).toEqual(["self/filing.status"]);
+      }
     for (const good of run(STUDENT)) expect(good.undeclared).toEqual([]);
   });
 });

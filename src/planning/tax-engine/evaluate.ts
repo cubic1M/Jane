@@ -41,11 +41,35 @@ export type EvaluateOptions = Readonly<{
 
 // A copy of the facts that remembers which were asked for, to catch a rule reading a fact it did
 // not declare.
+// Asking whether a fact is there (`has`) is a read too, and so is walking all of them.
 class SpyFacts extends Map<string, TaxFact<unknown>> {
   readonly reads = new Set<string>();
   override get(id: string) {
     this.reads.add(id);
     return super.get(id);
+  }
+  override has(id: string) {
+    this.reads.add(id);
+    return super.has(id);
+  }
+  private readAll() {
+    for (const id of super.keys()) this.reads.add(id);
+  }
+  override entries() {
+    this.readAll();
+    return super.entries();
+  }
+  override values() {
+    this.readAll();
+    return super.values();
+  }
+  override [Symbol.iterator]() {
+    this.readAll();
+    return super[Symbol.iterator]();
+  }
+  override forEach(...args: Parameters<Map<string, TaxFact<unknown>>["forEach"]>) {
+    this.readAll();
+    super.forEach(...args);
   }
 }
 
@@ -87,7 +111,8 @@ function evaluateRule(
   let unknown = false;
 
   if (rule.residentOnly) {
-    const gate = residencyGate(h);
+    // Through the spy, so the facts the gate actually reads are the ones reported.
+    const gate = residencyGate(view);
     if (gate.kind === "likely_nonresident") failed = GATE_FAILED;
     else if (gate.kind === "unknown") {
       unknown = true;
@@ -116,10 +141,9 @@ function evaluateRule(
     missing.push(...unknownSlots(h, expandNeeds(h, rule.amountNeeds)));
   }
 
-  // What the verdict used: the facts the conditions and the amount actually asked for (a condition
-  // after the one that said no is never run), and the gate's own. Not every declared fact.
-  const ids = new Set([...spy.reads, ...expandNeeds(h, gateNeeds).map(slotId)]);
-  const read = [...ids]
+  // What the verdict used: the facts the gate, the conditions and the amount actually asked for (a
+  // condition after the one that said no is never run). Not every declared fact.
+  const read = [...spy.reads]
     .sort()
     .map((id) => h.facts.get(id))
     .filter((f): f is TaxFact<unknown> => f !== undefined);
