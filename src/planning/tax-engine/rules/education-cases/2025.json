@@ -6,8 +6,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "HE-5a, roadmap step T14 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "HE-5a, roadmap step T14 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -43,6 +43,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -74,8 +78,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "HE-5b, roadmap step T14; Form 8863 line 7 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "HE-5b, roadmap step T14; Form 8863 line 7 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -109,6 +113,10 @@
       {
         "key": "person.birth_date",
         "value": "2006-03-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -153,8 +161,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "HE-5d, roadmap step T14; Publication 970 (2025) chapter 2, who can claim (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "HE-5d, roadmap step T14; Publication 970 (2025) chapter 2, who can claim (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -188,6 +196,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -253,6 +265,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -321,6 +337,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 430000,
         "origin": "document"
@@ -384,6 +404,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -413,8 +437,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 instructions, who cannot claim (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 instructions, who cannot claim (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -450,6 +474,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -475,8 +503,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 lines 2 to 4: stop when line 4 is zero or less (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 lines 2 to 4: stop when line 4 is zero or less (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -510,6 +538,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -537,8 +569,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 line 27: adjusted qualified expenses are net of tax-free scholarships (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 line 27: adjusted qualified expenses are net of tax-free scholarships (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -572,6 +604,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -597,8 +633,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Publication 970 (2025) chapter 2: expenses are what the person paid (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Publication 970 (2025) chapter 2: expenses are what the person paid (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -632,6 +668,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -658,8 +698,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 Part III line 23 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 Part III line 23 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -693,6 +733,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -757,6 +801,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "no"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -764,10 +812,6 @@
       {
         "key": "edu.tax_free_scholarships",
         "value": 200000
-      },
-      {
-        "key": "person.ssn_valid_for_work",
-        "value": "no"
       }
     ],
     "figures": {
@@ -787,8 +831,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 line 7 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -820,6 +864,10 @@
         "value": 0
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -848,8 +896,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 line 7 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -885,6 +933,10 @@
         "value": "2006-03-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -917,8 +969,141 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Publication 970 (2025) chapter 2, adjustments to qualified education expenses (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Publication 970 (2025) chapter 2, adjustments to qualified education expenses (Form 8863 (2025) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 400000,
+        "origin": "transaction",
+        "status": "inferred"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 200000,
+      "highCents": 250000,
+      "missing": []
+    },
+    "note": "$4,000 paid from the person's own account. If the $2,000 scholarship paid the school directly, expenses are $4,000: $2,500. If it was paid to the person, expenses are $2,000: $2,000. Low $2,000, high $2,500."
+  },
+  {
+    "id": "aotc-filing-status-unknown-2025",
+    "title": "AOTC: filing status not known: cannot tell, priced at the joint ranges",
+    "ruleId": "aotc",
+    "taxYear": 2025,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 lines 2 to 6 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 8500000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 250000,
+      "missing": ["self/filing.status"]
+    },
+    "note": "At $85,000 a single filer is halfway through the phase-out ($1,250) and a joint filer is not in it ($2,500): until the status is known the high end is $2,500, the low end $0."
+  },
+  {
+    "id": "aotc-ssn-unanswered-2025",
+    "title": "AOTC: the SSN question is not read before 2026",
+    "ruleId": "aotc",
+    "taxYear": 2025,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 (2025) (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -955,9 +1140,8 @@
       },
       {
         "key": "edu.qualified_expenses_paid",
-        "value": 400000,
-        "origin": "transaction",
-        "status": "inferred"
+        "value": 600000,
+        "origin": "document"
       },
       {
         "key": "edu.tax_free_scholarships",
@@ -969,21 +1153,20 @@
     },
     "expected": {
       "outcome": "yes",
-      "lowCents": 200000,
-      "highCents": 250000,
-      "missing": []
+      "lowCents": 250000,
+      "highCents": 250000
     },
-    "note": "$4,000 paid from the person's own account. If the $2,000 scholarship paid the school directly, expenses are $4,000: $2,500. If it was paid to the person, expenses are $2,000: $2,000. Low $2,000, high $2,500."
+    "note": "Before 2026 the SSN answer is not read: $4,000 of expenses, $2,500."
   },
   {
-    "id": "aotc-filing-status-unknown-2025",
-    "title": "AOTC: filing status not known: cannot tell, priced at the joint ranges",
+    "id": "aotc-status-unknown-past-joint-end-2025",
+    "title": "AOTC: no filing status, MAGI past even the joint range: no",
     "ruleId": "aotc",
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "Form 8863 lines 2 to 6 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 lines 2 to 4 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -1015,6 +1198,76 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 19000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "income_under_limit"
+    },
+    "note": "$190,000 is past $180,000, the end of the widest range: whatever the status, no credit."
+  },
+  {
+    "id": "aotc-dependent-unsure-2025",
+    "title": "AOTC: not known whether someone else claims the student: the other claimant's top is the high end",
+    "ruleId": "aotc",
+    "taxYear": 2025,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Publication 970 (2025) chapter 2, who can claim (Form 8863 (2025) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "unsure"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 600000,
         "origin": "document"
@@ -1031,9 +1284,78 @@
       "outcome": "unknown",
       "lowCents": 0,
       "highCents": 250000,
-      "missing": ["self/filing.status"]
+      "claimant": "self"
     },
-    "note": "At $85,000 a single filer is halfway through the phase-out ($1,250) and a joint filer is not in it ($2,500): until the status is known the high end is $2,500, the low end $0."
+    "note": "At $85,000 the student's own credit is half way through the phase-out ($1,250); if someone else claims the student the credit is $2,500 on their return. The high end is the larger, $2,500; none is counted in the student's estimate while it is unknown."
+  },
+  {
+    "id": "aotc-no-living-parent-2025",
+    "title": "AOTC: no parent alive settles the refundable part whatever the age",
+    "ruleId": "aotc",
+    "taxYear": 2025,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      },
+      {
+        "key": "person.parent_alive",
+        "value": false
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000,
+      "refundableCents": 100000,
+      "nonrefundableCents": 150000
+    },
+    "note": "Line 7 bars the refundable part only when a parent is alive; with none, the 40% ($1,000) is paid: all of the $2,500 is sure."
   },
   {
     "id": "he-5c-2025",
@@ -1042,8 +1364,8 @@
     "taxYear": 2025,
     "source": {
       "kind": "hand",
-      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
-      "where": "HE-5c, roadmap step T14; Form 8863 lines 11 to 18 (Form 8863 (2025 instructions) lines 1 to 8, 27 to 30)"
+      "url": "https://www.irs.gov/pub/irs-prior/f8863--2025.pdf",
+      "where": "HE-5c, roadmap step T14; Form 8863 lines 11 to 18 (Form 8863 (2025) lines 1 to 8, 27 to 30)"
     },
     "facts": [
       {
@@ -1077,6 +1399,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -1143,6 +1469,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 500000,
         "origin": "document"
@@ -1204,6 +1534,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -1269,6 +1603,10 @@
         "value": "1998-06-01"
       },
       {
+        "key": "person.ssn_valid_for_work",
+        "value": "no"
+      },
+      {
         "key": "edu.qualified_expenses_paid",
         "value": 500000,
         "origin": "document"
@@ -1276,10 +1614,6 @@
       {
         "key": "edu.tax_free_scholarships",
         "value": 0
-      },
-      {
-        "key": "person.ssn_valid_for_work",
-        "value": "no"
       }
     ],
     "figures": {
@@ -1334,6 +1668,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",
@@ -1396,6 +1734,10 @@
       {
         "key": "person.birth_date",
         "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
       },
       {
         "key": "edu.qualified_expenses_paid",

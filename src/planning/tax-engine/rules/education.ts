@@ -103,7 +103,7 @@ function agesAtYearEnd(h: TaxHousehold): readonly [number, number] | null {
 
 // Form 8863 line 7: whether the refundable part is allowed. A person under 24 at the year's end
 // cannot take it when ALL of these hold: at least one parent was alive at the year's end, there is no
-// joint return, and the person is under 18, or 18 with earned income under half of their support, or
+// joint return (not knowing the status is not knowing that), and the person is under 18, or 18 with earned income under half of their support, or
 // 18 to 23 with a full-time student's five calendar months and the same support test.
 //   yes: allowed (24 or older, a joint return, or one of the other conditions is known to fail).
 //   no: not allowed (every condition is known to hold).
@@ -111,14 +111,17 @@ function agesAtYearEnd(h: TaxHousehold): readonly [number, number] | null {
 //   the credit is then a range from "all nonrefundable" to "40% refundable" (Form 8863 line 7).
 export function refundableAllowed(h: TaxHousehold, p: FederalParams): Tri {
   const a = p.aotc.value;
-  if (fact<string>(h, "filing.status").value === "married_joint") return "yes";
+  const status = fact<string>(h, "filing.status").value;
+  const notJoint: Tri = status === null ? "unknown" : triOf(status !== "married_joint");
+  const parentAlive = triOf(fact<boolean>(h, "person.parent_alive").value);
+  // What settles it at any age: a joint return, or no parent alive at the year's end.
+  if (notJoint === "no" || parentAlive === "no") return "yes";
   const ages = agesAtYearEnd(h);
   if (!ages) return "unknown";
   const months = fact<number>(h, "person.full_time_student_months").value;
   const fullTime: Tri =
     typeof months === "number" ? triOf(months >= a.fullTimeStudentMonths) : "unknown";
   const earnedUnderHalf = triOf(fact<boolean>(h, "person.earned_under_half_support").value);
-  const parentAlive = triOf(fact<boolean>(h, "person.parent_alive").value);
   // "yes" here means barred at this age.
   const barredAt = (age: number): Tri => {
     if (age >= a.refundableAgeCutoff) return "no";
@@ -128,7 +131,7 @@ export function refundableAllowed(h: TaxHousehold, p: FederalParams): Tri {
         : age === a.adultAge
           ? earnedUnderHalf
           : and(fullTime, earnedUnderHalf);
-    return and(byAge, parentAlive);
+    return and(byAge, parentAlive, notJoint);
   };
   const verdicts: Tri[] = [];
   for (let age = ages[0]; age <= ages[1]; age += 1) verdicts.push(barredAt(age));
@@ -235,8 +238,10 @@ const underMagiEnd: Condition = {
   test: (h, p, x): Tri => {
     // The income of whoever claims a dependent is not seen: it settles nothing here.
     if (claimedBySomeone(h) === true) return "yes";
-    if (claimedBySomeone(h) === null || fact<string>(h, "filing.status").value === null)
-      return "unknown";
+    if (claimedBySomeone(h) === null) return "unknown";
+    // With no filing status the widest range is the joint one: past its end no status can qualify.
+    if (fact<string>(h, "filing.status").value === null)
+      return phaseShare(magiOf(x), rangeOf(p, true)) > 0 ? "unknown" : "no";
     return triOf(phaseShare(magiOf(x), rangeOf(p, isJoint(h))) > 0);
   },
 };
@@ -245,8 +250,15 @@ const halfTime: Condition = {
   id: "half_time",
   text: "The American opportunity credit needs the student to be enrolled at least half time in a program toward a degree or certificate.",
   source: `${F8863} (Form 8863 Part III line 24)`,
-  needs: [key("person.half_time")],
-  test: (h): Tri => triOf(fact<boolean>(h, "person.half_time").value),
+  needs: [key("person.half_time"), key("person.degree_program")],
+  test: (h): Tri => {
+    const half = triOf(fact<boolean>(h, "person.half_time").value);
+    if (half !== "yes") return half;
+    // The answer that says "half time" names the program too (an undergraduate or a graduate
+    // degree); half time with no program named is not enough (Form 8863 line 24).
+    const program = fact<string>(h, "person.degree_program").value;
+    return program === "undergrad" || program === "grad" ? "yes" : "unknown";
+  },
 };
 
 const firstFourYears: Condition = {
@@ -268,15 +280,12 @@ const claimedYears: Condition = {
   id: "claimed_years",
   text: "The American opportunity credit can be taken for four tax years per student.",
   source: `${F8863} (Form 8863 Part III line 23)`,
-  needs: [key("person.aotc_years_claimed"), key("person.postsecondary_years_before")],
+  needs: [key("person.aotc_years_claimed")],
   test: (h, p): Tri => {
-    const a = p.aotc.value;
+    // Academic progress does not say how many years the credit was taken (a part-time student can
+    // take it for four years with less than three years of credit): the count is asked for.
     const claimed = fact<number>(h, "person.aotc_years_claimed").value;
-    if (typeof claimed === "number") return triOf(claimed < a.maxClaimYears);
-    // With no count, only a student with at most two years behind them is known to be under four
-    // prior claims (one more for a term paid for the December before it began); else it is asked.
-    const before = fact<number>(h, "person.postsecondary_years_before").value;
-    return typeof before === "number" && before < a.maxClaimYears - 1 ? "yes" : "unknown";
+    return typeof claimed === "number" ? triOf(claimed < p.aotc.value.maxClaimYears) : "unknown";
   },
 };
 
@@ -285,12 +294,13 @@ const ssnFlag: Condition = {
   text: "From 2026 an education credit needs a Social Security number valid for employment.",
   source: `${F8863} (Form 8863 (2026), Before you begin)`,
   needs: [key("person.ssn_valid_for_work")],
-  // Flag only: Jane does not ask. A person who says theirs is not valid is out; no answer is not a no.
-  test: (h, p): Tri =>
-    h.taxYear >= p.aotc.value.ssnRequiredFromYear &&
-    fact<string>(h, "person.ssn_valid_for_work").value === "no"
-      ? "no"
-      : "yes",
+  // Missing: asked for (never the number itself, only whether it is valid for work). "No": out.
+  // "Not sure" is a flag only (step T14): it does not stop the credit. Before 2026 it is not read.
+  test: (h, p): Tri => {
+    if (h.taxYear < p.aotc.value.ssnRequiredFromYear) return "yes";
+    const valid = fact<string>(h, "person.ssn_valid_for_work").value;
+    return valid === null ? "unknown" : valid === "no" ? "no" : "yes";
+  },
 };
 
 const noFelonyDrug: Condition = {
@@ -389,6 +399,9 @@ type Pricing = Readonly<{
   lowExpensesCents: number;
   joint: boolean;
   dependent: boolean;
+  // Whether someone else may claim the student (not known yet): the other claimant's credit is
+  // then the top of the range, never counted in the student's own.
+  maybeDependent: boolean;
   // Form 8863 line 7: whether the refundable part is allowed (aotc).
   refund: Tri;
   // Whether this rule's credit is the one the expenses go to (llc: only when aotc is closed).
@@ -402,8 +415,25 @@ type Priced = Pick<
   Readonly<{ share: number; creditCents: number }>;
 
 function price(p: FederalParams, s: Pricing, magiCents: number): Priced {
-  // Someone else's return: their income sets the phase-out, so the whole credit is the top.
-  const magi = s.dependent ? 0 : magiCents;
+  const mine = priceAt(p, s, s.dependent ? 0 : magiCents);
+  if (!s.maybeDependent) return mine;
+  // Not known whether someone else claims the student: the top of the range is their credit (their
+  // income is not seen, so no phase-out), kept apart from what is counted for the student.
+  const theirs = priceAt(p, s, 0);
+  return theirs.highCents > mine.highCents
+    ? {
+        ...mine,
+        highCents: theirs.highCents,
+        refundableCents: theirs.refundableCents,
+        nonrefundableCents: theirs.nonrefundableCents,
+        creditCents: theirs.creditCents,
+      }
+    : mine;
+}
+
+// Someone else's return (a dependent's): their income sets the phase-out, so the whole credit is
+// the top: the caller passes 0 for it.
+function priceAt(p: FederalParams, s: Pricing, magi: number): Priced {
   if (s.credit === "llc") {
     const at = (expensesCents: number) =>
       s.applies ? llcAmounts(p, { expensesCents, magiCents: magi, joint: s.joint }) : null;
@@ -442,6 +472,36 @@ function price(p: FederalParams, s: Pricing, magiCents: number): Priced {
   };
 }
 
+// The figure of a priced credit with its arithmetic in words (the amount's `figure`, rebuilt when
+// the credit is priced again at another income).
+function figureFor(p: FederalParams, s: Pricing, now: Priced, magiCents: number): Figure {
+  if (s.credit === "llc")
+    return educationFigure(
+      "credit.llc",
+      "llc",
+      now.creditCents,
+      s.applies
+        ? `LLC = 20% of up to the cost limit of ${s.expensesCents} cents (Form 8863 lines 11 and 12) x ${now.share} (lines 15 to 17) at AGI ${magiCents} = ${now.creditCents}`
+        : "the same expenses may go to the American opportunity credit, so none here",
+      p,
+      ["education"],
+    );
+  return educationFigure(
+    "credit.aotc",
+    "aotc",
+    now.creditCents,
+    `AOTC on ${s.expensesCents} cents of adjusted expenses = 100% of the first and 25% of the next ` +
+      `(Form 8863 lines 27 to 30) x ${now.share} (lines 4 to 6) at AGI ${magiCents} = ${now.creditCents}; ` +
+      (s.refund === "no"
+        ? "all nonrefundable (line 7: under 24, no joint return; a living parent and support under half)"
+        : s.refund === "yes"
+          ? "40% refundable (line 8)"
+          : "40% refundable if line 7 does not bar it (not known yet)"),
+    p,
+    ["education", "aotc"],
+  );
+}
+
 const repricingOf = (s: Pricing): NonNullable<AmountResult["repricing"]> => ({ ...s });
 
 // The same credit at another AGI (a what-if's), from the plain data the amount carries. Pure; the
@@ -456,6 +516,7 @@ export function repriceEducation(
   const now = price(p, s, magiCents);
   return {
     ...amount,
+    figure: figureFor(p, s, now, magiCents),
     lowCents: now.lowCents,
     highCents: now.highCents,
     ...(s.credit === "aotc"
@@ -472,23 +533,13 @@ function aotcAmount(h: TaxHousehold, p: FederalParams, x: RuleContext): AmountRe
     lowExpensesCents: e.lowNetCents ?? e.netCents ?? e.paidCents ?? 0,
     joint: isJoint(h),
     dependent: claimedBySomeone(h) === true,
+    maybeDependent: claimedBySomeone(h) === null,
     refund: refundableAllowed(h, p),
     applies: true,
   };
   const now = price(p, spec, magiOf(x));
-  const formula =
-    `AOTC on ${spec.expensesCents} cents of adjusted expenses = 100% of the first and 25% of the next ` +
-    `(Form 8863 lines 27 to 30) x ${now.share} (lines 4 to 6) = ${now.creditCents}; ` +
-    (spec.refund === "no"
-      ? "all nonrefundable (line 7: under 24, no joint return; a living parent and support under half are assumed)"
-      : spec.refund === "yes"
-        ? "40% refundable (line 8)"
-        : "40% refundable if line 7 does not bar it (age or student months not known)");
   return {
-    figure: educationFigure("credit.aotc", "aotc", now.creditCents, formula, p, [
-      "education",
-      "aotc",
-    ]),
+    figure: figureFor(p, spec, now, magiOf(x)),
     lowCents: now.lowCents,
     highCents: now.highCents,
     refundableCents: now.refundableCents,
@@ -506,22 +557,14 @@ function llcAmount(h: TaxHousehold, p: FederalParams, x: RuleContext): AmountRes
     lowExpensesCents: e.lowNetCents ?? e.netCents ?? e.paidCents ?? 0,
     joint: isJoint(h),
     dependent: claimedBySomeone(h) === true,
+    maybeDependent: claimedBySomeone(h) === null,
     refund: "no",
     // While the American opportunity credit may still apply, the expenses belong to it.
     applies: and(...aotcConditions.map((c) => c.test(h, p, x))) === "no",
   };
   const now = price(p, spec, magiOf(x));
   return {
-    figure: educationFigure(
-      "credit.llc",
-      "llc",
-      now.creditCents,
-      spec.applies
-        ? `LLC = 20% of up to the cost limit of ${spec.expensesCents} cents (Form 8863 lines 11 and 12) x ${now.share} (lines 15 to 17) = ${now.creditCents}`
-        : "the same expenses may go to the American opportunity credit, so none here",
-      p,
-      ["education"],
-    ),
+    figure: figureFor(p, spec, now, magiOf(x)),
     lowCents: now.lowCents,
     highCents: now.highCents,
     claimant: spec.dependent ? "claiming_person" : "self",
@@ -550,6 +593,8 @@ export const AOTC_RULE: TaxRule = {
   amountNeeds: [key("edu.tax_free_scholarships")],
   amount: aotcAmount,
   excludes: ["llc"],
+  assumes:
+    "the student was not convicted of a felony for possessing or distributing a controlled substance, which Jane does not ask",
   relevant: hasExpenses,
   citation: { title: "IRS Form 8863 instructions", url: F8863 },
 };

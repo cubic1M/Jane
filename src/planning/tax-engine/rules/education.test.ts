@@ -14,6 +14,7 @@ import {
   llcBeforePhaseOut,
   phaseShare,
   refundableAllowed,
+  repriceEducation,
 } from "@/planning/tax-engine/rules/education";
 import { figureOf } from "@/planning/tax-engine/trace";
 import { ruleCaseProblems } from "@/tax-bench/rule-cases";
@@ -120,13 +121,19 @@ const BASE: FactSeed[] = [
   { key: "person.half_time", value: true },
   { key: "person.degree_program", value: "undergrad" },
   { key: "person.postsecondary_years_before", value: 1 },
+  { key: "person.aotc_years_claimed", value: 0 },
+  { key: "person.ssn_valid_for_work", value: "yes" },
   { key: "edu.qualified_expenses_paid", value: 400_000 },
   { key: "edu.tax_free_scholarships", value: 0 },
   { key: "person.birth_date", value: "1998-06-01" },
 ];
 const run = (extra: FactSeed[] = [], year = 2026, magi?: number) => {
   const facts = new Map<string, FactSeed>(BASE.map((f) => [f.key, f]));
-  for (const f of extra) facts.set(f.key, f);
+  // A seed with no value takes the fact away: the person has not said it.
+  for (const f of extra) {
+    if (f.value === undefined) facts.delete(f.key);
+    else facts.set(f.key, f);
+  }
   return evaluateHousehold(
     householdOf({ taxYear: year, facts: [...facts.values()] }),
     figures(magi),
@@ -223,6 +230,7 @@ describe("Form 8863 line 7 (the refundable part)", () => {
     value,
   });
   const months = (value: number): FactSeed => ({ key: "person.full_time_student_months", value });
+  const single: FactSeed = { key: "filing.status", value: "single" };
 
   it("is allowed at 24 or older and on a joint return", () => {
     expect(status([born("2002-01-01")])).toBe("yes");
@@ -232,28 +240,100 @@ describe("Form 8863 line 7 (the refundable part)", () => {
   });
 
   it("is barred when every condition is known: under 18, or 18 or a full-time student with earned income under half of support, and a parent alive", () => {
-    expect(status([born("2010-05-05"), parent(true)])).toBe("no");
-    expect(status([born("2008-05-05"), parent(true), support(true)])).toBe("no");
-    expect(status([born("2006-05-05"), parent(true), support(true), months(5)])).toBe("no");
+    expect(status([single, born("2010-05-05"), parent(true)])).toBe("no");
+    expect(status([single, born("2008-05-05"), parent(true), support(true)])).toBe("no");
+    expect(status([single, born("2006-05-05"), parent(true), support(true), months(5)])).toBe("no");
   });
 
   it("is allowed when one condition is known to fail: no parent alive, earned income over half of support, or not a full-time student", () => {
-    expect(status([born("2010-05-05"), parent(false)])).toBe("yes");
-    expect(status([born("2008-05-05"), parent(true), support(false)])).toBe("yes");
-    expect(status([born("2006-05-05"), parent(true), support(false), months(9)])).toBe("yes");
-    expect(status([born("2006-05-05"), parent(true), support(true), months(4)])).toBe("yes");
+    expect(status([single, born("2010-05-05"), parent(false)])).toBe("yes");
+    expect(status([single, born("2008-05-05"), parent(true), support(false)])).toBe("yes");
+    expect(status([single, born("2006-05-05"), parent(true), support(false), months(9)])).toBe(
+      "yes",
+    );
+    expect(status([single, born("2006-05-05"), parent(true), support(true), months(4)])).toBe(
+      "yes",
+    );
+    // No parent alive settles it whatever the age, even with no birth date.
+    expect(status([single, parent(false)])).toBe("yes");
   });
 
   it("is a range, not a guess, when a fact it turns on is not known (the age 18 and 19 to 23 cases need the support)", () => {
-    expect(status([born("2008-05-05"), parent(true)])).toBe("unknown");
-    expect(status([born("2006-05-05"), months(9)])).toBe("unknown");
-    expect(status([born("2006-05-05"), parent(true), support(true)])).toBe("unknown");
-    expect(status([born("2010-05-05")])).toBe("unknown");
+    expect(status([single, born("2008-05-05"), parent(true)])).toBe("unknown");
+    expect(status([single, born("2006-05-05"), months(9)])).toBe("unknown");
+    expect(status([single, born("2006-05-05"), parent(true), support(true)])).toBe("unknown");
+    expect(status([single, born("2010-05-05")])).toBe("unknown");
     expect(status([])).toBe("unknown");
+    // Not knowing the filing status is not knowing that it is not a joint return.
+    expect(status([born("2010-05-05"), parent(true)])).toBe("unknown");
   });
 
   it("waits when the birth year is one of two and they fall either side of 24", () => {
     expect(status([born("2002/2003")])).toBe("unknown");
     expect(status([born("1998/1999")])).toBe("yes");
+  });
+});
+
+describe("the conditions the review of this step tightened", () => {
+  it("half time with no program named is not enough for the American opportunity credit", () => {
+    const r = run([{ key: "person.degree_program", value: undefined as never }]);
+    expect(of(r, "aotc").outcome).toBe("unknown");
+    expect(of(r, "aotc").missing.map((m) => m.key)).toContain("person.degree_program");
+  });
+
+  it("a missing count of earlier American opportunity years is asked, not worked out from the years of study", () => {
+    const r = run([{ key: "person.aotc_years_claimed", value: undefined as never }]);
+    expect(of(r, "aotc").outcome).toBe("unknown");
+    expect(of(r, "aotc").missing.map((m) => m.key)).toEqual(["person.aotc_years_claimed"]);
+    expect(of(r, "llc").outcome).toBe("unknown");
+  });
+
+  it("from 2026 an unanswered SSN is asked, a no stops both credits, not sure only flags", () => {
+    const missingSsn = run([{ key: "person.ssn_valid_for_work", value: undefined as never }]);
+    expect(of(missingSsn, "aotc").outcome).toBe("unknown");
+    expect(of(missingSsn, "aotc").missing.map((m) => m.key)).toEqual(["person.ssn_valid_for_work"]);
+    const no = run([
+      { key: "person.half_time", value: false },
+      { key: "person.ssn_valid_for_work", value: "no" },
+    ]);
+    expect(of(no, "llc").failed?.conditionId).toBe("ssn_valid_for_work");
+    const unsure = run([{ key: "person.ssn_valid_for_work", value: "unknown" }]);
+    expect(of(unsure, "aotc").outcome).toBe("yes");
+    // Before 2026 it is not read.
+    expect(
+      of(run([{ key: "person.ssn_valid_for_work", value: undefined as never }], 2025), "aotc")
+        .outcome,
+    ).toBe("yes");
+  });
+
+  it("with no filing status the verdict waits, and says no past the end of even the joint range", () => {
+    const noStatus: FactSeed = { key: "filing.status", value: undefined as never };
+    expect(of(run([noStatus], 2026, 8_500_000), "aotc").outcome).toBe("unknown");
+    expect(of(run([noStatus], 2026, 8_500_000), "aotc").amount?.highCents).toBe(250_000);
+    expect(of(run([noStatus], 2026, 19_000_000), "aotc").failed?.conditionId).toBe(
+      "income_under_limit",
+    );
+  });
+
+  it("a student who may be claimed by someone else has the other claimant's credit as the top of the range", () => {
+    const r = run([{ key: "filing.claimed_as_dependent", value: "unsure" }], 2026, 8_500_000);
+    expect(of(r, "aotc").outcome).toBe("unknown");
+    expect(of(r, "aotc").amount).toMatchObject({
+      lowCents: 0,
+      highCents: 250_000,
+      claimant: "self",
+    });
+  });
+
+  it("the felony drug conviction is assumed, and the rule says so", () => {
+    expect(AOTC_RULE.assumes).toMatch(/felony/);
+  });
+
+  it("pricing again at another income rebuilds the figure with the amount", () => {
+    const aotc = of(run(), "aotc");
+    const again = repriceEducation(federalParams(2026), aotc.amount!, 8_500_000);
+    expect(again.highCents).toBe(125_000);
+    expect(again.figure.cents).toBe(125_000);
+    expect(again.figure.formula).toContain("at AGI 8500000");
   });
 });
