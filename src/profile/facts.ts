@@ -126,9 +126,11 @@ export const FACT_SPECS = [
   F("enrollment", "How you're enrolled in school", "choice", {
     choices: ["undergrad", "grad", "less_than_half", "not_enrolled"],
   }),
-  // Which year of college, for the American opportunity credit's first four years: 2 is the first
-  // to the third year (two or fewer years behind), 3 the fourth, 4 the fifth or later (step T14).
-  F("college_year", "Which year of college you're in", "choice", { choices: ["2", "3", "4"] }),
+  // Years of college finished before the tax year (the American opportunity credit's first four years):
+  // 2 is two or fewer, 3 is three, 4 is four or more (step T14).
+  F("college_year", "Years of college finished before this tax year", "choice", {
+    choices: ["2", "3", "4"],
+  }),
   // Whether the credit was already taken for four tax years (step T14).
   F("aotc_years", "You already took the American opportunity credit for four years", "choice", {
     choices: ["yes", "no", "unsure"],

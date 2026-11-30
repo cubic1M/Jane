@@ -115,18 +115,18 @@ export const QUESTIONS: readonly QuestionSpec[] = [
   },
   {
     fact: "college_year",
-    text: "Which year of college are you in?",
+    text: "How many years of college had you finished before this tax year began?",
     choices: [
-      { label: "First to third year", value: "2" },
-      { label: "Fourth year", value: "3" },
-      { label: "Fifth year or later", value: "4" },
+      { label: "Two or fewer", value: "2" },
+      { label: "Three", value: "3" },
+      { label: "Four or more", value: "4" },
     ],
     topics: ["education_credit"],
     decides: ["credit", "credits"],
   },
   {
     fact: "aotc_years",
-    text: "Have you already taken the American opportunity credit on four earlier tax returns?",
+    text: "Has the American opportunity credit already been taken for you on four earlier tax returns, by you or by anyone who listed you as a dependent?",
     choices: [
       { label: "Yes, four", value: "yes" },
       { label: "No, fewer than four", value: "no" },
