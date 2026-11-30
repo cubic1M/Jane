@@ -22,7 +22,7 @@ import { stubTestKeys } from "@/lib/__fixtures__/env";
 import { createCheckPerson, deleteCheckPerson } from "@/lib/jane-agent/checks/person";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
 import { buildLadder } from "@/lib/tax-ladder";
-import { ladderFixAction, ladderUndoAction } from "./ladder-actions";
+import { answerFilingAction, ladderFixAction, ladderUndoAction } from "./ladder-actions";
 
 const url = process.env.TEST_DATABASE_URL;
 const form = (o: Record<string, string>) => {
@@ -87,5 +87,15 @@ describe.runIf(url)("the ladder's corrections", { timeout: 180_000 }, () => {
     const bad = await ladderFixAction(null, form({ kind: "deduction", amount: "lots" }));
     expect(bad).toMatchObject({ ok: false, message: "Enter an amount in dollars." });
     expect((await loadTaxEstimate(who.id)).corrections).toHaveLength(count);
+  });
+
+  it("how you file can be answered from the assumption and the estimate reads it", async () => {
+    const bad = await answerFilingAction(null, form({ status: "royal" }));
+    expect(bad?.ok).toBe(false);
+    const done = await answerFilingAction(null, form({ status: "head_of_household" }));
+    expect(done?.ok).toBe(true);
+    const view = await loadTaxEstimate(who.id);
+    expect(view.estimate.filingStatus).toBe("head_of_household");
+    expect(view.soFar.filingStatusKnown).toBe(true);
   });
 });

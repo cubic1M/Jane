@@ -1,7 +1,12 @@
 "use client";
 
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
-import { ladderFixAction, ladderUndoAction, type LadderFixState } from "@/app/taxes/ladder-actions";
+import {
+  answerFilingAction,
+  ladderFixAction,
+  ladderUndoAction,
+  type LadderFixState,
+} from "@/app/taxes/ladder-actions";
 import type { LadderFix } from "@/lib/tax-ladder";
 import { resultWords } from "@/lib/tax-ladder-words";
 
@@ -40,7 +45,7 @@ export function LadderFeedback({ children }: { children: ReactNode }) {
 
 // The result is reported from inside the action, not from an effect: the row that was tapped can be
 // gone (a payer left out) in the same render that brings the new figures.
-function useLadderAction(action: typeof ladderFixAction) {
+function useLadderAction(action: typeof ladderFixAction | typeof answerFilingAction) {
   const report = useContext(Feedback);
   return useActionState(async (previous: LadderFixState, formData: FormData) => {
     const result = await action(previous, formData);
@@ -137,6 +142,37 @@ export function UndoOne({ id, label }: { id: string; label: string }) {
       <button type="submit" disabled={pending} className={BUTTON}>
         Undo<span className="sr-only">: {label}</span>
       </button>
+    </form>
+  );
+}
+
+const FILING: [string, string][] = [
+  ["single", "Single"],
+  ["married_joint", "Married filing jointly"],
+  ["married_separate", "Married filing separately"],
+  ["head_of_household", "Head of household"],
+];
+
+// One tap per choice, under the assumption that says how Jane assumed the person files.
+export function FilingChoices() {
+  const [, action, pending] = useLadderAction(answerFilingAction);
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <p className="text-sm font-medium">How do you file?</p>
+      <div className="flex flex-wrap gap-2">
+        {FILING.map(([value, text]) => (
+          <button
+            key={value}
+            type="submit"
+            name="status"
+            value={value}
+            disabled={pending}
+            className={BUTTON}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
     </form>
   );
 }

@@ -6,6 +6,8 @@ import { dayLabel } from "@/lib/day-label";
 import { STATE_SOURCES } from "@/config/tax-states";
 import { stateName } from "@/planning/tax-profile";
 import { CARD_ROOMY } from "@/components/card";
+import { CreditsSection } from "@/components/taxes/credits";
+import { FilingChoices } from "@/components/taxes/ladder-fix";
 import { LadderSection } from "@/components/taxes/ladder";
 
 // The tax estimate on /taxes (spec step 120): the refund or bill, federal and state, the
@@ -42,6 +44,7 @@ export function EstimateSection({ view }: { view: TaxEstimateView }) {
       </p>
       {state && <p className="text-lg">{state}</p>}
       <LadderSection view={view} />
+      <CreditsSection view={view} />
       <details className="text-sm">
         <summary className="cursor-pointer font-medium underline underline-offset-2">
           How Jane worked it out
@@ -124,6 +127,11 @@ export function EstimateSection({ view }: { view: TaxEstimateView }) {
               <li key={a}>{a}</li>
             ))}
           </ul>
+          {!view.soFar.filingStatusKnown && (
+            <div className="mt-2">
+              <FilingChoices />
+            </div>
+          )}
         </div>
       )}
       <p className="text-xs text-zinc-500">{estimateNote(e.year)}</p>

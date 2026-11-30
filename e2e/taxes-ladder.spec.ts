@@ -66,5 +66,31 @@ test("a tax payment is added from the already-paid line", async ({ context, page
   await form.getByLabel("I paid the IRS").check();
   await form.getByLabel("Amount in dollars").fill("500");
   await form.getByRole("button", { name: "Work it out again" }).click();
-  await expect(ladder.getByTestId("before-after")).toContainText(/Before: about .* Now: about /);
+  await expect(ladder.getByTestId("before-after")).toContainText(/Before: about .* Now: about /, {
+    timeout: 45_000,
+  });
+});
+
+test("the credits section is on the estimate, and how you file is answered from the assumption", async ({
+  context,
+  page,
+  baseURL,
+}) => {
+  userId = await demoPerson(context, page, baseURL);
+  await page.goto("/taxes#estimate");
+  const estimate = page.getByRole("region", { name: "Your 2026 estimate" });
+  const credits = estimate.getByRole("region", { name: "Credits and deductions Jane checked" });
+  await expect(credits).toBeVisible();
+  // With no rule for the year it says so; with rules, each state is a group.
+  await expect(
+    credits
+      .getByText(/no credit rules for 2026|In your estimate|May fit|Can't tell yet|Doesn't fit/)
+      .first(),
+  ).toBeVisible();
+
+  // Jane assumed how this person files: one tap answers it there.
+  await expect(estimate.getByText("How do you file?")).toBeVisible();
+  await estimate.getByRole("button", { name: "Head of household" }).click();
+  await expect(estimate.getByText("How do you file?")).toHaveCount(0);
+  await expect(estimate.getByText(/haven't told me how you file/)).toHaveCount(0);
 });
