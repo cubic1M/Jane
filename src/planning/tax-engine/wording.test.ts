@@ -168,6 +168,19 @@ describe("a real account's texts (W-H and W-N)", () => {
     expect(t.title).not.toMatch(/\bmay fit\b/);
   });
 
+  it("an unknown for a dependent's credit names the return it would go on, not the student's own", () => {
+    const base = result("unknown", { missing: missing("person.half_time") });
+    const t = findingText(
+      rule("the toy student credit"),
+      { ...base, amount: { ...base.amount!, claimant: "claiming_person" } },
+      "real",
+    )!;
+    expect(t.title).toContain("the return of whoever lists you as a dependent");
+    expect(t.why).toContain("the return of whoever lists you as a dependent");
+    expect(t.title).not.toMatch(/your 2026 return/);
+    for (const text of texts(t)) expect(text).not.toMatch(/\$/);
+  });
+
   it("a no has no text", () => {
     expect(findingText(rule("the toy student credit"), result("no"), "real")).toBeNull();
     expect(findingText(rule("the toy student credit"), result("no"), "demo")).toBeNull();

@@ -96,8 +96,14 @@ export function findingText(
   if (result.outcome === "unknown") {
     // W-N: names what is missing, no figure.
     const needs = waiting.length > 0 ? listOf(waiting) : "one more answer";
+    // A dependent's credit goes on the return of whoever lists them, so the unknown card says that
+    // return, not "your" own (the estimate never counts it for the student).
+    const theirs = result.amount.claimant === "claiming_person";
+    const whose = theirs ? "the return of whoever lists you as a dependent" : "your return";
     return {
-      title: `Jane can't tell yet whether ${name} fits your ${year} return`,
+      title: theirs
+        ? `Jane can't tell yet whether ${name} fits ${whose} for ${year}`
+        : `Jane can't tell yet whether ${name} fits your ${year} return`,
       headline: fitting([
         `Note ${name} needs one more answer`,
         `Note ${name} needs answers`,
@@ -105,7 +111,7 @@ export function findingText(
       ]),
       short: clipTo(`Jane can't tell yet. Still needed: ${needs}.`, SHORT_MAX),
       why:
-        `Jane can't tell yet whether ${name} fits your ${year} return. Still needed: ${needs}. ` +
+        `Jane can't tell yet whether ${name} fits ${theirs ? `${whose} for ${year}` : `your ${year} return`}. Still needed: ${needs}. ` +
         `Once it knows, it checks ${name} ${source}. ${FOOTER}${demoLabel}`,
     };
   }
