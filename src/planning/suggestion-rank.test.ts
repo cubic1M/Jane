@@ -4,7 +4,6 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 
 import { PEOPLE } from "@/config/people";
 import {
-  HISTORY_MIN_FACTOR,
   KIND_MAX_FACTOR,
   KIND_MIN_FACTOR,
   LOW_CONFIDENCE_PERCENT,

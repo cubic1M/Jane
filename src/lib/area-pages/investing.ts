@@ -1,6 +1,5 @@
 import type { Route } from "next";
 import { isHiddenPage } from "@/config/hidden-pages";
-import type { TreeStatus } from "@/components/tree/interactive-tree";
 import { shortMoney } from "@/lib/hub/view";
 import {
   answeredYes,

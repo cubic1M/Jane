@@ -120,8 +120,6 @@ import { findingCandidate } from "./sources/findings";
 import { TAX_TOOLS, isTaxTool } from "./tax-tools";
 import { runTaxTool } from "./tax-tools-run";
 import { ACTION_IDS, type ActionId, type MessageAction, openLink } from "./types";
-import { RISK_LEVELS, type RiskLevel } from "@/config/investing";
-import { formatReturn } from "@/insights/returns";
 import { chatToday, timezoneOf } from "@/lib/today";
 
 // The tools Claude gets in Jane's chat (spec step 84). Read-only tools over the person's

@@ -51,7 +51,6 @@ import { REVIEW_LINK } from "../investments/review-copy";
 import { COSTLY_LINK } from "../investments/costly-copy";
 import { FAMILY_LINK } from "../investments/family-copy";
 import { OLD_LINK } from "../investments/old-accounts-copy";
-import { adviceMode } from "@/lib/advice-mode";
 import { RA_LINK } from "../investments/retirement-accounts-copy";
 import { loadSteadyHand } from "@/lib/investments/steady-hand";
 import { chatToday } from "@/lib/today";

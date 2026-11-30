@@ -24,7 +24,6 @@ import {
   UNEVEN_DEPOSITS_MIN,
   TROUBLE_DEBT_MONTHS,
 } from "@/config/profile";
-import type { WorthKind } from "@/detectors/contract";
 import type { Relief } from "@/config/disasters";
 import type { DraftFinding } from "@/planning/draft-return";
 import type { NeedPolicy } from "@/lib/insurance/need/types";

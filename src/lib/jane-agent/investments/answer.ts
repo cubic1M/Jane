@@ -39,7 +39,7 @@ import { loadRebalance } from "@/lib/investments/rebalance";
 import { loadRetirement } from "@/lib/investments/retirement";
 import { profileSummary } from "@/planning/investor-profile";
 import { loadReview } from "@/lib/investments/review";
-import { chatToday, timezoneOf } from "@/lib/today";
+import { chatToday } from "@/lib/today";
 import {
   accountsReply,
   autoInvestReply,
