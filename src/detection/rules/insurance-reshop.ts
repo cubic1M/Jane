@@ -15,7 +15,10 @@ export const insuranceReshop: Rule = (input, streams) => {
     (s) =>
       s.active &&
       inList(s.pfcDetailed, INSURANCE_CATEGORIES) &&
+      // By the merchant's name or by what the charge says ("Medicare" as the merchant, "MEDICARE
+      // PREMIUM" as the line): nowhere to shop either way.
       !GOVERNMENT_COVER.test(s.merchantKey) &&
+      !s.charges.some((c) => GOVERNMENT_COVER.test(c.description)) &&
       !coveringCard(s, input, streams),
   );
   const nameOf = (s: (typeof found)[number]) =>

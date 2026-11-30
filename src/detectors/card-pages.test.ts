@@ -59,7 +59,10 @@ describe("a card with a figure opens the item that works it out", () => {
       ...base,
       transactions: [
         ...base.transactions.filter((t) => !/NETFLIX|CHATGPT/.test(t.description)),
+        // Two months each: a card names only a charge that recurs, as the page lists it.
         ...[
+          ["2026-09-10", 1_799, "NETFLIX.COM"],
+          ["2026-09-12", 2_000, "OPENAI *CHATGPT SUBSCR"],
           ["2026-10-10", 1_799, "NETFLIX.COM"],
           ["2026-10-12", 2_000, "OPENAI *CHATGPT SUBSCR"],
         ].map(([date, cents, description]) => ({
