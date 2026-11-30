@@ -327,7 +327,9 @@ export function cheaperPlansOf(data: ProfileInput) {
     if (!latest || latest.date < since) return [];
     // Only a charge the Subscriptions page lists as recurring: one charge says nothing about a
     // year of the difference (the founder's 11-28 rule; findings gates, the "one Netflix charge" trap).
-    if (!recurringRowFor(data, latest, false)) return [];
+    // at its own amount: a one-off at another price is not the recurring row's charge.
+    const row = recurringRowFor(data, latest, false);
+    if (!row || row.lastAmountCents !== latest.amountCents) return [];
     if (latest.amountCents <= Math.round(p.cents * CHEAPER_PLAN_TAX_ROOM)) return [];
     return [{ ...p, latest, count: charges.length, yearly: (latest.amountCents - p.cents) * 12 }];
   });

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 // src/lib/suggestions pulls the database client; nothing here touches it.
 import { ADVICE_TOPICS } from "@/config/suggestions";
+import { PERSON_IDS } from "@/config/people";
 import { buildProfile } from "@/profile/build";
+import { inputFor } from "@/profile/sample";
 import { forRealAccount, forTheBeta } from "@/lib/suggestions";
 import { DETECTORS, type Detector } from "@/detectors";
 import { TAX_RULE_DETECTORS } from "@/detectors/tax-rules";
@@ -55,6 +57,17 @@ describe("detector traps", () => {
     ).toEqual([]);
     const unknown = NO_TRAPS_YET.filter((k) => !REAL.some((d) => keyOf(d) === k));
     expect(unknown, "on the list but not a detector a real person can get").toEqual([]);
+  });
+
+  it("pins who each detector fires for among the sample people, trapped or not", () => {
+    const moved = REAL.flatMap((d) => {
+      const now = PERSON_IDS.filter((id) => shownTo(d, inputFor(id)));
+      const pinned = [...(SAMPLE_REACH[keyOf(d)] ?? [])];
+      return now.join() === pinned.join()
+        ? []
+        : [`${keyOf(d)}: now ${now.join()}, pinned ${pinned.join()}`];
+    });
+    expect(moved, "edit src/traps/__fixtures__/sample-reach.ts").toEqual([]);
   });
 
   it("never lets the list of detectors without traps grow", () => {
