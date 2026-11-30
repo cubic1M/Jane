@@ -15,7 +15,7 @@ const OTHER_HEADINGS: Record<string, string> = {
   today: "Home",
   // In the profile menu, not an area: headed with what Jane is doing, which depends on the person.
   jane: "What Jane is doing for you",
-  // "Investing (practice)" opens "Investments": left for the founder (debugger 11-14).
+  // "Investing" opens "Investments": left for the founder (debugger 11-14).
   investments: "Investments",
 };
 

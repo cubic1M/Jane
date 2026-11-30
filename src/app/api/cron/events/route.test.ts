@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/health", () => ({
@@ -50,13 +49,8 @@ describe("GET /api/cron/events", () => {
     expect(vi.mocked(recordRun).mock.calls.at(-1)?.[0]).toBe("events");
   });
 
-  it("is on the daily schedule after the paper accounts' run, with time for GDELT's spacing", () => {
-    const crons = JSON.parse(readFileSync("vercel.json", "utf8")).crons as {
-      path: string;
-      schedule: string;
-    }[];
-    expect(crons).toContainEqual({ path: "/api/cron/events", schedule: "30 22 * * *" });
-    expect(crons).toContainEqual({ path: "/api/cron/paper-run", schedule: "0 22 * * *" });
+  // Not on vercel.json since lean cut 0 (2026-11-30); the route stays until removed.
+  it("has time for GDELT's spacing", () => {
     expect(maxDuration).toBeGreaterThanOrEqual(120);
   });
 

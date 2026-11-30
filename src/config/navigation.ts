@@ -70,7 +70,7 @@ export const TABS: readonly Tab[] = [
   },
   {
     key: "investments",
-    label: "Investing (practice)",
+    label: "Investing",
     href: "/investments",
     paths: ["/investments"],
   },

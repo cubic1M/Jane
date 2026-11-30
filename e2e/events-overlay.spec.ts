@@ -32,7 +32,8 @@ async function signIn(page: Page, baseURL: string | undefined) {
   await signInWith(page.context(), user.sessionToken, baseURL);
 }
 
-test("the Events box is on by default, takes the event's trade by itself, and the switch turns it off and on", async ({
+// Lean cut 0: the trade pop-up it checks is not mounted; removed with the events overlay in cuts 1 and 2.
+test.fixme("the Events box is on by default, takes the event's trade by itself, and the switch turns it off and on", async ({
   page,
   baseURL,
 }) => {

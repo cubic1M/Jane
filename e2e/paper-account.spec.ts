@@ -29,7 +29,8 @@ for (const size of [
   { name: "a computer", width: 1280, height: 900 },
   { name: "a phone", width: 375, height: 812 },
 ]) {
-  test(`start a paper account, then paper trade, revert and skip from the trade pop-up, on ${size.name}`, async ({
+  // Lean cut 0 (2026-11-30): the trade pop-up is no longer mounted; this spec goes with the paper account in cut 1.
+  test.fixme(`start a paper account, then paper trade, revert and skip from the trade pop-up, on ${size.name}`, async ({
     page,
     baseURL,
   }) => {
@@ -88,7 +89,8 @@ for (const size of [
   });
 }
 
-test("Revert takes a paper trade back, and Skip puts a trade away for good", async ({
+// Lean cut 0: the pop-up is not mounted; removed with the paper account in cut 1.
+test.fixme("Revert takes a paper trade back, and Skip puts a trade away for good", async ({
   page,
   baseURL,
 }) => {

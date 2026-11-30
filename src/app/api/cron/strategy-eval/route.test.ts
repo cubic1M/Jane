@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/health", () => ({
@@ -40,19 +39,5 @@ describe("GET /api/cron/strategy-eval", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ran: false, why: "Not yet." });
     expect(recordRun).toHaveBeenCalledWith("strategy-eval", expect.any(Function));
-  });
-
-  it("is scheduled daily, after the daily history load", () => {
-    const config = JSON.parse(readFileSync("vercel.json", "utf8")) as {
-      crons: { path: string; schedule: string }[];
-    };
-    const job = config.crons.find((c) => c.path === "/api/cron/strategy-eval");
-    const load = config.crons.find((c) => c.path === "/api/cron/market-history");
-    expect(job?.schedule).toMatch(/^\d+ \d+ \* \* \*$/);
-    const minutes = (cron: string) => {
-      const [m, h] = cron.split(" ").map(Number);
-      return h * 60 + m;
-    };
-    expect(minutes(job!.schedule)).toBeGreaterThan(minutes(load!.schedule));
   });
 });
