@@ -126,6 +126,20 @@ export const FACT_SPECS = [
   F("enrollment", "How you're enrolled in school", "choice", {
     choices: ["undergrad", "grad", "less_than_half", "not_enrolled"],
   }),
+  // Years of college finished before the tax year (the American opportunity credit's first four years):
+  // 2 is two or fewer, 3 is three, 4 is four or more (step T14).
+  F("college_year", "Years of college finished before this tax year", "choice", {
+    choices: ["2", "3", "4"],
+  }),
+  // Whether the credit was already taken for four tax years (step T14).
+  F("aotc_years", "You already took the American opportunity credit for four years", "choice", {
+    choices: ["yes", "no", "unsure"],
+  }),
+  // From 2026 an education credit needs a Social Security number valid for work: only whether it
+  // is, never the number (step T14).
+  F("ssn_valid_for_work", "Your Social Security number is valid for work", "choice", {
+    choices: ["yes", "no", "unsure"],
+  }),
   F("age_25_plus", "You're 25 or older", "choice", { choices: ["yes", "no", "unsure"] }),
   F("tax_residency", "Your status for US tax", "choice", {
     choices: ["citizen", "student_visa", "other_visa", "unsure"],
