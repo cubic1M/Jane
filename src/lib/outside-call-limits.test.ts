@@ -4,7 +4,6 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 
 import { anthropic, resetAnthropicForTests } from "@/lib/anthropic";
 import { sendEmail } from "@/lib/email";
-import { feedEvents } from "@/lib/events/feeds";
 import { fetchIntraday } from "@/lib/market/alpaca-intraday";
 import { AlpacaMarketData } from "@/lib/market/alpaca";
 import { EdgarMarketData } from "@/lib/market/edgar";
@@ -78,17 +77,5 @@ describe("a call to a vendor", () => {
     const client = anthropic();
     expect(client.timeout * (client.maxRetries + 1)).toBeLessThan(300_000);
     resetAnthropicForTests();
-  });
-
-  it("doesn't follow a feed's link off that feed's site", async () => {
-    const xml = `<rss><channel><item><title>FOMC statement</title><link>http://169.254.169.254/x</link><pubDate>Wed, 04 Nov 2026 19:00:00 GMT</pubDate></item></channel></rss>`;
-    const urls: string[] = [];
-    const fetcher = vi.fn(async (url: string) => {
-      urls.push(url);
-      return { ok: true, status: 200, text: async () => xml };
-    });
-    await feedEvents({ fetcher: fetcher as never });
-    expect(urls.length).toBeGreaterThan(0);
-    expect(urls.filter((u) => u.includes("169.254"))).toEqual([]);
   });
 });

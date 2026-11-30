@@ -39,7 +39,7 @@ module.exports = {
         "Pages go through src/lib; rules, thresholds and simulated money make no Claude call at all.",
       severity: "error",
       from: {
-        path: "^src/(app|components|config|data-sources|detection|insights|planning|detectors|lib/paper|lib/events)/",
+        path: "^src/(app|components|config|data-sources|detection|insights|planning|detectors)/",
         pathNot: TESTS,
       },
       to: { path: "node_modules/@anthropic-ai/sdk", dependencyTypesNot: ["type-only"] },

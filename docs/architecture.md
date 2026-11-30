@@ -92,8 +92,9 @@ src/lib/jane-agent/snapshot.ts  (the person's numbers, in one place)
 - **Trial people.** Try Jane's sample people have ids starting `trial_`
   (`src/lib/trial-ids.ts`). They are sample data: never emailed, never contacting a real
   company, never in analytics or metrics, and deleted after `TRIAL_HOURS`.
-- **The paper account.** `src/lib/paper` and `src/lib/practice` are simulated money only: no
-  real order, broker or account, ever. Prices are real and free (Alpaca, else Yahoo).
+- **The practice portfolio.** `src/lib/practice` is simulated money only: no real order, broker
+  or account, ever. (The paper account, its trade pop-up and the 24-hour agent were removed in the
+  lean cut, 2026-11-30.)
 - **Chat spend.** Claude's chat answers are capped per person per day and for everyone per
   month (`src/config/agent-chat.ts`, `src/lib/jane-agent/spend.ts`); `/admin/chat` shows
   today's spend and the limit hits.

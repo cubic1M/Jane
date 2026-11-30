@@ -33,11 +33,7 @@ const UTC_HELPERS = [
   new RegExp(String.raw`function\s+(\w+)\s*\([^)]*\)[^{]*\{[^}]{0,300}?${UTC_READ}`, "g"),
 ];
 // Moments that are rightly read as UTC days, with why.
-const UTC_DAYS = new Set([
-  // The events overlay's own calendar: when its switch was turned on, against price days, which
-  // are UTC calendar days (docs/backtests/events.md). Never shown as the person's day.
-  "lib/events/run.ts: dayOf(overlay.switchedAt",
-]);
+const UTC_DAYS = new Set<string>([]);
 
 describe("a file's own UTC date helper", () => {
   it("is never given a moment", () => {
