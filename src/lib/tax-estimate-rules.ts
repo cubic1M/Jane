@@ -58,7 +58,7 @@ export async function ruleResultsFor(
     // Read once per piece of work (src/lib/read-cache.ts): the estimate is asked for many times in one.
     // The household is only read from here, never changed.
     const household = await cachedRead(
-      `taxHousehold:${userId}:${input.year}:${now ? now.toISOString().slice(0, 10) : ""}`,
+      `taxHousehold:${userId}:${input.year}:${now ? now.getTime() : ""}`,
       client ?? defaultClient,
       () => loadTaxHousehold(userId, input.year, { client, now }),
     );
