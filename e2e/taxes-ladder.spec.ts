@@ -41,7 +41,7 @@ test("open a line, leave a payer out, see before and after, and undo it", async 
   await came.getByText(/The deposits Jane counted/).click();
   const leave = came.getByRole("button", { name: /^Not income/ }).first();
   await leave.click();
-  const feedback = ladder.getByTestId("before-after");
+  const feedback = estimate.getByTestId("before-after");
   await expect(feedback).toContainText(/^Before: about .* Now: about /);
   const first = (await feedback.textContent()) ?? "";
 
@@ -66,7 +66,7 @@ test("a tax payment is added from the already-paid line", async ({ context, page
   await form.getByLabel("I paid the IRS").check();
   await form.getByLabel("Amount in dollars").fill("500");
   await form.getByRole("button", { name: "Work it out again" }).click();
-  await expect(ladder.getByTestId("before-after")).toContainText(/Before: about .* Now: about /, {
+  await expect(page.getByTestId("before-after")).toContainText(/Before: about .* Now: about /, {
     timeout: 45_000,
   });
 });
