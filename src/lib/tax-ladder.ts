@@ -334,7 +334,7 @@ export const correctionsFor = (
   row: LadderRowId,
 ): TaxCorrectionRow[] => {
   const kinds: Partial<Record<LadderRowId, string[]>> = {
-    income: ["not_income", "wages", "self_employed"],
+    income: ["not_income", "wages", "self_employed", "business_cost"],
     adjustments: ["deduction"],
     deductions: ["deduction"],
     paid: ["paid", "withheld"],
@@ -346,7 +346,10 @@ export const correctionsFor = (
 // withheld can't be seen.
 export const resultWords = (s: Snapshot): string =>
   !s.withholdingKnown
-    ? `about ${formatWholeDollars(Math.abs(s.totalTaxCents))} of tax`
+    ? s.totalTaxCents < 0
+      ? // Credits that are paid out with no tax owed: money back, not a negative tax.
+        `about ${formatWholeDollars(-s.totalTaxCents)} back`
+      : `about ${formatWholeDollars(s.totalTaxCents)} of tax`
     : s.refundCents >= 0
       ? `about ${formatWholeDollars(s.refundCents)} back`
       : `about ${formatWholeDollars(-s.refundCents)} owed`;

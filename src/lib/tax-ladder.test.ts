@@ -163,6 +163,8 @@ describe("the calculation ladder", () => {
     expect(correctionsFor(rows, "paid").map((r) => r.id)).toEqual(["2"]);
     expect(correctionsFor(rows, "deductions").map((r) => r.id)).toEqual(["3"]);
     expect(correctionsFor(rows, "credits")).toEqual([]);
+    const cost = [{ ...rows[2]!, id: "4", kind: "business_cost" }];
+    expect(correctionsFor(cost, "income").map((r) => r.id)).toEqual(["4"]);
   });
 
   it("says the before and after in a few words", () => {
@@ -170,6 +172,9 @@ describe("the calculation ladder", () => {
     expect(resultWords(owed)).toBe("about $1,200 owed");
     expect(resultWords({ ...owed, refundCents: $(664) })).toBe("about $664 back");
     expect(resultWords({ ...owed, withholdingKnown: false })).toBe("about $5,000 of tax");
+    expect(resultWords({ ...owed, withholdingKnown: false, totalTaxCents: -$(664) })).toBe(
+      "about $664 back",
+    );
     expect(snapshotOf(viewOf(base()))).toMatchObject({ withholdingKnown: true });
   });
 
