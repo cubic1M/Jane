@@ -61,6 +61,8 @@ export async function answerFilingAction(
   _previous: LadderFixState,
   formData: FormData,
 ): Promise<LadderFixState> {
+  // Signed in first: nobody gets even the refusal of a bad answer.
+  await requireUser();
   const status = String(formData.get("status") ?? "");
   if (!isFilingStatus(status)) return { ok: false, message: "Pick one of the four." };
   return around(async () => {
