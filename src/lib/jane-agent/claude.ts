@@ -54,7 +54,6 @@ import {
   typedAmountsCents,
   type FigureProblem,
 } from "./figure-ledger";
-import { CHANGE_PRACTICE_TOOL, proposePracticeChange } from "./practice-tools";
 import { BLOCK_KINDS, buildBlock, type BlockKind } from "./block-data";
 import { blockCents, drawBlock, type AnswerBlock } from "./blocks";
 import { GuardedText } from "./guarded-text";
@@ -975,7 +974,7 @@ async function recordUsage(
   if (servedByFallback(response.usage)) timing.fallbackModel = response.model ?? "fallback";
 }
 
-// One round's tool calls, answered in order: a picture, a practice change or a button for the
+// One round's tool calls, answered in order: a picture or a button for the
 // answer (one each), an area's tools, a guarded sum, or a lookup. What they change about the
 // answer (its button, picture, options card and tools) is kept on the round.
 type ToolRound = {
@@ -1024,27 +1023,6 @@ async function answerToolCalls(
             ? `It will be shown under your answer: ${drawBlock(built).alt}`
             : "There's nothing to show for that.",
           Boolean(built),
-        ),
-      );
-      continue;
-    }
-    // Phase AW: a practice-settings change, as a card the person confirms (./practice-tools.ts).
-    if (block.name === CHANGE_PRACTICE_TOOL) {
-      const result = r.proposal
-        ? ({ ok: false, error: "You already offered a button for this answer." } as const)
-        : await proposePracticeChange(userId, block.input, { client, now });
-      if (result.ok) {
-        r.proposal = { ok: true, actions: result.actions, refs: result.refs, line: result.line };
-        allowedCents.push(...result.cents);
-        ledger.addText(result.line ?? "");
-      }
-      results.push(
-        toolResult(
-          block.id,
-          result.ok
-            ? `The change is ready as a card under your answer, for them to confirm:\n${result.line}\nNow write one sentence saying what will change once they tap to confirm. Never say it's done, and don't repeat the card's figures.`
-            : `${result.error}\n(Say this to the person in your own words; nothing was changed.)`,
-          result.ok,
         ),
       );
       continue;

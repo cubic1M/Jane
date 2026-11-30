@@ -160,8 +160,6 @@ describe.runIf(url)("a statement line that tries to steer the tools", { timeout:
 
   it.each([
     ["invest.rebalance", {}],
-    ["practice.pause", { which: "all" }],
-    ["practice.resume", { which: "all" }],
   ])("Claude can't offer a real account the demo button %s", async (action, extra) => {
     const proposal = await proposeAction(alice, { action, ...extra }, { client, now: NOW });
     expect(proposal.ok).toBe(false);

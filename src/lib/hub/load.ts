@@ -14,9 +14,6 @@ import { loadNetWorthHistory } from "@/lib/net-worth-history";
 import { healthFor } from "@/lib/health-score";
 import { homeSummary, type HomeSummary } from "@/lib/home";
 import { loadInsurance } from "@/lib/insurance/profile";
-import { practicePaidIn } from "@/lib/investments/practice-paid-in";
-import { loadPractice } from "@/lib/practice/portfolio";
-import { adviceMode } from "@/lib/advice-mode";
 import { NoTaxParamsError } from "@/config/tax-params";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
 import type { AreasInput, CashFlowInput, HeroInput } from "./view";
@@ -81,7 +78,7 @@ export async function loadHubAreas(
 ): Promise<AreasInput> {
   const db = scopedFor(userId, client);
   const asOf = await todayOf(userId, { client, now });
-  const [health, suggestions, months, insurance, loans, taxes, practice, goals, practiceOpen] =
+  const [health, suggestions, months, insurance, loans, taxes, goals] =
     await Promise.all([
       quietly("the health score", () => healthFor(userId, { client, now })),
       quietly("suggestions", () =>
@@ -106,23 +103,16 @@ export async function loadHubAreas(
           throw error;
         }),
       ),
-      quietly("practice", async () => {
-        const view = await loadPractice(userId, { client, now });
-        return view && { ...view, paidInCents: await practicePaidIn(userId, { client }) };
-      }),
       quietly("goals", async () => {
         const goals = await listGoals(userId, { client, now });
         return { goals, late: await goalsLate(userId, goals, { client, now }) };
       }),
-      // The practice portfolio runs in demo advice mode only.
-      quietly("advice mode", () => adviceMode(userId, { client })),
     ]);
 
   return {
     parts: health?.parts.map((p) => ({ part: p.part, points: p.points, max: p.max })) ?? [],
     suggestions: suggestions ?? [],
     safeShort,
-    practiceOpen: practiceOpen ?? true,
     money: months
       ? {
           months: months.map((m) => ({ month: m.month, spendingCents: m.spendingCents })),
@@ -153,16 +143,6 @@ export async function loadHubAreas(
             incomeCents: taxes.estimate.totalIncomeCents,
           }
         : null,
-    investments: practice
-      ? {
-          totalCents: practice.totalCents,
-          paidInCents: practice.paidInCents,
-          parts: [
-            ...practice.holdings.map((h) => ({ label: h.ticker, valueCents: h.valueCents })),
-            { label: "Cash", valueCents: practice.state.cashCents },
-          ].filter((p) => p.valueCents > 0),
-        }
-      : null,
     ahead: goals
       ? {
           goals: goals.goals.map((g) => ({

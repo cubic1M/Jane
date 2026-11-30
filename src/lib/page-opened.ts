@@ -1,7 +1,6 @@
 import { firstWeekChecklist, recordChecklistProgress } from "@/lib/checklist";
 import { startOpenTurn } from "@/lib/jane-agent/open-run";
 import { markPlanShown } from "@/lib/plan";
-import { scanOnOpenQuietly } from "@/lib/practice/scan";
 
 // What a person opening a page sets off. A page's render can't do this any more: it also runs when
 // the page loads quietly ahead of time (src/lib/page-cache.ts), when nobody has seen it, and not at
@@ -25,8 +24,6 @@ export async function pageOpened(
     await markPlanShown(userId, [...findingIds]);
     return;
   }
-  // Constant search (Phase AW): a cheap practice scan. Home is where people land now.
-  await scanOnOpenQuietly(userId);
   if (page === "home") {
     const checklist = await firstWeekChecklist(userId);
     if (checklist?.newlyDone.length) await recordChecklistProgress(userId, checklist);

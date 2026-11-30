@@ -4,8 +4,7 @@ import { TOPIC_LABELS, investingTree, type InvestingTreeInput } from "./investin
 import { LABEL_MAX_WORDS, SUMMARY_MAX_SENTENCES, sentences, words } from "./tree";
 
 // The Investing page as a tree (docs/design/area-pages.md): few words per node, Jane's ideas
-// on real money first, the practice portfolio with its strategies and news alerts, and the
-// sub-pages as items.
+// on real money first, then what's owned, and the sub-pages as items.
 
 const input = (over: Partial<InvestingTreeInput> = {}): InvestingTreeInput => ({
   suggestions: [
@@ -28,26 +27,6 @@ const input = (over: Partial<InvestingTreeInput> = {}): InvestingTreeInput => ({
   profile: { complete: false, label: null },
   returns: { periods: 3 },
   months: true,
-  practice: {
-    started: true,
-    ideas: [
-      {
-        key: "i1",
-        kind: "dip_buy",
-        headline: "VTI is down 8% this month: buy $500 on practice money",
-        percent: 72,
-        worthCents: 0,
-      },
-      {
-        key: "i2",
-        kind: "news_idea",
-        headline: "Apple beat expectations",
-        percent: 55,
-        worthCents: 0,
-      },
-    ],
-    strategy: { label: "Buy the dip, monthly", followed: false, note: "Paused by your caps." },
-  },
   ...over,
 });
 
@@ -71,39 +50,14 @@ describe("the investing tree", () => {
       "ideas",
       "owned",
       "done",
-      "practice",
-      "strategies",
-      "news",
       // The plan, the kinds of accounts and costs and care open pages the read-only beta hides
       // (src/config/hidden-pages.ts), so they aren't in the tree for now.
     ]);
-    // Without demo advice there's no practice research: no strategies or news alerts.
-    const real = investingTree(input({ practice: null })).tree.branches.map((b) => b.id);
-    expect(real).not.toContain("strategies");
-    expect(real).not.toContain("news");
-    // Nor a practice branch: its page isn't open to them, and the page's own line offers it on
-    // sample data (investing-practice-entry.test.ts).
-    expect(real).not.toContain("practice");
   });
 
-  it("sorts practice ideas from news alerts, each with how sure Jane is", () => {
+  it("lists what's owned, each with its figure", () => {
     const { tree } = investingTree(input());
     const branch = (id: string) => tree.branches.find((b) => b.id === id)!;
-    expect(branch("practice").items.map((i) => [i.label, i.status, i.figure])).toEqual([
-      ["VTI is down 8% this month:…", "look", "72% sure"],
-      ["Your practice portfolio", undefined, undefined],
-    ]);
-    expect(branch("news").items.map((i) => [i.label, i.figure])).toEqual([
-      ["Apple beat expectations", "55% sure"],
-      // The news themes and their past record, always there to open.
-      ["News themes", undefined],
-    ]);
-    // Every strategy tested is on the page's strategy board, above the tree, not an item.
-    expect(branch("strategies").items.map((i) => i.label)).not.toContain("More strategies");
-    expect(branch("strategies").items[0]).toMatchObject({
-      label: "Your strategy today",
-      status: "look",
-    });
     expect(branch("owned").items.map((i) => [i.label, i.figure])).toEqual([
       ["In total", "$94k"],
       ["Demo 401(k) ····0005", "$82k"],
@@ -115,33 +69,7 @@ describe("the investing tree", () => {
     expect(tree.sub).toBe("4 to look at");
   });
 
-  it("puts a news theme's idea under the news alerts", () => {
-    const news = investingTree(
-      input({
-        practice: {
-          started: true,
-          ideas: [
-            {
-              key: "t1",
-              kind: "theme_idea",
-              headline: "Defense when a war breaks out: $400 in ITA",
-              percent: 67,
-              worthCents: 40_000,
-            },
-          ],
-          strategy: null,
-        },
-      }),
-    ).tree.branches.find((b) => b.id === "news")!;
-    expect(news.items.map((i) => i.label)[0]).toMatch(/^Defense when a war breaks out/);
-  });
-
-  it("says when the news is quiet, and lifts urgent ideas to the chips", () => {
-    const quiet = investingTree(
-      input({ practice: { started: true, ideas: [], strategy: null } }),
-    ).tree.branches.find((b) => b.id === "news")!;
-    expect(quiet.items.map((i) => i.label)).toEqual(["Nothing in the news now", "News themes"]);
-
+  it("lifts urgent ideas to the chips", () => {
     const { chips, tree } = investingTree(
       input({
         suggestions: [
@@ -177,7 +105,6 @@ describe("the investing tree", () => {
       input({
         suggestions: [],
         profile: { complete: true, label: "Growth, 25 years" },
-        practice: null,
       }),
     );
     expect(chips).toEqual([]);
@@ -186,7 +113,7 @@ describe("the investing tree", () => {
 
   it("says how many balances are still to answer, not all good", () => {
     const { tree } = investingTree(
-      input({ suggestions: [], accounts: [], totalCents: 0, toAnswer: 2, practice: null }),
+      input({ suggestions: [], accounts: [], totalCents: 0, toAnswer: 2 }),
     );
     expect(tree.sub).toBe("2 to answer");
   });

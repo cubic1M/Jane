@@ -30,8 +30,6 @@ export const TOOL_EXEMPT: Readonly<Record<string, string>> = {
   read_invoice:
     "reads an invoice the person pasted, when they ask, and lists its lines; it suggests nothing, and the read keeps nothing (src/app/invoice). Text typed into the chat is kept as a chat message like any other (the chat box takes 500 characters), so the answer sends them to the invoice page, which keeps none",
   what_jane_did: "reports what Jane already did, when asked; nothing to suggest",
-  strategy_menu:
-    "reports the practice portfolio's strategy menu and each strategy's replay when asked; which way to run it is the person's choice, so there is nothing to suggest unasked",
   notification_settings:
     "reports what the person chose Jane sends them and how, when asked; their own preferences, nothing to suggest",
   insurance_review:
@@ -123,10 +121,4 @@ export const TOOL_EXEMPT: Readonly<Record<string, string>> = {
     "tracks an application the person started; the refinance and transfer detectors suggest them",
   market_news:
     "reads the practice portfolio's stored news summaries and filings when asked; the daily scan (spec step 292) brings news-driven ideas up by itself",
-  practice_settings:
-    "reads the practice portfolio's settings when asked; the practice-portfolio detector (step 296) brings investing up unasked",
-  change_practice_settings:
-    "prepares a settings change the person asked for, as a card they confirm; never suggests one by itself",
-  backtest_by_level:
-    "replays a risk level over past prices when the person asks how it would have done; the practice-portfolio detector (step 296) brings investing up unasked",
 };

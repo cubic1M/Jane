@@ -10,10 +10,6 @@ vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(), SYSTEM_ACTOR: { type: "system
 import { decrypt } from "@/lib/crypto";
 import { loadHubAreas } from "@/lib/hub/load";
 import { tilesView } from "@/lib/hub/view";
-import { runChatTool } from "@/lib/jane-agent/claude-tools";
-import { practiceIdeasView } from "@/lib/practice/ideas-view";
-import { inputFor } from "@/profile/sample";
-import { samplePracticeIdeas } from "@/profile/sample-practice";
 import { isTrialUser, startTrial } from "@/lib/trial";
 import { addDemoExtra, linkDemoBank } from "./demo";
 import { syncItem } from "./sync";
@@ -60,41 +56,17 @@ describe.runIf(url)(
           await client.account.count({ where: { userId: trial.userId } }),
         ).toBeGreaterThanOrEqual(3);
 
-        // Phase AW: the practice portfolio started by itself, weeks back, with trades to see,
-        // on the hub's Investing tile, on /investments and in the chat.
+        // The sync starts no practice portfolio (removed in the lean cut, 2026-11-30): the hub's
+        // Investing tile says what the area holds.
         const userId = trial.userId;
-        const portfolio = await client.practicePortfolio.findFirstOrThrow({ where: { userId } });
-        expect(portfolio.startedAt.getTime()).toBeLessThan(LINKED.getTime() - 14 * 86_400_000);
-        expect(
-          await client.practiceTrade.count({ where: { userId, side: { in: ["buy", "sell"] } } }),
-        ).toBeGreaterThan(0);
+        expect(await client.practicePortfolio.count({ where: { userId } })).toBe(0);
         const areas = await loadHubAreas(
           userId,
           { budgetsOver: 0, safeShort: false },
           { client, now: LINKED },
         );
         const tile = tilesView(areas).find((t) => t.key === "investments")!;
-        expect(tile.healthWhy).not.toBe("Not set up");
-        expect(tile.caption).toMatch(/^Practice money/);
-        const view = await practiceIdeasView(userId, { client, now: LINKED });
-        expect(view.strategy?.label).toBeTruthy();
-        const chat = JSON.parse(
-          (await runChatTool(userId, "practice_portfolio", {}, { client, now: LINKED })).content,
-        );
-        expect(chat.positions.length).toBeGreaterThan(0);
-        expect(chat.strategyToday?.strategy).toBeTruthy();
-        // The ideas waiting are the ones the detector harness replays for them (same settings,
-        // same days, the same scan). The two kinds that read the drop they said they could take
-        // need their investor profile, so they count only once it is there.
-        const profiled = (await client.investorProfile.count({ where: { userId } })) > 0;
-        const needsProfile = (k: string) =>
-          !profiled && (k === "risk_mismatch" || k === "max_drop_near");
-        const harness = samplePracticeIdeas(id, { ...inputFor(id), today: "2026-10-18" })
-          .map((i) => i.kind)
-          .filter((k) => !needsProfile(k));
-        expect([...new Set(view.ideas.map((i) => i.kind))].sort()).toEqual(
-          [...new Set(harness)].sort(),
-        );
+        expect(tile.caption).toBe("Holdings and fees");
       },
     );
 

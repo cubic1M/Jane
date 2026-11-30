@@ -75,7 +75,6 @@ const FIXED: Record<AreaRoot, ReadonlySet<string>> = {
       PAGES[b].filter((p) => !isHiddenPage(p.href)).map((p) => `${b}:${p.key}`),
     ),
     ...(isHiddenPage(PROFILE_HREF) ? [] : ["plan:profile"]),
-    "practice:portfolio",
   ]),
   "/ahead": new Set([
     ...DECISIONS.filter((d) => !isHiddenPage(d.href)).map((d) => `decide:${d.key}`),
@@ -128,7 +127,6 @@ function suggestionItems(root: AreaRoot, s: Suggestion): string[] {
       profile: { complete: true, label: "Growth" },
       returns: { periods: 0 },
       months: false,
-      practice: null,
     }).tree.branches.flatMap((b) => b.items.map((i) => i.id));
   if (root === "/taxes")
     return taxesTree({

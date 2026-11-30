@@ -7,15 +7,13 @@ import { REVERT_ACTION } from "@/lib/jane-agent/choices";
 import { ComparisonCards } from "@/components/comparison-cards";
 import { FloatingCards, type CardAnswer } from "@/components/floating-cards";
 import type { Comparison } from "@/lib/comparison";
-import type { FloatingCardData } from "@/lib/floating-cards";
 import type { MessageView } from "@/lib/jane-agent/view";
 import { tapPayload } from "@/lib/jane-agent/tap";
 import { tapButton } from "./actions";
-import { PracticeCards } from "./practice-cards";
 
 // The one place cards float over the chat, one set at a time. Options of one choice that Jane
 // just gave (a reply with refs.options: insurance cover, loan offers) come first, as the pick
-// card; then the practice portfolio's cards (step 296). The day's suggestions are never here (founder
+// card. The day's suggestions are never here (founder
 // 11-24: "suggestions belong only in the suggestion box"): they float in the dock, and on a phone in
 // Home's folded "Jane · N for you" (src/lib/jane-agent/popups.ts, inChat). A pick or
 // Later takes the set away in the same frame, so the next card is on screen at once; the pick
@@ -30,11 +28,9 @@ export function optionAction(how: CardAnswer): "option.pick" | "option.later" {
 
 export function ChatCards({
   options,
-  practice = [],
 }: {
   // The newest open reply that carries options, if any.
   options: MessageView | null;
-  practice?: FloatingCardData[];
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -141,9 +137,7 @@ export function ChatCards({
           />
           <div aria-hidden="true" className="h-32" />
         </>
-      ) : (
-        <PracticeCards cards={practice} />
-      )}
+      ) : null}
     </>
   );
 }

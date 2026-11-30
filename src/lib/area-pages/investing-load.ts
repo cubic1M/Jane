@@ -1,12 +1,9 @@
-import { PRACTICE_TOPIC } from "@/config/practice-suggestions";
 import { UPLOAD_INSTITUTION } from "@/config/investing";
 import { areaOfCapability } from "@/config/areas";
 import { SIMULATED_PARTNER } from "@/config/brokerage";
 import { investingTree, monthsToShow } from "@/lib/area-pages/investing";
 import { cryptoTotal } from "@/lib/crypto/crypto";
 import { loadReturns } from "@/lib/investments/returns";
-import { backtestsFor } from "@/lib/investments/backtest";
-import { practiceIdeasView } from "@/lib/practice/ideas-view";
 import { autopilotOf } from "@/lib/autopilot";
 import { investmentsByHerself } from "@/lib/jane-agent/investments/replies";
 import { autopilotFor } from "@/lib/sector-autopilot";
@@ -17,14 +14,12 @@ import { profileOf } from "@/lib/investments/profile";
 import { profileSummary } from "@/planning/investor-profile";
 import { BEST_FIRST, SAID_YES } from "./tree";
 
-const PRACTICE_TOPICS: readonly string[] = Object.values(PRACTICE_TOPIC);
-
 // Everything the Investing tree is built from (docs/design/area-pages.md), loaded once for the
 // page and for the home tree, so both show the same statuses.
 export async function loadInvestingArea(userId: string) {
   const db = scopedFor(userId);
   const data = await loadInvestments(userId);
-  const [answers, simulated, level, investing, returns, crypto, backtests, suggestions] =
+  const [answers, simulated, level, investing, returns, crypto, suggestions] =
     await Promise.all([
       profileOf(userId),
       // Spec step 133: holdings shaped by simulated orders say so.
@@ -37,9 +32,7 @@ export async function loadInvestingArea(userId: string) {
       loadReturns(userId, { investments: data }),
       // Spec step 161: crypto, read-only, counted in the mix.
       cryptoTotal(userId),
-      // Spec step 295: each risk level replayed over past prices (demo advice only).
-      backtestsFor(userId),
-      // Jane's open ideas on real money in this area (practice ideas are the practice branch's).
+      // Jane's open ideas on real money in this area.
       db.suggestions.findMany({
         where: { status: { in: [...SAID_YES] } },
         select: {
@@ -59,14 +52,7 @@ export async function loadInvestingArea(userId: string) {
         orderBy: [...BEST_FIRST],
       }),
     ]);
-  // The practice portfolio and its ideas: demo advice only.
-  const started = backtests.advice
-    ? !!(await db.practicePortfolios.findFirst({ select: { id: true } }))
-    : false;
-  const ideas = started ? await practiceIdeasView(userId) : null;
-  const mine = suggestions.filter(
-    (s) => areaOfCapability(s.capability) === "investments" && !PRACTICE_TOPICS.includes(s.topic),
-  );
+  const mine = suggestions.filter((s) => areaOfCapability(s.capability) === "investments");
   const byHerself = investmentsByHerself(level, investing);
   const profile = profileSummary(answers, data.asOf);
   const months = monthsToShow(data.months);
@@ -90,19 +76,6 @@ export async function loadInvestingArea(userId: string) {
     profile: { complete: profile.complete, label: profile.complete ? profile.label : null },
     returns: { periods: returns.periods.length },
     months: hasMonths,
-    practice: backtests.advice
-      ? {
-          started,
-          ideas: (ideas?.ideas ?? []).map((i) => ({
-            key: i.suggestionKey,
-            kind: i.kind,
-            headline: i.headline,
-            percent: i.confidence.percent,
-            worthCents: i.worthCents,
-          })),
-          strategy: ideas?.strategy ?? null,
-        }
-      : null,
   });
   return {
     data,
@@ -110,8 +83,6 @@ export async function loadInvestingArea(userId: string) {
     investing,
     returns,
     crypto,
-    backtests,
-    ideas,
     mine,
     byHerself,
     profile,

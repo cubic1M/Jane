@@ -3,8 +3,6 @@ import { sinceStatementNote } from "@/planning/since-statement";
 import { oneLine } from "@/lib/untrusted-text";
 import { adviceMode } from "@/lib/advice-mode";
 import { log } from "@/lib/log";
-import { loadPractice } from "@/lib/practice/portfolio";
-import { PRACTICE_ONLY_NOTE } from "./investments/practice-copy";
 import { dollarFigures } from "@/lib/guardrails";
 import { decisionReply, loadDecisionFacts } from "./decision";
 import { parseDecision } from "./decision-intents";
@@ -96,7 +94,6 @@ import { isDebtTool, runDebtTool } from "./debt-tools-run";
 import { INVESTMENT_TOOLS, isInvestmentTool } from "./investments/tools";
 import { runInvestmentTool } from "./investments/tools-run";
 import { NEWS_TOOLS, isNewsTool, runNewsTool } from "./news-tools";
-import { PRACTICE_TOOLS, isPracticeTool, runPracticeTool } from "./practice-tools";
 import { CHARGE_CHAT_PAGES, CHARGE_TOOLS, isChargeTool, runChargeTool } from "./charge-tools";
 import {
   SETTINGS_CHAT_PAGES,
@@ -123,17 +120,6 @@ import { findingCandidate } from "./sources/findings";
 import { TAX_TOOLS, isTaxTool } from "./tax-tools";
 import { runTaxTool } from "./tax-tools-run";
 import { ACTION_IDS, type ActionId, type MessageAction, openLink } from "./types";
-import { RULE_REPLAY_STRATEGY_LABELS } from "@/config/backtest";
-import {
-  RISK_BUDGETS,
-  STRATEGY_LABELS,
-  STRATEGY_NOT_A_FORECAST,
-  STRATEGY_RESEARCH_CHOICE,
-  STRATEGY_RESEARCH_RANGE,
-} from "@/config/strategies";
-import { latestStrategies } from "@/lib/investments/strategy-eval";
-import { backtestsFor, longDate } from "@/lib/investments/backtest";
-import { loadRuleReplays } from "@/lib/investments/rule-replay";
 import { RISK_LEVELS, type RiskLevel } from "@/config/investing";
 import { formatReturn } from "@/insights/returns";
 import { chatToday, timezoneOf } from "@/lib/today";
@@ -156,9 +142,6 @@ export const PROPOSABLE: readonly ActionId[] = [
   "goal.start",
   // Spec step 133.
   "invest.rebalance",
-  // Spec step 297: the practice portfolio's switch.
-  "practice.pause",
-  "practice.resume",
 ];
 
 // Shopping a policy for the person: Jane gets the quotes now and, in demo advice, offers the
@@ -489,7 +472,7 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
   {
     name: "propose_action",
     description:
-      "Offer the person a button under your answer. You can't do anything yourself; the person decides by tapping. Use it at most once: when your answer suggests something that can be done, or the person asked for it. Actions: finding.yes (Yes and No on one open finding; give finding_id from open_findings), plan.approve_safe (approve the plan's safe items together), goal.start (start a savings goal; give goal_name, goal_amount in dollars and goal_month as YYYY-MM within the next 12 months), invest.rebalance (demo advice mode: place the orders that move to the recommended mix, in the simulated brokerage), practice.pause / practice.resume (demo advice mode: pause or resume Jane in the practice portfolio; give which: all, or opportunities for the small extra positions only), open (a link to a page; give page).",
+      "Offer the person a button under your answer. You can't do anything yourself; the person decides by tapping. Use it at most once: when your answer suggests something that can be done, or the person asked for it. Actions: finding.yes (Yes and No on one open finding; give finding_id from open_findings), plan.approve_safe (approve the plan's safe items together), goal.start (start a savings goal; give goal_name, goal_amount in dollars and goal_month as YYYY-MM within the next 12 months), invest.rebalance (demo advice mode: place the orders that move to the recommended mix, in the simulated brokerage), open (a link to a page; give page).",
     input_schema: {
       type: "object",
       properties: {
@@ -501,11 +484,6 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
             "For insurance.reshop: which policy to shop (car, home, renters, life, pet).",
         },
         finding_id: { type: "string" },
-        which: {
-          type: "string",
-          enum: ["all", "opportunities"],
-          description: "For practice.pause / practice.resume: all trading, or opportunities only.",
-        },
         goal_name: { type: "string" },
         goal_amount: { type: "number" },
         goal_month: { type: "string" },
@@ -531,37 +509,12 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
       additionalProperties: false,
     },
   },
-  // Spec step 295: backtests by risk level (demo advice).
-  {
-    name: "backtest_by_level",
-    description:
-      "How each risk level's model portfolio (Very low, Low, Medium, High, Very high) would have done, replayed over past prices from the same sample amount: for \"how would a High portfolio have done in 2022\" or \"how bad did the drops get\". Gives where the prices came from (real stored history, or the sample market's made-up prices with a planted crash and recovery), the end value, the worst drop with its dates and when it got back, the best and worst whole year, and with year that year's return and its worst fall; plus the assumptions (fund costs, rebalancing band, no taxes). Leave level out for all five. Always also gives the strategy each level's practice autopilot follows (the daily replay's choice: the level's mix, a trend filter and so on), why, with its worst drop, yearly return and Sortino on the later years against the level's mix, and the level's risk budget. With extra_rules, also the rule replay (\"Did the extra rules help?\"): the practice autopilot run day by day with the daily scan's own rules (dip buys, tax-loss swaps, news ideas at High and Very high) and every cap, against plain rebalancing and buy and hold, with each one's return, worst drop, 2020 and 2022 drops, trades and cost, and whether each rule helped, made it worse (and is turned off at that level) or wasn't replayed. Demo advice mode only. Always call it a replay of past or sample history, never a forecast or what will happen.",
-    input_schema: {
-      type: "object",
-      properties: {
-        level: {
-          type: "string",
-          enum: Object.values(RISK_LEVELS).map((l) => l.label),
-          description: "One risk level; leave out for all five.",
-        },
-        year: { type: "integer", description: "A calendar year, e.g. 2022." },
-        extra_rules: {
-          type: "boolean",
-          description:
-            'True for "did the extra rules help", "is the autopilot backtested", or dip buys, tax-loss swaps or news ideas: adds the rule replay.',
-        },
-      },
-      additionalProperties: false,
-    },
-  },
   // Taxes (spec steps 118–127): ./tax-tools.ts.
   ...TAX_TOOLS,
   // Spec step 128 on.
   ...INVESTMENT_TOOLS,
   // Spec step 293: the practice portfolio's news.
   ...NEWS_TOOLS,
-  // Phase AW: the practice portfolio's settings, read and changed with a confirmation card.
-  ...PRACTICE_TOOLS,
   // Connected banks and what Jane sends the person (./settings-tools.ts).
   ...SETTINGS_TOOLS,
   // One merchant's charge explained, and a pasted invoice read (./charge-tools.ts).
@@ -594,7 +547,6 @@ async function runChatToolWork(
   if (isTaxTool(name)) return runTaxTool(userId, name, input, { client, now });
   if (isInvestmentTool(name)) return runInvestmentTool(userId, name, input, { client, now });
   if (isNewsTool(name)) return runNewsTool(userId, name, input, { client, now });
-  if (isPracticeTool(name)) return runPracticeTool(userId, name, input, { client, now });
   if (isInsuranceTool(name)) return runInsuranceTool(userId, name, input, { client, now });
   if (isSettingsTool(name)) return runSettingsTool(userId, name, input, { client, now });
   if (isChargeTool(name)) return runChargeTool(userId, name, input, { client, now });
@@ -1554,168 +1506,6 @@ async function runChatToolWork(
         loansNotCounted: loansNotCounted(loansSeen),
       });
     }
-    case "backtest_by_level": {
-      const data = await backtestsFor(userId, { client, now });
-      if (!data.advice)
-        return out({
-          note: "Backtests of the model portfolios are demo advice, for the demo bank's sample people only. For real accounts, say Jane can't show them yet.",
-        });
-      const b = data.backtests;
-      const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-      const asked = str(args.level).toLowerCase().replace(/_/g, " ");
-      const year = Number.isInteger(args.year) ? (args.year as number) : null;
-      const levels = b.levels.filter((l) => !asked || l.label.toLowerCase() === asked);
-      if (levels.length === 0) return out({ error: `There's no risk level called ${asked}.` });
-      const replay =
-        args.extra_rules === true
-          ? await loadRuleReplays(
-              { client, now },
-              levels.map((l) => l.level),
-            )
-          : null;
-      // The daily replay's choice per level (the practice autopilot follows it).
-      const strategiesFor = async (asked: RiskLevel[]) => {
-        const latest = await latestStrategies({ client });
-        if (!latest)
-          return {
-            replay: `Real prices from Alpaca, ${longDate(STRATEGY_RESEARCH_RANGE.from)} to ${longDate(STRATEGY_RESEARCH_RANGE.to)}, chosen on the years to 2021 and scored on the years after (the research run; the daily replay hasn't run yet)`,
-            notAForecast: STRATEGY_NOT_A_FORECAST,
-            levels: asked.map((l) => ({
-              level: RISK_LEVELS[l].label,
-              follows: STRATEGY_LABELS[STRATEGY_RESEARCH_CHOICE[l].id],
-              why: STRATEGY_RESEARCH_CHOICE[l].why,
-              budget: {
-                worstDrop: `${Math.round(RISK_BUDGETS[l].maxDrawdown * 1000) / 10}%`,
-                volatility: `${Math.round(RISK_BUDGETS[l].volCap * 1000) / 10}%`,
-              },
-            })),
-          };
-        const p = (n: number) => `${(Math.round(n * 1000) / 10).toFixed(1)}%`;
-        return {
-          replay: `Real prices from ${longDate(latest.from)} to ${longDate(latest.to)}, chosen on the years to 2021 and scored on the years after`,
-          notAForecast: STRATEGY_NOT_A_FORECAST,
-          levels: asked
-            .map((l) => latest.byLevel[l])
-            .filter((c): c is NonNullable<typeof c> => Boolean(c))
-            .map((c) => ({
-              level: RISK_LEVELS[c.level].label,
-              follows: c.label,
-              strategy: c.key,
-              why: c.why,
-              laterYears: {
-                worstDrop: p(c.test.maxDrawdown),
-                yearly: formatReturn(c.test.cagr),
-                sortino: Number(c.test.sortino.toFixed(2)),
-              },
-              levelsMixLaterYears: {
-                worstDrop: p(c.baseline.test.maxDrawdown),
-                yearly: formatReturn(c.baseline.test.cagr),
-                sortino: Number(c.baseline.test.sortino.toFixed(2)),
-              },
-              budget: {
-                worstDrop: p(RISK_BUDGETS[c.level].maxDrawdown),
-                volatility: p(RISK_BUDGETS[c.level].volCap),
-              },
-            })),
-        };
-      };
-      const extraRules = replay && {
-        replay: replay.label,
-        to: replay.replays.to,
-        notAForecast: replay.replays.notAForecast,
-        prices: replay.notes,
-        startingAmount: money(replay.replays.assumptions.startCents),
-        addedEachMonth: money(replay.replays.assumptions.monthlyAddCents),
-        tradeCostPercent: replay.replays.assumptions.tradeCostBps / 100,
-        madeItWorseMeans: `return lower, or worst drop deeper, by more than ${replay.replays.assumptions.worsePoints} points than without the rule`,
-        levels: replay.replays.levels.map((l) => ({
-          level: l.label,
-          ...Object.fromEntries(
-            (["rules", "rebalance", "hold"] as const).map((k) => {
-              const x = l.strategies[k];
-              return [
-                RULE_REPLAY_STRATEGY_LABELS[k],
-                {
-                  return: formatReturn(x.totalReturn),
-                  worstDrop: formatReturn(x.worstDrop),
-                  ...Object.fromEntries(
-                    x.stress.map((p) => [
-                      `drop${p.label}`,
-                      p.fraction === null ? "not in the replay" : formatReturn(p.fraction),
-                    ]),
-                  ),
-                  trades: x.trades,
-                  cost: money(x.costCents),
-                },
-              ];
-            }),
-          ),
-          rules: l.verdicts.map((v) => ({ rule: v.label, verdict: v.status, why: v.why })),
-        })),
-      };
-      return out({
-        ...(extraRules ? { didTheExtraRulesHelp: extraRules } : {}),
-        strategyEachLevelFollows: await strategiesFor(levels.map((l) => l.level)),
-        replay: b.label,
-        to: b.to,
-        prices: b.note,
-        notAForecast: b.notAForecast,
-        assumptions: {
-          startingAmount: money(b.assumptions.startCents),
-          yearlyFundCostPercent: Object.fromEntries(
-            Object.entries(b.assumptions.feeBps).map(([k, v]) => [k, v / 100]),
-          ),
-          rebalanceWhenAPartDriftsByPoints: b.assumptions.rebalanceBandPoints,
-          tradingCosts:
-            b.assumptions.tradeCostBps === 0 ? "none" : `${b.assumptions.tradeCostBps / 100}%`,
-          taxes: "none (base case)",
-          moneyAddedOrTaken: "none",
-        },
-        levels: levels.map((l) => {
-          const r = l.result;
-          const y = year === null ? null : r.years.find((x) => x.year === year);
-          return {
-            level: l.label,
-            stocksPercent: Math.round((l.weights.us_stocks + l.weights.intl_stocks) * 100),
-            bondsPercent: Math.round(l.weights.bonds * 100),
-            cashPercent: Math.round(l.weights.cash * 100),
-            yearlyFundCostPercent: Math.round(l.yearlyFeeBps) / 100,
-            endValue: money(r.endCents),
-            overall: formatReturn(r.totalReturn),
-            worstDrop: {
-              fall: formatReturn(r.worstDrop.fraction),
-              from: money(r.worstDrop.peakCents),
-              to: money(r.worstDrop.troughCents),
-              peakOn: longDate(r.worstDrop.peakDate),
-              lowOn: longDate(r.worstDrop.troughDate),
-              backBy: r.worstDrop.recoveredOn ? longDate(r.worstDrop.recoveredOn) : "not back yet",
-            },
-            bestYear: r.bestYear && {
-              year: r.bestYear.year,
-              return: formatReturn(r.bestYear.return),
-            },
-            worstYear: r.worstYear && {
-              year: r.worstYear.year,
-              return: formatReturn(r.worstYear.return),
-            },
-            ...(year === null
-              ? {}
-              : y
-                ? {
-                    inYear: {
-                      year,
-                      startValue: money(y.startCents),
-                      endValue: money(y.endCents),
-                      return: formatReturn(y.return),
-                      worstFallInTheYear: formatReturn(y.worstDrop),
-                      ...(y.whole ? {} : { partYear: `${longDate(y.from)} to ${longDate(y.to)}` }),
-                    },
-                  }
-                : { inYear: { year, note: "That year isn't in the replay." } }),
-          };
-        }),
-      });
-    }
     default:
       return { content: JSON.stringify({ error: `There's no tool called ${name}.` }), cents: [] };
   }
@@ -1918,33 +1708,6 @@ export async function proposeAction(
     }
     const reply = rebalanceOffer(plan);
     return { ok: true, actions: reply.actions, refs: reply.refs, line: reply.body };
-  }
-
-  if (id === "practice.pause" || id === "practice.resume") {
-    if (!(await adviceMode(userId, { client }))) return refuse(PRACTICE_ONLY_NOTE);
-    const view = await loadPractice(userId, { client, now });
-    if (!view) return refuse("There's no practice portfolio to pause or resume.");
-    const which = str(args.which) === "opportunities" ? "opportunities" : "all";
-    const pausing = id === "practice.pause";
-    const already = which === "all" ? view.paused : view.opportunitiesPaused;
-    const what = which === "all" ? "the practice portfolio" : "opportunities";
-    if (already === pausing) {
-      return refuse(
-        `${what[0].toUpperCase()}${what.slice(1)} is already ${pausing ? "paused" : "running"}.`,
-      );
-    }
-    return {
-      ok: true,
-      actions: [
-        {
-          id,
-          label: `${pausing ? "Pause" : "Resume"} ${which === "all" ? "Jane" : "opportunities"}`,
-          kind: "primary",
-        },
-      ],
-      refs: { advice: true, practiceWhich: which },
-      line: null,
-    };
   }
 
   // goal.start

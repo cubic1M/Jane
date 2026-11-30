@@ -10,7 +10,6 @@ vi.mock("@/auth", () => ({
 }));
 vi.mock("./actions", () => ({ tapButton: vi.fn() }));
 vi.mock("@/lib/compare-actions", () => ({ pickCompared: vi.fn() }));
-vi.mock("./practice-actions", () => ({ putAwayPracticeCard: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import type { MessageView } from "@/lib/jane-agent/view";

@@ -12,9 +12,8 @@ import {
 } from "./tree";
 
 // The Investing page as a tree (docs/design/area-pages.md): Investing → its branches (Jane's
-// ideas on real money, what's owned, how it's done, the practice portfolio, its strategies and
-// news alerts, the plan, kinds of accounts, costs and care) → their items. Pure: the page loads
-// the same records it always did; the practice logic stays in src/lib/practice.
+// ideas on real money, what's owned, how it's done, the plan, kinds of accounts, costs and care)
+// → their items. Pure: the page loads the same records it always did.
 
 // The page "How your money really did" opens.
 const PERFORMANCE_HREF = "/investments/performance";
@@ -32,9 +31,6 @@ export const INVESTING_BRANCHES = {
   ideas: "Jane's ideas",
   owned: "What you own",
   done: "How it's done",
-  practice: "Practice portfolio",
-  strategies: "Strategies",
-  news: "News alerts",
   plan: "Your plan",
   kinds: "Kinds of accounts",
   costs: "Costs and care",
@@ -199,9 +195,6 @@ export const PAGES: Record<"plan" | "kinds" | "costs", readonly Page[]> = {
 // The old section anchors (/investments#backtests-heading in Jane's messages) and the item
 // each opens.
 export const INVESTING_ANCHORS: Record<string, string> = {
-  "backtests-heading": "strategies:backtests",
-  "rule-replay-heading": "strategies:rules",
-  "level-strategies-heading": "strategies:levels",
   "returns-heading": "done:returns",
 };
 
@@ -269,12 +262,6 @@ export type InvestingTreeInput = {
   profile: { complete: boolean; label: string | null };
   returns: { periods: number };
   months: boolean;
-  // Demo advice only (the practice portfolio and its research); null otherwise.
-  practice: {
-    started: boolean;
-    ideas: { key: string; kind: string; headline: string; percent: number; worthCents: number }[];
-    strategy: { label: string; followed: boolean; note: string } | null;
-  } | null;
 };
 
 export function investingTree(input: InvestingTreeInput): AreaTree {
@@ -359,75 +346,6 @@ export function investingTree(input: InvestingTreeInput): AreaTree {
       }),
     );
 
-  const p = input.practice;
-  // News ideas and news themes' ideas both come from the day's headlines.
-  const isNews = (kind: string) => kind === "news_idea" || kind === "theme_idea";
-  const ideaItem = (branch: "practice" | "news") => (i: NonNullable<typeof p>["ideas"][number]) =>
-    item(branch, i.key, {
-      label: shortLabel(i.headline),
-      status: "look",
-      figure: `${i.percent}% sure`,
-      summary: i.headline,
-    });
-  const practice: AreaItem[] = p
-    ? [
-        ...p.ideas.filter((i) => !isNews(i.kind)).map(ideaItem("practice")),
-        item("practice", "portfolio", {
-          label: p.started ? "Your practice portfolio" : "Start a practice portfolio",
-          summary: "Jane runs a paper portfolio on practice money, with every trade explained.",
-        }),
-      ]
-    : // Without demo advice the practice page only says it isn't available yet; the page's own
-      // line above the tree already offers it on sample data (debugger 11-15: a student's
-      // "Practice portfolio" opened "only available in demo advice mode for now").
-      [];
-
-  const strategies: AreaItem[] = p
-    ? [
-        ...(p.strategy
-          ? [
-              item("strategies", "today", {
-                label: "Your strategy today",
-                status: (p.strategy.followed ? "good" : "look") as TreeStatus,
-                summary: `${p.strategy.label}.${p.strategy.followed ? "" : ` ${p.strategy.note}`}`,
-              }),
-            ]
-          : []),
-        item("strategies", "levels", {
-          label: "The strategy each level follows",
-          summary: "Seven ways of running each level, replayed on real prices every day.",
-        }),
-        item("strategies", "backtests", {
-          label: "Each level, replayed",
-          summary: "How each risk level would have done over past prices.",
-        }),
-        item("strategies", "rules", {
-          label: "Did the extra rules help?",
-          summary: "The autopilot's rules replayed, with and without each one.",
-        }),
-      ]
-    : [];
-
-  const newsIdeas = p ? p.ideas.filter((i) => isNews(i.kind)) : [];
-  const news: AreaItem[] = p
-    ? [
-        ...(newsIdeas.length > 0
-          ? newsIdeas.map(ideaItem("news"))
-          : [
-              item("news", "none", {
-                label: "Nothing in the news now",
-                status: "good",
-                summary:
-                  "Jane reads the news on your practice stocks every day and brings what matters.",
-              }),
-            ]),
-        item("news", "themes", {
-          label: "News themes",
-          summary: "Which kinds of news moved which funds before, and which held up.",
-        }),
-      ]
-    : [];
-
   // Pages the read-only beta hides (src/config/hidden-pages.ts) aren't in the tree.
   const shown = (b: keyof typeof PAGES) => PAGES[b].filter((pg) => !isHiddenPage(pg.href));
   const plan = [
@@ -456,9 +374,6 @@ export function investingTree(input: InvestingTreeInput): AreaTree {
     { id: "ideas", items: ideas },
     { id: "owned", items: owned },
     { id: "done", items: done },
-    { id: "practice", items: practice },
-    { id: "strategies", items: strategies },
-    { id: "news", items: news },
     { id: "plan", items: plan },
     { id: "kinds", items: kinds },
     { id: "costs", items: costs },

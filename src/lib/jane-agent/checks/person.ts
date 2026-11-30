@@ -4,10 +4,6 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { linkDemoBank } from "@/lib/plaid/demo";
 import { saveProfileForm } from "@/lib/investments/profile";
 import { syncItem } from "@/lib/plaid/sync";
-import { runAutopilot } from "@/lib/practice/autopilot";
-import { startPractice } from "@/lib/practice/portfolio";
-import { runPracticeDay } from "@/lib/practice/scan";
-import { DAY_MS } from "@/lib/dates";
 import { scopedFor } from "@/lib/db-scoped";
 import { createCsvAccountRow } from "@/lib/import/upload";
 import { systemDb } from "@/lib/system-db";
@@ -59,16 +55,6 @@ export async function createCheckPerson({
         { client, now },
       );
     }
-    // Spec step 297: on the demo bank, a practice portfolio at that profile's level (Medium) with
-    // weeks of trades to talk about. The first sync starts it by itself for a demo person (Phase
-    // AW, src/lib/practice/demo-start.ts); this only fills in if that didn't. Practice money only.
-    if (
-      !person &&
-      !(await scopedFor(user.id, client).practicePortfolios.findFirst({
-        where: { userId: user.id },
-      }))
-    )
-      await seedPractice(user.id, client, now);
     if (ownAccount) {
       await createCsvAccountRow(scopedFor(user.id, client), {
         name: "Own checking",
@@ -82,15 +68,6 @@ export async function createCheckPerson({
     throw error;
   }
   return user.id;
-}
-
-async function seedPractice(userId: string, client: PrismaClient, now: Date) {
-  const start = new Date(now.getTime() - 45 * DAY_MS);
-  await startPractice(userId, 3, { client, now: start });
-  await runAutopilot(userId, { client, now: start });
-  for (let d = 7; d >= 0; d -= 1) {
-    await runPracticeDay(userId, { client, now: new Date(now.getTime() - d * DAY_MS) });
-  }
 }
 
 export async function deleteCheckPerson(userId: string, { client }: { client: PrismaClient }) {

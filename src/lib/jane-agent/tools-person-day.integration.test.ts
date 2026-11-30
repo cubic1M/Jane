@@ -47,7 +47,6 @@ const MOMENTS: { when: string; early: Date; late: Date; lives: PersonId[] }[] = 
 const MARKET_DAY = new Set([
   "backtest_by_level",
   "investment_returns",
-  "practice_portfolio",
   "investments_overview",
   "honest_performance",
   "steady_hand",

@@ -12,7 +12,6 @@ import { REWARD_CATEGORIES } from "@/config/credit-cards";
 import { feeCheck, yearSpend, type Spend } from "./credit-cards";
 import { nextStatementClose } from "./credit-building";
 import { fixItems } from "./credit-report-fixes";
-import { cryptoReplay } from "./crypto-strategies";
 import { unrealised } from "./crypto-tax";
 
 // CodeRabbit sweep, part 1 (money figures), src/planning chunk 2: each case is a finding
@@ -93,22 +92,6 @@ describe("crypto: unrealised gain by holding period", () => {
     expect(u.longTermCents).toBe(20_000);
     expect(u.shortTermCents).toBe(0);
     expect(u.gainCents).toBe(20_000);
-  });
-});
-
-describe("crypto strategies: a start date past the history", () => {
-  const dates = Array.from({ length: 400 }, (_, i) =>
-    new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10),
-  );
-  const closes = {
-    BTC: dates.map((_, i) => 100 + i),
-    ETH: dates.map((_, i) => 50 + i),
-  };
-  it("has nothing to replay when no date reaches it", () => {
-    expect(cryptoReplay({ dates, closes }, "crypto_hold", 0, "2999-01-01", null)).toBeNull();
-  });
-  it("still replays from a date inside the history", () => {
-    expect(cryptoReplay({ dates, closes }, "crypto_hold", 0, "2025-09-01", null)).not.toBeNull();
   });
 });
 

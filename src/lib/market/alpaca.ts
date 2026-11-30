@@ -8,7 +8,7 @@ import { MarketDataError, MarketDataNotConfigured, type Filing } from "./types";
 // out unless ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are set. Jane never creates an Alpaca account:
 // the founder does, and the keys go in the environment, never in code.
 
-export const ALPACA_DATA_URL = "https://data.alpaca.markets";
+const ALPACA_DATA_URL = "https://data.alpaca.markets";
 
 type AlpacaBars = {
   bars?: Record<string, { t: string; c: number }[]> | null;
@@ -26,7 +26,7 @@ type AlpacaNews = {
 };
 
 // The feed: the free IEX feed unless ALPACA_DATA_FEED says otherwise (spec step 289).
-export const DEFAULT_FEED = "iex";
+const DEFAULT_FEED = "iex";
 
 export const barsUrl = (
   tickers: readonly string[],

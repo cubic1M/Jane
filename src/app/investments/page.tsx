@@ -6,25 +6,14 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import { AreaPage } from "@/components/area-page/area-page";
-import { DemoAdviceLabel } from "@/components/demo-advice-label";
-import { BacktestsSection } from "@/components/backtests";
 import { investingPageLinks } from "./page-links";
-import { LevelStrategiesSection } from "@/components/level-strategies";
-import { NewsThemesSection } from "@/components/news-themes";
-import { StrategyTree } from "@/components/strategy-tree";
-import { PracticeIdeasSummary } from "@/components/practice-ideas-summary";
-import { RuleReplaySection } from "@/components/rule-replay";
 import { SimulatedBanner } from "@/components/simulated-banner";
 import { ViewTracker } from "@/components/view-tracker";
 import { PAGES, itemId } from "@/lib/area-pages/investing";
 import { linksHere } from "@/lib/area-pages/landing";
 import { RETURNS_NOTE } from "@/config/returns";
-import { strategyTreeFor } from "@/lib/investments/strategy-board-load";
 import { RobinhoodPanel } from "@/components/robinhood-panel";
 import { formatReturn } from "@/insights/returns";
-import { ruleReplaysFor } from "@/lib/investments/rule-replay";
-import { latestStrategies } from "@/lib/investments/strategy-eval";
-import { practiceProfileOf } from "@/lib/practice/preferences";
 import { type HoldingView } from "@/insights/investments";
 import { formatCents } from "@/lib/money";
 import { READ_ONLY_INVESTMENTS } from "@/config/read-only-beta";
@@ -41,16 +30,14 @@ import { brokerageAsks } from "@/lib/investing/brokerage-balance";
 import { BrokerageAskForm } from "./brokerage-ask";
 import { ownedFacts } from "@/planning/owned-facts";
 import { loadInvestingArea } from "@/lib/area-pages/investing-load";
-import { LoadingBar } from "@/components/loading-bar";
 import { formatExpenseRatio } from "@/lib/percent";
 import { monthLabel } from "@/lib/day-label";
 import { PageShell } from "@/components/page-shell";
 
 // What the person owns (spec step 128): every investment and retirement account, what's in
 // it and where each number came from, and the balances month by month. The page is a tree
-// (docs/design/area-pages.md): Jane's ideas, what's owned, how it's done, the practice
-// portfolio with its strategies and news alerts, then the sub-pages; each section is the
-// detail of its item.
+// (docs/design/area-pages.md): Jane's ideas, what's owned, how it's done, then the
+// sub-pages; each section is the detail of its item.
 
 const LINK = "font-medium underline underline-offset-2 hover:no-underline";
 const CARD = "flex flex-col gap-1 border border-zinc-200 p-4 dark:border-zinc-800";
@@ -102,28 +89,6 @@ function HoldingRow({ h }: { h: HoldingView }) {
       </p>
     </li>
   );
-}
-
-// "Did the extra rules help?": a few seconds of replay the first time, so it streams in after
-// the rest of the page.
-// The strategy each level follows (the daily replay's choice), with the person's own level.
-async function LevelStrategies({ userId }: { userId: string }) {
-  const [latest, profile] = await Promise.all([latestStrategies(), practiceProfileOf(userId)]);
-  return <LevelStrategiesSection latest={latest} level={profile.level} />;
-}
-
-// The page's top, like Home: the practice portfolio's hero graph, three tiles and the strategy
-// tree, from the stored research (src/lib/investments/strategy-tree.ts).
-async function Strategies({ userId, ideas }: { userId: string; ideas: number }) {
-  const { tiles, board } = await strategyTreeFor(userId);
-  return <StrategyTree tiles={tiles} board={board} ideas={ideas} />;
-}
-
-async function RuleReplays({ userId }: { userId: string }) {
-  const [replays, profile] = await Promise.all([ruleReplaysFor(userId), practiceProfileOf(userId)]);
-  return replays.advice && replays.data ? (
-    <RuleReplaySection data={replays.data} level={profile.level} />
-  ) : null;
 }
 
 // "What's in your Robinhood account today?" (read-only beta): money sent to an investing app is
@@ -199,8 +164,6 @@ async function InvestmentsContent({
     simulated,
     returns,
     crypto,
-    backtests,
-    ideas,
     mine,
     byHerself,
     profile,
@@ -383,39 +346,6 @@ async function InvestmentsContent({
     "How your money really did",
   );
 
-  for (const i of ideas?.ideas ?? []) {
-    const branch = i.kind === "news_idea" ? "news" : "practice";
-    details[itemId(branch, i.suggestionKey)] = (
-      <>
-        {go("/investments/practice", "Answer it on your practice portfolio")}
-        <DemoAdviceLabel />
-      </>
-    );
-    more[itemId(branch, i.suggestionKey)] = (
-      <p>
-        {i.confidence.percent}% sure: {i.confidence.reason}
-      </p>
-    );
-  }
-  details[itemId("practice", "portfolio")] = ideas ? (
-    <PracticeIdeasSummary view={ideas} />
-  ) : (
-    go("/investments/practice", "Practice portfolio")
-  );
-  details[itemId("news", "none")] = go("/investments/practice", "Your practice portfolio");
-  details[itemId("strategies", "today")] = go("/investments/practice", "Your practice portfolio");
-  details[itemId("strategies", "levels")] = <LevelStrategies userId={user.id} />;
-  details[itemId("news", "themes")] = <NewsThemesSection />;
-  if (backtests.advice)
-    details[itemId("strategies", "backtests")] = (
-      <BacktestsSection backtests={backtests.backtests} />
-    );
-  details[itemId("strategies", "rules")] = (
-    <Suspense fallback={<LoadingBar label="Replaying the autopilot's rules" />}>
-      <RuleReplays userId={user.id} />
-    </Suspense>
-  );
-
   details[itemId("plan", "profile")] = go(
     "/investments/profile",
     profile.complete ? "Change it" : "Answer them",
@@ -428,7 +358,7 @@ async function InvestmentsContent({
         go(pg.href, pg.label)
       );
 
-  const pageLinks = investingPageLinks(backtests.advice);
+  const pageLinks = investingPageLinks();
   return (
     <>
       {/* Opening it sets off the practice scan. */}
@@ -477,21 +407,7 @@ async function InvestmentsContent({
         <BrokerageAsks user={user} />
       </Suspense>
 
-      {/* Only for someone with nothing here yet: with their own holdings on the page, "use a private
-          window to stay signed in" was one more thing to read (debugger 11-16, a student with a
-          Fidelity upload). */}
-      {!backtests.advice && !facts && (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Jane can also run a practice portfolio on made-up money.{" "}
-          <Link href="/" target="_blank" rel="noopener" className={LINK}>
-            See it on sample data
-          </Link>{" "}
-          (opens a separate sample person in a new tab; use a private window to stay signed in to
-          your own account).
-        </p>
-      )}
-
-      {!backtests.advice && facts && (
+      {facts && (
         <section
           className="flex flex-col gap-2 border border-zinc-200 p-4 dark:border-zinc-800"
           aria-labelledby="owned-facts-heading"
@@ -513,12 +429,6 @@ async function InvestmentsContent({
       <Suspense fallback={null}>
         <PanicSells userId={user.id} />
       </Suspense>
-
-      {backtests.advice && (
-        <Suspense fallback={<LoadingBar label="Loading the strategies" />}>
-          <Strategies userId={user.id} ideas={ideas?.ideas.length ?? 0} />
-        </Suspense>
-      )}
 
       <Suspense fallback={null}>
         <RobinhoodPanel

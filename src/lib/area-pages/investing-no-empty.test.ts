@@ -16,7 +16,6 @@ const input = (months: boolean): InvestingTreeInput => ({
   profile: { complete: false, label: null },
   returns: { periods: 0 },
   months,
-  practice: null,
 });
 
 const ids = (months: boolean) =>

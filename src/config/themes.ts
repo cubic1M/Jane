@@ -157,43 +157,7 @@ export const THEME_SLICE_BY_LEVEL: Readonly<Partial<Record<RiskLevel, number>>> 
   4: 0.04,
   5: 0.06,
 };
-// All theme slices together, at most.
-export const THEME_MAX_SHARE = 0.1;
 // When to get out: after this many trading days (about a month), or sooner if it falls this
 // far from what it was bought at. The backtest tests the same exit.
 export const THEME_HOLD_DAYS = 20;
 export const THEME_STOP_LOSS = 0.08;
-// A buy and its sale, each, in basis points of what changes hands.
-export const THEME_COST_BPS = 5;
-// A theme is offered only when, on its past events, it beat the whole US market (VTI) over
-// the same days on average and in at least this share of them.
-export const THEME_MIN_HIT_RATE = 0.5;
-// The fund the backtest compares against.
-export const THEME_BENCHMARK = "VTI";
-// News within this many days counts as now.
-export const THEME_NEWS_DAYS = 2;
-// One idea per theme in this many days.
-export const THEME_REPEAT_DAYS = 30;
-// What the daily scan asks the news feed about for the themes, besides the watched companies:
-// the theme funds and a few of the largest companies in each.
-export const THEME_NEWS_SYMBOLS: readonly string[] = [
-  "XLE",
-  "USO",
-  "XOM",
-  "CVX",
-  "ITA",
-  "LMT",
-  "RTX",
-  "GLD",
-  "TLT",
-  "SMH",
-  "TSM",
-  "AMD",
-];
-
-// The alert when a theme idea comes up (src/lib/practice/theme-alerts.ts): a card in the chat
-// for each new idea, at most one a day, placed like a decision that can wait (below the urgent
-// ones, CHAT_URGENT_FROM_PRIORITY), and then the person's notifications as they set them. A
-// trial or sample person gets the card only. FOR REVIEW.
-export const THEME_ALERT_PRIORITY = 60;
-export const THEME_ALERTS_PER_DAY = 1;

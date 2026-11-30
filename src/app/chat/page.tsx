@@ -8,7 +8,6 @@ import { chatList } from "@/lib/jane-agent/popups";
 import { loadPopupStack } from "@/lib/jane-agent/popup-stack";
 import type { MessageView } from "@/lib/jane-agent/view";
 import { openChat } from "@/lib/jane-agent/open";
-import { practiceCards } from "@/lib/practice/cards";
 import { requireUser } from "@/lib/session";
 import { chatRedirect } from "@/lib/side-chat";
 import { currentChatStart } from "@/lib/chat-start";
@@ -56,13 +55,11 @@ async function Chat({ searchParams }: { searchParams: PageProps<"/chat">["search
   // What is read below is what the person sees: nothing newer is marked read (markChatRead).
   const readAt = new Date();
   // Nothing here waits on anything else, so a first visit waits for the slowest, not the sum.
-  const [chat, pinned, stackedFirst, practice] = await Promise.all([
+  const [chat, pinned, stackedFirst] = await Promise.all([
     openChat(user.id, { pages, since }),
     pinnedMessages(user.id, { since }),
     // Jane's cards: the day's suggestions, then whatever else waits on the person.
     loadPopupStack(user.id),
-    // Spec step 296: the practice portfolio's cards (demo advice mode only).
-    practiceCards(user.id),
   ]);
   // Opening the chat may be what posts Jane's cards (the first open after an upload): read them
   // again then, or the list says "Nothing new from me yet" under a dock of ten (demo-video
@@ -176,8 +173,8 @@ async function Chat({ searchParams }: { searchParams: PageProps<"/chat">["search
       />
       {pages === 1 && <ScrollToEnd targetId="chat-end" />}
       {/* Last, so its room under the message box is the end of the page: one set of cards at
-          a time, the options Jane just gave, then the practice portfolio's. */}
-      <ChatCards options={latestOptions(chat.messages)} practice={practice} />
+          a time: the options Jane just gave. */}
+      <ChatCards options={latestOptions(chat.messages)} />
     </>
   );
 }

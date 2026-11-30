@@ -37,7 +37,6 @@ describe("a brokerage balance the person typed", () => {
       profile: { complete: false, label: null },
       returns: { periods: 0 },
       months: false,
-      practice: null,
     };
     expect(investingTree(input).summaries["owned:f1"]).toBe(
       "The figure you gave. Jane doesn't know what's in it.",

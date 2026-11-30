@@ -50,6 +50,3 @@ export class MarketDataNotConfigured extends Error {}
 // include): the reason, never the keys. Nothing is read as "no data" instead.
 export class MarketDataError extends Error {}
 
-// An intraday bar (Phase AW, Stage A: the Very high day-trading research): its start as an ISO
-// time (UTC), its open, high, low and close in cents, and the shares traded.
-export type IntradayBar = { t: string; o: number; h: number; l: number; c: number; v: number };

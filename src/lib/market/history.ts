@@ -16,7 +16,7 @@ const WHY = "Market data is shared, no one's own";
 type Options = { client?: PrismaClient; now?: Date };
 
 // About ten years of daily history: enough for the 2020 shock, the 2022 slide and the recovery.
-export const HISTORY_START = "2016-01-04";
+const HISTORY_START = "2016-01-04";
 
 const dateOf = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const nextDay = (iso: string) => day(new Date(dateOf(iso).getTime() + 86_400_000));
@@ -26,7 +26,7 @@ const nextDay = (iso: string) => day(new Date(dateOf(iso).getTime() + 86_400_000
 // swaps and the news ideas on real prices too.
 // The strategy universe too (STRATEGY_ASSETS), so the weekly strategy evaluation runs on Alpaca's
 // closes for every fund a level's strategy may hold.
-export const historyTickers = () => {
+const historyTickers = () => {
   const main = Object.values(PRACTICE_ETFS).map((e) => e.ticker as string);
   const rest = new Set([...PRACTICE_UNIVERSE, ...strategyTickers()]);
   return [...main, ...[...rest].filter((t) => !main.includes(t)).sort()];

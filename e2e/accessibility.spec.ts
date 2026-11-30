@@ -51,8 +51,6 @@ const SIGNED_IN = [
   "/investments",
   "/investments/profile",
   "/investments/fees",
-  "/investments/practice",
-  "/investments/practice/settings",
   "/investments/review",
   "/investments/retirement",
   "/investments/rebalance",

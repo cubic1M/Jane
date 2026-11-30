@@ -27,7 +27,6 @@ const RECOMMENDATIONS = [
   "liability_levels",
   "deductible_fit",
   "insurance_shopping",
-  "practice_portfolio",
 ];
 
 describe.runIf(url)("insurance recommendations and real accounts", { timeout: 600_000 }, () => {

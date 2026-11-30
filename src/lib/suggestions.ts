@@ -17,7 +17,6 @@ import { log } from "@/lib/log";
 import { loadProfileInput } from "@/lib/profile";
 import { answeredTopics, recordAnswer, recordOpened, recordShown } from "@/lib/outcomes";
 import { loadKindStats } from "@/lib/learning";
-import type { CardExtras } from "@/lib/jane-agent/types";
 import { scrub } from "@/lib/scrub";
 import { resultsByKind } from "@/lib/worked";
 import { buildProfile, type Profile, type ProfileInput } from "@/profile/build";
@@ -66,8 +65,6 @@ export type OfferedSuggestion = {
   more: { label: string; href: string }[];
   // Whether it is a recommendation on investments, taxes, insurance or loans (demo advice).
   advice: boolean;
-  // A practice idea's numbers, caps and what its Yes does, for the card's More details.
-  cardDetails?: CardExtras;
   // The learning loop, for More details: "People acted on this 7 of 10 times it was shown."
   people?: string;
 };
@@ -562,14 +559,7 @@ export async function offeredToday(
         })
       : [];
   const partOf = new Map(parts.map((p) => [p.key, p]));
-  // Loaded when needed: the practice modules reach this file again (through the profile).
-  const { practiceCardDetails } = await import("@/lib/practice/ideas");
-  const [practice, kinds, advice] = await Promise.all([
-    practiceCardDetails(
-      userId,
-      rows.map((r) => r.key),
-      { client },
-    ),
+  const [kinds, advice] = await Promise.all([
     loadKindStats({ client }),
     adviceMode(userId, { client }),
   ]);
@@ -595,7 +585,6 @@ export async function offeredToday(
       actionHref: landing(mine[0]?.actionHref ?? r.actionHref, { key: r.key, topic: r.topic }),
       more: mine.slice(1).map((p) => ({ label: p.actionLabel, href: landing(p.actionHref) })),
       advice: topics.some((t) => (ADVICE_TOPICS as readonly string[]).includes(t)),
-      ...(practice.has(r.key) ? { cardDetails: practice.get(r.key) } : {}),
       ...(peopleLine(r.topic, kinds) ? { people: peopleLine(r.topic, kinds)! } : {}),
     };
   });

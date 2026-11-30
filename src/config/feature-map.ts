@@ -24,11 +24,9 @@ export type FamilyKey =
   | "priceRises"
   | "figures"
   | "controller"
-  | "practice"
   | "planning"
   | "two"
   | "tradeoffs"
-  | "practiceIdeas"
   | "retirement"
   | "student";
 
@@ -51,11 +49,9 @@ export const FAMILY_NAMES: Readonly<Record<FamilyKey, string>> = {
   priceRises: "Price rises",
   figures: "Checking the numbers",
   controller: "Keeping the books",
-  practice: "Practice money",
   planning: "Planning your money",
   two: "Money for two",
   tradeoffs: "Goals that compete",
-  practiceIdeas: "Practice ideas",
   retirement: "The run-up to retirement",
   student: "Student money",
 };
