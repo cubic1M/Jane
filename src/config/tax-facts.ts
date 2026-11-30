@@ -86,17 +86,21 @@ export const TAX_FACT_SPECS = [
   spec("person.ssn_valid_for_work", "choice", "Your Social Security number is valid for work", {
     choices: YES_NO_UNKNOWN,
     sensitive: true,
+    askable: true,
   }),
   spec("person.full_time_student_months", "number", "Months you were a full-time student"),
   spec("person.half_time", "boolean", "You study at least half time", { askable: true }),
   spec("person.degree_program", "choice", "Your degree program", {
     choices: ["undergrad", "grad"],
   }),
-  spec("person.postsecondary_years_before", "number", "Years of college before this one"),
+  spec("person.postsecondary_years_before", "number", "Years of college before this one", {
+    askable: true,
+  }),
   spec(
     "person.aotc_years_claimed",
     "number",
     "Years you have claimed the American opportunity credit",
+    { askable: true },
   ),
   // Form 8863 line 7 (T14): the two facts, beside age and full-time study, that bar a young student
   // from the refundable part of the American opportunity credit. Not asked yet (T22 adds the

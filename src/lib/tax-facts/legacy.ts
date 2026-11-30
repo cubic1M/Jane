@@ -1,5 +1,6 @@
 import { isFilingStatus, type FilingStatus } from "@/config/tax";
-import { RESIDENCY_FROM_TOLD, type TaxFactKey } from "@/config/tax-facts";
+import { toldTaxFacts } from "@/planning/tax-engine/told-answers";
+import type { TaxFactKey } from "@/config/tax-facts";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
@@ -67,24 +68,16 @@ export function factsFromTold(name: string, a: ToldAnswer, taxYear: number): Tax
     asOf: a.day,
     sourceRef: `question:${name}`,
   } as const;
-  const text = String(a.value);
   switch (name) {
+    // What the answer says as tax facts is one pure mapping (src/planning/tax-engine/told-answers.ts),
+    // shared with the question ranking, so the answer a card is worth is the answer the record holds.
     case "claimed_as_dependent":
-      return ["yes", "no", "unsure"].includes(text)
-        ? [{ ...base, key: "filing.claimed_as_dependent", value: text }]
-        : [];
     case "tax_residency":
-      return RESIDENCY_FROM_TOLD[text]
-        ? [{ ...base, key: "residency.status", value: RESIDENCY_FROM_TOLD[text] }]
-        : [];
-    case "enrollment": {
-      const halfTime = text === "undergrad" || text === "grad";
-      if (!halfTime && text !== "less_than_half" && text !== "not_enrolled") return [];
-      return [
-        { ...base, key: "person.half_time", value: halfTime },
-        ...(halfTime ? [{ ...base, key: "person.degree_program", value: text } as const] : []),
-      ];
-    }
+    case "enrollment":
+    case "college_year":
+    case "aotc_years":
+    case "ssn_valid_for_work":
+      return toldTaxFacts(name, a.value).map((f) => ({ ...base, key: f.key, value: f.value }));
     case "age":
       return typeof a.value === "number" && a.value > 0
         ? [

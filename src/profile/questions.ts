@@ -1,6 +1,7 @@
 import { QUESTIONS, UNLOCK, type QuestionSpec } from "@/config/questions";
 import { DETECTORS, runDetectors } from "@/detectors";
 import { filingReadOf } from "@/planning/student-tax";
+import { withToldAnswers } from "@/planning/tax-engine/told-answers";
 import { payingBillUnknown } from "@/detectors/student-money";
 import { buildProfile, type Profile, type ProfileInput, type ProfileTx } from "./build";
 import type { FactKey } from "./facts";
@@ -35,7 +36,17 @@ export function decidedBy(
       fact === "tax_residency" || answers.tax_residency !== undefined
         ? answers
         : { ...answers, tax_residency: "citizen" };
-    const input = { ...data, told };
+    // The rule engine's cards read the stored household, so the answer is put into a copy of it too
+    // (the same facts the record would hold): an answer's worth for them is what it would change.
+    const taxHouseholds = data.taxHouseholds
+      ? Object.fromEntries(
+          Object.entries(data.taxHouseholds).map(([year, h]) => [
+            year,
+            withToldAnswers(h, told as Record<string, string | number | boolean>),
+          ]),
+        )
+      : undefined;
+    const input = { ...data, told, ...(taxHouseholds ? { taxHouseholds } : {}) };
     const fired = runDetectors({ profile: buildProfile(input), data: input }, detectors);
     return new Map(fired.map((s) => [s.id, { cents: s.worthCents, urgency: s.urgency }]));
   };

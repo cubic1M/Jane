@@ -114,6 +114,39 @@ export const QUESTIONS: readonly QuestionSpec[] = [
     decides: ["credit", "credits"],
   },
   {
+    fact: "college_year",
+    text: "Which year of college are you in?",
+    choices: [
+      { label: "First to third year", value: "2" },
+      { label: "Fourth year", value: "3" },
+      { label: "Fifth year or later", value: "4" },
+    ],
+    topics: ["education_credit"],
+    decides: ["credit", "credits"],
+  },
+  {
+    fact: "aotc_years",
+    text: "Have you already taken the American opportunity credit on four earlier tax returns?",
+    choices: [
+      { label: "Yes, four", value: "yes" },
+      { label: "No, fewer than four", value: "no" },
+      { label: "Not sure", value: "unsure" },
+    ],
+    topics: ["education_credit"],
+    decides: ["credit", "credits"],
+  },
+  {
+    fact: "ssn_valid_for_work",
+    text: "Is your Social Security number valid for work in the US? (Not the number itself: only whether it is.)",
+    choices: [
+      { label: "Yes", value: "yes" },
+      { label: "No", value: "no" },
+      { label: "Not sure", value: "unsure" },
+    ],
+    topics: ["education_credit"],
+    decides: ["credit", "credits"],
+  },
+  {
     fact: "age_25_plus",
     text: "Will you be 25 or older by December 31?",
     choices: [
