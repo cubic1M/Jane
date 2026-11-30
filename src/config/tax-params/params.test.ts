@@ -45,6 +45,12 @@ const NOT_MONEY = new Set([
   "rothCatchUp.requiredFrom",
   "eitc.childlessMinAge",
   "eitc.childlessMaxAge",
+  "aotc.maxClaimYears",
+  "aotc.firstYearsOfStudy",
+  "aotc.ssnRequiredFromYear",
+  "aotc.refundableAgeCutoff",
+  "aotc.adultAge",
+  "aotc.fullTimeStudentMonths",
   "mileage.businessCentsPerMile",
 ]);
 const isNotMoney = (path: string) =>
@@ -70,7 +76,6 @@ const EXPECTED_NOTES: Record<number, string[]> = {
     "saversMatch",
     "rothCatchUp",
     "dependentCare",
-    "education",
     "energy",
   ],
   2027: [
@@ -130,6 +135,7 @@ describe.each(SUPPORTED_TAX_YEARS)("federal parameters %i", (year) => {
         "contributionLimits",
         "dependentCare",
         "education",
+        "aotc",
         "energy",
         "amt",
         "mileage",

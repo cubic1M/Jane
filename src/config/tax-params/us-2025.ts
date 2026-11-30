@@ -37,6 +37,7 @@ const F1040SE = "https://www.irs.gov/pub/irs-prior/f1040sse--2025.pdf";
 const I1040SE = "https://www.irs.gov/pub/irs-prior/i1040sse--2025.pdf";
 const ENFAQ =
   "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb";
+const P970 = "https://www.irs.gov/publications/p970";
 const code = (section: string) => `https://www.law.cornell.edu/uscode/text/26/${section}`;
 
 const cited = <const T>(
@@ -47,13 +48,14 @@ const cited = <const T>(
     status?: ParamStatus;
     alsoSources?: readonly string[];
     verify?: string;
+    checkedOn?: string;
   },
 ): Cited<T> => ({
   value,
   source: meta.source,
   ...(meta.alsoSources ? { alsoSources: meta.alsoSources } : {}),
   where: meta.where,
-  checkedOn: READ,
+  checkedOn: meta.checkedOn ?? READ,
   status: meta.status ?? "verified",
   ...(meta.verify ? { verify: meta.verify } : {}),
 });
@@ -507,6 +509,28 @@ export const US_2025: FederalParams = {
       alsoSources: [code("25A")],
       where:
         "2025 Form 8863 instructions: American opportunity credit up to $2,500 (MAGI $80,000 to $90,000, $160,000 to $180,000 joint), lifetime learning credit 20 percent of up to $10,000 (same ranges); 26 USC 25A(b), (c), (d)",
+      checkedOn: "2026-11-29",
+    },
+  ),
+  aotc: cited(
+    {
+      firstCents: $(2_000),
+      secondCents: $(2_000),
+      secondRate: 0.25,
+      refundableShare: 0.4,
+      maxClaimYears: 4,
+      firstYearsOfStudy: 4,
+      ssnRequiredFromYear: 2026,
+      refundableAgeCutoff: 24,
+      adultAge: 18,
+      fullTimeStudentMonths: 5,
+    },
+    {
+      source: code("25A"),
+      alsoSources: [P970, I8863],
+      where:
+        '26 USC 25A(b)(1) (100 percent of the first $2,000 and 25 percent of the next $2,000 of qualified expenses), 25A(b)(2)(A) and (C) (four tax years; not after the first four years of postsecondary education), 25A(i) (40 percent of the credit is refundable), 25A(g)(1) as amended by Pub. L. 119-21 section 70606(c) (a Social Security number, for taxable years beginning after 2025); the same amounts as Publication 970 (2025) chapter 2, Table 2-1, and the 2025 Form 8863 instructions. The line 7 ages and the five calendar months of a full-time student are from the 2025 Form 8863 instructions (line 7 and "full-time student"). None of these is indexed. Read 2026-11-29.',
+      checkedOn: "2026-11-29",
     },
   ),
   energy: cited(

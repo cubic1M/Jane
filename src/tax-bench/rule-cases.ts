@@ -61,6 +61,11 @@ export function ruleCaseProblems(
   differs("outcome", result.outcome, want.outcome);
   if (want.lowCents !== undefined) differs("low end", result.amount?.lowCents, want.lowCents);
   if (want.highCents !== undefined) differs("high end", result.amount?.highCents, want.highCents);
+  if (want.refundableCents !== undefined)
+    differs("refundable part", result.amount?.refundableCents, want.refundableCents);
+  if (want.nonrefundableCents !== undefined)
+    differs("nonrefundable part", result.amount?.nonrefundableCents, want.nonrefundableCents);
+  if (want.claimant !== undefined) differs("claimant", result.claimant, want.claimant);
   if (want.missing)
     differs(
       "missing facts",

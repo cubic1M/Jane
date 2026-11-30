@@ -1,0 +1,1757 @@
+[
+  {
+    "id": "he-5a-2027",
+    "title": "AOTC: 24 or older, tuition $6,000 less $2,000 of scholarships, wages $30,000",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "HE-5a, roadmap step T14 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000,
+      "taxBeforeCreditsCents": 142000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000,
+      "refundableCents": 100000,
+      "nonrefundableCents": 150000,
+      "claimant": "self",
+      "missing": []
+    },
+    "note": "Adjusted expenses $6,000 - $2,000 = $4,000. 100% of $2,000 + 25% of $2,000 = $2,500. MAGI $30,000 is under the $80,000 start, share 1.000. 40% refundable = $1,000, nonrefundable $1,500."
+  },
+  {
+    "id": "he-5b-2027",
+    "title": "AOTC: a full-time student under 24 gets none of it refundable",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "HE-5b, roadmap step T14; Form 8863 line 7 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "2006-03-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      },
+      {
+        "key": "person.full_time_student_months",
+        "value": 9
+      },
+      {
+        "key": "person.parent_alive",
+        "value": true
+      },
+      {
+        "key": "person.earned_under_half_support",
+        "value": true
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000,
+      "refundableCents": 0,
+      "nonrefundableCents": 250000,
+      "claimant": "self",
+      "missing": []
+    },
+    "note": "Same $2,500 credit; aged 19 to 21 at the year's end, full time for 9 months, a parent alive, earned income under half of support, no joint return: line 7 bars the refundable part, so all $2,500 is nonrefundable."
+  },
+  {
+    "id": "he-5d-2027",
+    "title": "AOTC: a dependent student's credit goes on the claimer's return",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "HE-5d, roadmap step T14; Publication 970 (2025) chapter 2, who can claim (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "yes"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 0,
+      "highCents": 250000,
+      "claimant": "claiming_person",
+      "missing": []
+    },
+    "note": "A dependent cannot take it; the claimer's return gets the $2,500 credit ($4,000 adjusted expenses), and their income sets the phase-out, which Jane cannot see: high end $2,500, none counted for the student."
+  },
+  {
+    "id": "p970-aotc-phaseout-2027",
+    "title": "AOTC: joint return, MAGI $165,000, $5,000 of expenses",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025), chapter 2, Phaseout, the example; the same figures are statutory for 2027 (26 USC 25A)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "married_joint"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 500000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 16500000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 187500,
+      "highCents": 187500,
+      "refundableCents": 75000,
+      "nonrefundableCents": 112500,
+      "claimant": "self"
+    },
+    "note": "Tentative credit $2,500 x ($180,000 - $165,000) / $20,000 = $2,500 x 0.750 = $1,875 (the publication's figure); 40% refundable = $750."
+  },
+  {
+    "id": "p970-aotc-jack-kay-2027",
+    "title": "AOTC: $4,300 of expenses is the $2,500 maximum",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025), chapter 2, Figuring the Credit, the example of Jack and Kay (its $4,300 of expenses and $2,500 credit; the household around it is ours); statutory for 2027 (26 USC 25A)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "married_joint"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 430000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 10000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000
+    },
+    "note": "$2,000 + 25% of $2,000 (the expenses over $4,000 earn nothing) = $2,500, MAGI under the start so share 1.000."
+  },
+  {
+    "id": "aotc-nonresident-2027",
+    "title": "AOTC: a student visa holder in the first years is likely a nonresident",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025) chapter 2, Figure 2-1: a nonresident alien cannot claim it; Publication 519 (2025), students"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "student_visa"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      },
+      {
+        "key": "residency.first_visa_year",
+        "value": 2024
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "residency"
+    },
+    "note": "A student visa since 2024 is within the five exempt calendar years, so the residency gate says no before any condition runs."
+  },
+  {
+    "id": "aotc-mfs-2027",
+    "title": "AOTC: not open to married filing separately",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 instructions, who cannot claim (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "married_separate"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "not_married_separate"
+    },
+    "note": "Married filing separately: no education credit."
+  },
+  {
+    "id": "aotc-income-end-2027",
+    "title": "AOTC: MAGI $90,000 single is the end of the phase-out",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 lines 2 to 4: stop when line 4 is zero or less (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 9000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "income_under_limit"
+    },
+    "note": "Line 2 $90,000 - line 3 $90,000 = 0: you can't take any education credit."
+  },
+  {
+    "id": "aotc-scholarships-unknown-2027",
+    "title": "AOTC: expenses from a 1098-T with no box 5 yet: cannot tell",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 line 27: adjusted qualified expenses are net of tax-free scholarships (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 250000,
+      "missing": ["self/edu.tax_free_scholarships"]
+    },
+    "note": "$6,000 paid, scholarships unknown: at most $2,500 (expenses over $4,000 earn nothing more), the low end is $0 until the scholarships are known."
+  },
+  {
+    "id": "aotc-from-accounts-2027",
+    "title": "AOTC: tuition seen in the accounts counts as paid, scholarships still asked",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Publication 970 (2025) chapter 2: expenses are what the person paid (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 400000,
+        "origin": "transaction",
+        "status": "inferred"
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000,
+      "missing": ["self/edu.tax_free_scholarships"]
+    },
+    "note": "$4,000 paid from the person's own account: $2,000 + 25% of $2,000 = $2,500; a scholarship that paid the school directly is not in it."
+  },
+  {
+    "id": "aotc-four-years-used-2027",
+    "title": "AOTC: already taken for four tax years",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 Part III line 23 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 4
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "claimed_years"
+    },
+    "note": "Four prior years claimed: stop at line 23."
+  },
+  {
+    "id": "aotc-ssn-2027",
+    "title": "AOTC: from 2026 a Social Security number valid for employment is needed",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 (2026) Before you begin; 26 USC 25A(g)(1) as amended by Pub. L. 119-21 section 70606"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "no"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "ssn_valid_for_work"
+    },
+    "note": "A person who says their number is not valid for work is out from 2026."
+  },
+  {
+    "id": "aotc-refundable-unknown-2027",
+    "title": "AOTC: age not known, so the refundable part is a range",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 150000,
+      "highCents": 250000,
+      "refundableCents": 100000,
+      "nonrefundableCents": 150000
+    },
+    "note": "Credit $2,500. If line 7 bars the refundable part it is $2,500 nonrefundable; if not, $1,500 + $1,000 refundable. What is sure is the $1,500 nonrefundable part."
+  },
+  {
+    "id": "aotc-young-student-range-2027",
+    "title": "AOTC: a young full-time student, parent and support not known: a range",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "2006-03-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      },
+      {
+        "key": "person.full_time_student_months",
+        "value": 9
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 150000,
+      "highCents": 250000,
+      "refundableCents": 100000,
+      "nonrefundableCents": 150000
+    },
+    "note": "Credit $2,500. Line 7 bars the refundable part only if a parent is alive and earned income is under half of support: neither is known. Low end the $1,500 nonrefundable part, high end $1,500 + $1,000 refundable."
+  },
+  {
+    "id": "aotc-accounts-and-scholarship-2027",
+    "title": "AOTC: a payment seen in the accounts with a scholarship told: a range",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Publication 970 (2025) chapter 2, adjustments to qualified education expenses (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 400000,
+        "origin": "transaction",
+        "status": "inferred"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 200000,
+      "highCents": 250000,
+      "missing": []
+    },
+    "note": "$4,000 paid from the person's own account. If the $2,000 scholarship paid the school directly, expenses are $4,000: $2,500. If it was paid to the person, expenses are $2,000: $2,000. Low $2,000, high $2,500."
+  },
+  {
+    "id": "aotc-filing-status-unknown-2027",
+    "title": "AOTC: filing status not known: cannot tell, priced at the joint ranges",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 lines 2 to 6 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 8500000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 250000,
+      "missing": ["self/filing.status"]
+    },
+    "note": "At $85,000 a single filer is halfway through the phase-out ($1,250) and a joint filer is not in it ($2,500): until the status is known the high end is $2,500, the low end $0."
+  },
+  {
+    "id": "aotc-ssn-unanswered-2027",
+    "title": "AOTC: from 2026 an unanswered SSN question is asked, not assumed",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 (2026) Before you begin: a valid SSN is required"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 250000,
+      "missing": ["self/person.ssn_valid_for_work"]
+    },
+    "note": "Everything else holds ($4,000 of expenses, $2,500), but the SSN answer is missing: cannot tell yet, low end $0."
+  },
+  {
+    "id": "aotc-status-unknown-past-joint-end-2027",
+    "title": "AOTC: no filing status, MAGI past even the joint range: no",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 lines 2 to 4 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 19000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "income_under_limit"
+    },
+    "note": "$190,000 is past $180,000, the end of the widest range: whatever the status, no credit."
+  },
+  {
+    "id": "aotc-dependent-unsure-2027",
+    "title": "AOTC: not known whether someone else claims the student: the other claimant's top is the high end",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Publication 970 (2025) chapter 2, who can claim (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "unsure"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 8500000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 250000,
+      "claimant": "self"
+    },
+    "note": "At $85,000 the student's own credit is half way through the phase-out ($1,250); if someone else claims the student the credit is $2,500 on their return. The high end is the larger, $2,500; none is counted in the student's estimate while it is unknown."
+  },
+  {
+    "id": "aotc-no-living-parent-2027",
+    "title": "AOTC: no parent alive settles the refundable part whatever the age",
+    "ruleId": "aotc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 line 7 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      },
+      {
+        "key": "person.parent_alive",
+        "value": false
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 250000,
+      "highCents": 250000,
+      "refundableCents": 100000,
+      "nonrefundableCents": 150000
+    },
+    "note": "Line 7 bars the refundable part only when a parent is alive; with none, the 40% ($1,000) is paid: all of the $2,500 is sure."
+  },
+  {
+    "id": "he-5c-2027",
+    "title": "LLC: a graduate student, $12,000 of expenses, MAGI $85,000 single",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "HE-5c, roadmap step T14; Form 8863 lines 11 to 18 (Form 8863 (2026, the latest out; 2027 is statutory) lines 1 to 8, 27 to 30)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "grad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 4
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 1200000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 8500000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 100000,
+      "highCents": 100000,
+      "claimant": "self"
+    },
+    "note": "20% of the first $10,000 = $2,000; share ($90,000 - $85,000) / $10,000 = 0.500; $1,000."
+  },
+  {
+    "id": "p970-llc-bruce-toni-2027",
+    "title": "LLC: $5,000 of expenses is a $1,000 credit",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025), chapter 3, Figuring the Credit, the example of Bruce and Toni (its $5,000 of expenses and $1,000 credit; the household around it is ours); statutory for 2027 (26 USC 25A)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "married_joint"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": false
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 500000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 10000000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 100000,
+      "highCents": 100000
+    },
+    "note": "20% x $5,000 = $1,000. Less than half time, so the American opportunity credit is not open and the expenses go to this one."
+  },
+  {
+    "id": "p970-llc-phaseout-2027",
+    "title": "LLC: joint return, MAGI $161,000, $6,600 of expenses",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025), chapter 3, Phaseout, the example; the same figures are statutory for 2027 (26 USC 25A)"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "married_joint"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "grad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 660000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 16100000
+    },
+    "expected": {
+      "outcome": "yes",
+      "lowCents": 125400,
+      "highCents": 125400
+    },
+    "note": "Tentative credit 20% x $6,600 = $1,320; x ($180,000 - $161,000) / $20,000 = x 0.950 = $1,254 (the publication's figure)."
+  },
+  {
+    "id": "llc-ssn-2027",
+    "title": "LLC: from 2026 it needs a Social Security number valid for employment too",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/pub/irs-pdf/f8863.pdf",
+      "where": "Form 8863 (2026) Before you begin: a valid SSN is required to claim an education credit"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": false
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "no"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 500000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 0
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "ssn_valid_for_work"
+    },
+    "note": "A person who says their number is not valid for work is out of both credits from 2026."
+  },
+  {
+    "id": "llc-aotc-open-2027",
+    "title": "LLC: shut out while the American opportunity credit is open",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025): you cannot claim both credits for the same student in the same year"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      },
+      {
+        "key": "edu.tax_free_scholarships",
+        "value": 200000
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "no",
+      "failed": "american_opportunity_not_open"
+    },
+    "note": "The undergraduate in the first years at $4,000 of expenses gets $2,500 under the American opportunity credit; the lifetime credit would be $800."
+  },
+  {
+    "id": "llc-aotc-unknown-2027",
+    "title": "LLC: while the American opportunity credit cannot be ruled out it is $0",
+    "ruleId": "llc",
+    "taxYear": 2027,
+    "source": {
+      "kind": "hand",
+      "url": "https://www.irs.gov/publications/p970",
+      "where": "Publication 970 (2025): you cannot claim both credits for the same student in the same year"
+    },
+    "facts": [
+      {
+        "key": "residency.status",
+        "value": "citizen_or_green_card"
+      },
+      {
+        "key": "filing.status",
+        "value": "single"
+      },
+      {
+        "key": "filing.claimed_as_dependent",
+        "value": "no"
+      },
+      {
+        "key": "person.half_time",
+        "value": true
+      },
+      {
+        "key": "person.degree_program",
+        "value": "undergrad"
+      },
+      {
+        "key": "person.postsecondary_years_before",
+        "value": 1
+      },
+      {
+        "key": "person.aotc_years_claimed",
+        "value": 0
+      },
+      {
+        "key": "person.birth_date",
+        "value": "1998-06-01"
+      },
+      {
+        "key": "person.ssn_valid_for_work",
+        "value": "yes"
+      },
+      {
+        "key": "edu.qualified_expenses_paid",
+        "value": 600000,
+        "origin": "document"
+      }
+    ],
+    "figures": {
+      "magiCents": 3000000
+    },
+    "expected": {
+      "outcome": "unknown",
+      "lowCents": 0,
+      "highCents": 0
+    },
+    "note": "The scholarships decide the American opportunity credit; the expenses belong to it until then, so the lifetime credit is worth $0 and shows no card of its own."
+  }
+]

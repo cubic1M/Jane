@@ -24,6 +24,9 @@ const P936 = "https://www.irs.gov/publications/p936";
 const P505 = "https://www.irs.gov/pub/irs-pdf/p505.pdf";
 const ENFAQ =
   "https://www.irs.gov/newsroom/faqs-for-modification-of-sections-25c-25d-25e-30c-30d-45l-45w-and-179d-under-public-law-119-21-139-stat-72-july-4-2025-commonly-known-as-the-one-big-beautiful-bill-obbb";
+const P970 = "https://www.irs.gov/publications/p970";
+const F8863 = "https://www.irs.gov/pub/irs-pdf/f8863.pdf";
+const I8863 = "https://www.irs.gov/instructions/i8863";
 const code = (section: string) => `https://www.law.cornell.edu/uscode/text/26/${section}`;
 
 const cited = <const T>(
@@ -34,13 +37,14 @@ const cited = <const T>(
     status?: ParamStatus;
     alsoSources?: readonly string[];
     verify?: string;
+    checkedOn?: string;
   },
 ): Cited<T> => ({
   value,
   source: meta.source,
   ...(meta.alsoSources ? { alsoSources: meta.alsoSources } : {}),
   where: meta.where,
-  checkedOn: READ,
+  checkedOn: meta.checkedOn ?? READ,
   status: meta.status ?? "verified",
   ...(meta.verify ? { verify: meta.verify } : {}),
 });
@@ -478,11 +482,32 @@ export const US_2026: FederalParams = {
       },
     },
     {
-      source: code("25A"),
+      source: F8863,
+      alsoSources: [code("25A"), P970, I8863],
       where:
-        "26 USC 25A(b) (100% of $2,000 and 25% of the next $2,000; 40% refundable), 25A(c) (20% of up to $10,000), 25A(d) ($80,000 / $160,000 start, $10,000 / $20,000 range)",
-      verify:
-        "Rev. Proc. 2025-32 lists no inflation change to these ranges for 2026; the Lifetime Learning range is not seen in it either, so it is taken as unchanged.",
+        "2026 Form 8863 (created 4/28/26) lines 2, 5, 13 and 16 ($180,000 / $90,000 and $20,000 / $10,000), lines 6, 12 and 17 (the share rounded to at least three places, 20 percent of up to $10,000); 26 USC 25A(b) (100% of $2,000 and 25% of the next $2,000; 40% refundable), 25A(c) (20% of up to $10,000), 25A(d) ($80,000 / $160,000 start, $10,000 / $20,000 range). Re-read 2026-11-29: 25A(d)(1) sets $80,000 ($160,000 joint) and a $10,000 ($20,000 joint) range by statute; subsection (h), which once indexed the lifetime learning range, was repealed by Pub. L. 116-260; Rev. Proc. 2025-32 and Rev. Proc. 2026-35 list no section 25A item; Publication 970 (2025) and the 2025 Form 8863 instructions state the same figures.",
+      checkedOn: "2026-11-29",
+    },
+  ),
+  aotc: cited(
+    {
+      firstCents: $(2_000),
+      secondCents: $(2_000),
+      secondRate: 0.25,
+      refundableShare: 0.4,
+      maxClaimYears: 4,
+      firstYearsOfStudy: 4,
+      ssnRequiredFromYear: 2026,
+      refundableAgeCutoff: 24,
+      adultAge: 18,
+      fullTimeStudentMonths: 5,
+    },
+    {
+      source: F8863,
+      alsoSources: [code("25A"), P970, I8863],
+      where:
+        '2026 Form 8863 (created 4/28/26) Part III lines 23 to 30 (four prior years; first four years; $2,000 then 25 percent of the next $2,000, at most $4,000) and Part I line 8 (40 percent refundable), and its Before you begin note (a Social Security number valid for employment, issued by the return\'s due date); 26 USC 25A(b)(1) (100 percent of the first $2,000 and 25 percent of the next $2,000 of qualified expenses), 25A(b)(2)(A) and (C) (four tax years; not after the first four years of postsecondary education), 25A(i) (40 percent of the credit is refundable), 25A(g)(1) as amended by Pub. L. 119-21 section 70606(c) (a Social Security number, for taxable years beginning after 2025); the same amounts as Publication 970 (2025) chapter 2, Table 2-1, and the 2025 Form 8863 instructions. The line 7 ages and the five calendar months of a full-time student are from the 2025 Form 8863 instructions (line 7 and "full-time student"). None of these is indexed. Read 2026-11-29.',
+      checkedOn: "2026-11-29",
     },
   ),
   energy: cited(

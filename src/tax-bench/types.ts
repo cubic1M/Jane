@@ -73,6 +73,11 @@ export type RuleCase = Readonly<{
     outcome: Tri;
     lowCents?: number;
     highCents?: number;
+    // A split credit's two parts at the high end.
+    refundableCents?: number;
+    nonrefundableCents?: number;
+    // Whose return it goes on.
+    claimant?: string;
     // "member/key" for each fact still needed, in order.
     missing?: readonly string[];
     // The condition that says no.

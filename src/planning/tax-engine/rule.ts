@@ -71,6 +71,10 @@ export type AmountResult = Readonly<{
   refundableCents?: number;
   nonrefundableCents?: number;
   claimant: Claimant;
+  // Plain data the rule's own re-pricer uses to price the same credit at another income (src/
+  // planning/tax-engine/credits.ts repriceCredit): a what-if that changes income asks the estimate
+  // again, and an income-sensitive credit is priced again with it. Absent: the amount is final.
+  repricing?: Readonly<Record<string, string | number | boolean>>;
 }>;
 
 export type TaxRule = Readonly<{
@@ -91,6 +95,14 @@ export type TaxRule = Readonly<{
   topic: SuggestionTopic | null;
   // Position in CREDIT_ORDER (form-line order); ties broken by id.
   order: number;
+  // A condition the rule does not ask about and takes as met (the felony drug conviction on the
+  // American opportunity credit, D5): said on the card as "Jane assumes ...", so it is a listed
+  // condition and never a hidden one.
+  assumes?: string;
+  // True when this household's verdict reads the first pass's figures (AGI, earned income, tax before
+  // credits), so the scan must price it on the estimate's own and never on $0 stand-ins: a household
+  // with no tuition has no education credit to price. Absent: the rule never reads them.
+  relevant?: (h: TaxHousehold) => boolean;
   // All must be yes; one no settles it. In the listed order: cheapest and most decisive first.
   conditions: readonly Condition[];
   // The facts `amount` reads.
