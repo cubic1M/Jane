@@ -1,6 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { isFilingStatus } from "@/config/tax";
 import { log } from "@/lib/log";
+import { correctFact } from "@/lib/profile";
 import { requireUser } from "@/lib/session";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
 import { snapshotOf } from "@/lib/tax-ladder";
@@ -50,4 +53,23 @@ export async function ladderUndoAction(
   formData: FormData,
 ): Promise<LadderFixState> {
   return around(() => undoPointOutAction(null, formData));
+}
+
+// "How do you file?" answered where the estimate says it assumed one: the same answer the profile
+// takes (correctFact), so Forget takes it back and every page reads it.
+export async function answerFilingAction(
+  _previous: LadderFixState,
+  formData: FormData,
+): Promise<LadderFixState> {
+  // Signed in first: nobody gets even the refusal of a bad answer.
+  await requireUser();
+  const status = String(formData.get("status") ?? "");
+  if (!isFilingStatus(status)) return { ok: false, message: "Pick one of the four." };
+  return around(async () => {
+    const user = await requireUser();
+    await correctFact(user.id, "filing_status", status);
+    revalidatePath("/taxes");
+    revalidatePath("/home");
+    return { ok: true, message: "Thanks. Jane worked it out again with that." };
+  });
 }
