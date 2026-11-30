@@ -9,7 +9,6 @@ import { ImportChip } from "@/components/import-chip";
 import { ServiceWorker } from "@/components/service-worker";
 import { SiteFooter } from "@/components/site-footer";
 import { SideChat } from "@/components/side-chat/side-chat";
-import { TradePopupGate } from "@/components/trade-popup-gate";
 import { NavPending } from "@/components/nav-pending";
 import { PageCacheRoot } from "@/components/page-cache";
 import "./globals.css";
@@ -55,10 +54,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             address, so it waits in its own boundary (cache components). */}
         <Suspense>
           <SideChat />
-        </Suspense>
-        {/* The paper account's trade alerts: their own pop-up, apart from the suggestion dock. */}
-        <Suspense>
-          <TradePopupGate />
         </Suspense>
         {/* An upload finishing in the background, on every page (src/lib/import/background.ts). */}
         <ImportChip room={chipRoom} />

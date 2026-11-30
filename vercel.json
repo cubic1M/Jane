@@ -19,26 +19,6 @@
       "schedule": "0 15 * * *"
     },
     {
-      "path": "/api/cron/market-history",
-      "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/cron/practice-scan",
-      "schedule": "30 21 * * *"
-    },
-    {
-      "path": "/api/cron/strategy-eval",
-      "schedule": "30 9 * * *"
-    },
-    {
-      "path": "/api/cron/paper-run",
-      "schedule": "0 22 * * *"
-    },
-    {
-      "path": "/api/cron/events",
-      "schedule": "30 22 * * *"
-    },
-    {
       "path": "/api/cron/offers",
       "schedule": "45 12 * * *"
     }

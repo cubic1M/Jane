@@ -104,19 +104,19 @@ describe.runIf(url)("health checks against a real database", () => {
     const fail = async () => {
       throw new Error("Alpaca refused");
     };
-    await expect(recordRun("paper-run", fail, { client, now: () => at(0) })).rejects.toThrow();
-    await expect(recordRun("paper-run", fail, { client, now: () => at(20) })).rejects.toThrow();
+    await expect(recordRun("invariants", fail, { client, now: () => at(0) })).rejects.toThrow();
+    await expect(recordRun("invariants", fail, { client, now: () => at(20) })).rejects.toThrow();
     // Not yet a day of trying: not missed.
     expect(
-      (await jobHealth({ client, now: at(10) })).find((j) => j.name === "paper-run"),
+      (await jobHealth({ client, now: at(10) })).find((j) => j.name === "invariants"),
     ).toMatchObject({ missed: false, lastSuccessAt: null });
     const later = at(JOB_STALE_HOURS + 1);
     expect(
-      (await jobHealth({ client, now: later })).find((j) => j.name === "paper-run"),
+      (await jobHealth({ client, now: later })).find((j) => j.name === "invariants"),
     ).toMatchObject({ missed: true, lastOk: false });
-    expect(await reportMissedJobs({ client, now: later, send })).toContain("paper-run");
+    expect(await reportMissedJobs({ client, now: later, send })).toContain("invariants");
     const subjects = send.mock.calls.map(([m]) => m.subject);
-    expect(subjects).toContain('Daily job "paper-run" has never run successfully');
+    expect(subjects).toContain('Daily job "invariants" has never run successfully');
   });
 
   it("doesn't call a job that has never run missed", async () => {
@@ -131,10 +131,6 @@ describe.runIf(url)("health checks against a real database", () => {
       "plaid-sync",
       "trial-cleanup",
       "digest",
-      "market-history",
-      "paper-run",
-      "practice-scan",
-      "events",
       "invariants",
       "accuracy",
       "offers",

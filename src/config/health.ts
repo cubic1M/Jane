@@ -6,11 +6,6 @@ export const DAILY_JOBS: readonly string[] = [
   // Deleting temporary tries, by itself at the start of plaid-sync's run (src/lib/trial-delete.ts).
   "trial-cleanup",
   "digest",
-  "market-history",
-  "paper-run",
-  "practice-scan",
-  // The events overlay's daily job (src/lib/events/run.ts).
-  "events",
   // What must hold on live data, in counts only (src/lib/invariants/nightly.ts).
   "invariants",
   // Every real person's figures against what must hold, in counts only (src/lib/invariants/accuracy.ts).

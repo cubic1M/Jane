@@ -344,7 +344,7 @@ describe("the area tiles", () => {
       "Insurance",
       "Loans & credit",
       "Taxes",
-      "Investing (practice)",
+      "Investing",
       "Plans & goals",
     ]);
     expect(tiles.map((t) => t.href)).toEqual([

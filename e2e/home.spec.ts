@@ -76,7 +76,7 @@ test("new people land on Connect; once data is in, the hub matches the report @c
     "Insurance",
     "Loans & credit",
     "Taxes",
-    "Investing (practice)",
+    "Investing",
     "Plans & goals",
   ]) {
     await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(1);

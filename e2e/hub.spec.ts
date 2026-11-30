@@ -21,7 +21,7 @@ const AREAS = [
   "Insurance",
   "Loans & credit",
   "Taxes",
-  "Investing (practice)",
+  "Investing",
   "Plans & goals",
 ];
 

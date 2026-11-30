@@ -113,11 +113,6 @@ $CRON_SECRET`:
 | --- | --- | --- |
 | `/api/cron/plaid-sync` | 10:00 daily | Syncs stale Plaid items, removes inactive ones (after a warning), snapshots balances for net worth, raises deadline reminders, queues each person's nightly controller run, and works through due jobs. |
 | `/api/cron/digest` | 15:00 daily | The weekly digest for anyone whose Monday has arrived, and due jobs. |
-| `/api/cron/market-history` | 09:00 daily | Adds the day's closes for the model ETFs from Alpaca (read only). |
-| `/api/cron/strategy-eval` | 09:30 daily | Replays every strategy over the stored closes and saves each level's choice. |
-| `/api/cron/practice-scan` | 21:30 daily | Scans every practice portfolio and runs its autopilot, in the practice ledger only. |
-| `/api/cron/paper-run` | 22:00 daily | Values every paper account at the day's closes and leaves its trades in the trade pop-up. |
-| `/api/cron/events` | 22:30 daily | Refreshes the events the paper account's overlay reads. |
 
 Slow work that can fail goes through the jobs queue (`src/lib/jobs.ts`, the `jobs` table):
 claimed with `FOR UPDATE SKIP LOCKED`, retried with a growing wait, and shown on

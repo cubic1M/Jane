@@ -140,7 +140,7 @@ describe("navigation", () => {
       "Insurance",
       "Loans & credit",
       "Taxes",
-      "Investing (practice)",
+      "Investing",
       "Plans & goals",
     ]);
     expect(AREA_TABS.map((t) => t.href)).toEqual([
