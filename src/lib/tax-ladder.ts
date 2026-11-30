@@ -1,5 +1,5 @@
 import { FILING_STATUSES } from "@/config/tax";
-import { formatWholeDollars } from "@/lib/money";
+import type { Snapshot } from "@/lib/tax-ladder-words";
 import { federalParams, type Cited } from "@/config/tax-params";
 import type { TaxEstimateView } from "@/lib/tax-estimate";
 import type { TaxCorrectionRow } from "@/planning/tax-corrections";
@@ -319,9 +319,6 @@ export function buildLadder(view: TaxEstimateView): Ladder {
   };
 }
 
-// A short sentence for what a correction did to the result, for the before and after.
-export type Snapshot = { totalTaxCents: number; refundCents: number; withholdingKnown: boolean };
-
 export const snapshotOf = (view: TaxEstimateView): Snapshot => ({
   totalTaxCents: view.estimate.totalTaxCents,
   refundCents: view.estimate.refundCents,
@@ -341,15 +338,3 @@ export const correctionsFor = (
   };
   return rows.filter((r) => kinds[row]?.includes(r.kind));
 };
-
-// The result as a few words: "about $664 back", "about $1,200 owed", or the tax alone when what was
-// withheld can't be seen.
-export const resultWords = (s: Snapshot): string =>
-  !s.withholdingKnown
-    ? s.totalTaxCents < 0
-      ? // Credits that are paid out with no tax owed: money back, not a negative tax.
-        `about ${formatWholeDollars(-s.totalTaxCents)} back`
-      : `about ${formatWholeDollars(s.totalTaxCents)} of tax`
-    : s.refundCents >= 0
-      ? `about ${formatWholeDollars(s.refundCents)} back`
-      : `about ${formatWholeDollars(-s.refundCents)} owed`;

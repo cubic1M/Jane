@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_INCOME, estimateTaxes, type EstimateInput } from "@/planning/tax-estimate";
-import { buildLadder, correctionsFor, resultWords, snapshotOf } from "./tax-ladder";
+import { buildLadder, correctionsFor, snapshotOf } from "./tax-ladder";
+import { resultWords } from "./tax-ladder-words";
 import type { TaxEstimateView } from "./tax-estimate";
 
 // The ladder rearranges the estimator's own numbers: every row's items add up to the row, and the

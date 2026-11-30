@@ -2,7 +2,8 @@
 
 import { requireUser } from "@/lib/session";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
-import { snapshotOf, type Snapshot } from "@/lib/tax-ladder";
+import { snapshotOf } from "@/lib/tax-ladder";
+import type { Snapshot } from "@/lib/tax-ladder-words";
 import { pointOutAction, undoPointOutAction, type PointOutState } from "./set-aside-actions";
 
 // The calculation ladder's "this is wrong" and its undo (Tax T24): the same corrections as before

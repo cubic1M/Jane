@@ -2,7 +2,8 @@
 
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
 import { ladderFixAction, ladderUndoAction, type LadderFixState } from "@/app/taxes/ladder-actions";
-import { resultWords, type LadderFix } from "@/lib/tax-ladder";
+import type { LadderFix } from "@/lib/tax-ladder";
+import { resultWords } from "@/lib/tax-ladder-words";
 
 // The taps on the calculation ladder (/taxes): say a line is wrong and fix it there, with what it
 // changed shown at once. Client-side only here, so Home's JavaScript budget does not carry them.
