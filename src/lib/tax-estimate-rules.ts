@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { NoTaxParamsError } from "@/config/tax-params";
+import { db as defaultClient } from "@/lib/db";
 import { formatCents } from "@/lib/money";
+import { cachedRead } from "@/lib/read-cache";
 import { log } from "@/lib/log";
 import { loadTaxHousehold } from "@/lib/tax-facts/load";
 import {
@@ -53,7 +55,13 @@ export async function ruleResultsFor(
 ): Promise<RuleResult[]> {
   if (!rules.some((r) => r.years.includes(input.year))) return [];
   try {
-    const household = await loadTaxHousehold(userId, input.year, { client, now });
+    // Read once per piece of work (src/lib/read-cache.ts): the estimate is asked for many times in one.
+    // The household is only read from here, never changed.
+    const household = await cachedRead(
+      `taxHousehold:${userId}:${input.year}:${now ? now.toISOString().slice(0, 10) : ""}`,
+      client ?? defaultClient,
+      () => loadTaxHousehold(userId, input.year, { client, now }),
+    );
     return evaluateHousehold(household, firstPassFigures(first, input), rules);
   } catch (e) {
     if (e instanceof NoTaxParamsError) throw e;
