@@ -229,6 +229,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/taxes/equity/actions.ts": "signed-in",
   "src/app/taxes/file/actions.ts": "signed-in",
   "src/app/taxes/identity/actions.ts": "signed-in",
+  "src/app/taxes/ladder-actions.ts": "signed-in",
   "src/app/taxes/last-return/actions.ts": "signed-in",
   "src/app/taxes/letters/actions.ts": "signed-in",
   "src/app/taxes/profile/actions.ts": "signed-in",
