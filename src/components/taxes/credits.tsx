@@ -1,5 +1,6 @@
-import { formatWholeDollars } from "@/lib/money";
+import { formatCents, formatWholeDollars } from "@/lib/money";
 import { taxFactSpec, type FactOrigin } from "@/config/tax-facts";
+import type { FactRef } from "@/planning/tax-engine/trace";
 import type { TaxEstimateView } from "@/lib/tax-estimate";
 import { buildCredits, cardsIn, type CreditCard, type CreditState } from "@/lib/tax-credits-view";
 
@@ -22,8 +23,14 @@ const ORIGIN: Record<FactOrigin, string> = {
   legacy: "an earlier answer",
 };
 
-const factValue = (value: unknown) =>
-  value === true ? "yes" : value === false ? "no" : value === null ? "not known" : String(value);
+const factValue = (f: FactRef) => {
+  const v = f.value;
+  if (v === true) return "yes";
+  if (v === false) return "no";
+  if (v === null || v === undefined) return "not known";
+  if (typeof v === "number" && taxFactSpec(f.key).type === "cents") return formatCents(v);
+  return String(v).replaceAll("_", " ");
+};
 
 function Card({ card }: { card: CreditCard }) {
   return (
@@ -52,7 +59,7 @@ function Card({ card }: { card: CreditCard }) {
             <ul className="list-disc pl-5 text-xs text-zinc-600 dark:text-zinc-400">
               {card.facts.map((f) => (
                 <li key={`${f.member}/${f.key}`}>
-                  {taxFactSpec(f.key).label}: {factValue(f.value)}
+                  {taxFactSpec(f.key).label}: {factValue(f)}
                   {f.origin ? `, from ${ORIGIN[f.origin]}` : ""}
                 </li>
               ))}
