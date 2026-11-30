@@ -236,18 +236,22 @@ export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
     fires: [
       trap(
         "A $1 trial, then Streamflix at full price",
-        "a small first charge, then the full price twice, a month apart",
+        "a small first charge, then a full one two weeks later",
         input({
           transactions: [
-            at(50, 100, {
+            at(20, 100, {
               ...NETFLIX,
               description: "STREAMFLIX TRIAL",
               merchantName: "Streamflix",
             }),
-            at(36, 1_299, { ...NETFLIX, description: "STREAMFLIX", merchantName: "Streamflix" }),
             at(6, 1_299, { ...NETFLIX, description: "STREAMFLIX", merchantName: "Streamflix" }),
           ],
         }),
+      ),
+      trap(
+        "MasterClass, $1 then $120",
+        "founder case 2: the card stays and the Subscriptions page lists the trial (its trials section)",
+        input({ transactions: [at(25, 100, MASTERCLASS), at(11, 12_000, MASTERCLASS)] }),
       ),
       trap(
         "A $1 trial, then Hulu, with the second charge repeating",
@@ -287,11 +291,6 @@ export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
         "Netflix at one price",
         "the first charge was already full price",
         input({ transactions: monthly(4, 1_549, onCard(NETFLIX)) }),
-      ),
-      trap(
-        "Founder case 2: MasterClass, $1 then $120",
-        "one full charge, not on the Subscriptions page, so no card",
-        input({ transactions: [at(25, 100, MASTERCLASS), at(11, 12_000, MASTERCLASS)] }),
       ),
     ],
   },

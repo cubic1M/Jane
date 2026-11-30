@@ -81,24 +81,15 @@ describe("a double charge", () => {
 });
 
 describe("a trial that became a charge", () => {
-  // A game subscription by its category, so two full charges a month apart put it on the Subscriptions
-  // page, which a trial card needs (founder 11-30).
-  const plan = {
-    description: "SOME APP",
-    merchantName: "Some App",
-    pfcPrimary: "ENTERTAINMENT",
-    pfcDetailed: "ENTERTAINMENT_VIDEO_GAMES",
-  };
+  const plan = { description: "SOME APP", merchantName: "Some App" };
   const run = (transactions: DetectionTransaction[]) => {
     const data = input({ transactions });
     return trialConversion(data, withStreams(data));
   };
   const at = (daysAfterStart: number, full = TRIAL_MIN_FULL_CENTS) =>
     run([
-      tx({ ...plan, date: ago(daysAfterStart + 58), amountCents: 100 }),
-      tx({ ...plan, date: ago(58), amountCents: full }),
-      tx({ ...plan, date: ago(29), amountCents: full }),
-      tx({ ...plan, date: ago(0), amountCents: full }),
+      tx({ ...plan, date: ago(daysAfterStart + 5), amountCents: 100 }),
+      tx({ ...plan, date: ago(5), amountCents: full }),
     ]);
 
   it("has a gap in the window, both ends included", () => {
@@ -114,11 +105,9 @@ describe("a trial that became a charge", () => {
 
   it("ignores a refund when it looks for the first two charges", () => {
     const found = run([
-      tx({ ...plan, date: ago(120), amountCents: -300 }),
-      tx({ ...plan, date: ago(90), amountCents: 100 }),
-      tx({ ...plan, date: ago(58), amountCents: 999 }),
-      tx({ ...plan, date: ago(29), amountCents: 999 }),
-      tx({ ...plan, date: ago(0), amountCents: 999 }),
+      tx({ ...plan, date: ago(30), amountCents: -300 }),
+      tx({ ...plan, date: ago(20), amountCents: 100 }),
+      tx({ ...plan, date: ago(5), amountCents: 999 }),
     ]);
     expect(found[0]?.amountCents).toBe(999);
     expect(found[0]?.evidence.charges).toHaveLength(2);

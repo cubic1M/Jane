@@ -5,6 +5,7 @@ import { loadDetectionInput } from "@/detection/input";
 import { cheaperPlansOf } from "@/detectors/cover-facts";
 import { loadProfileInput } from "@/lib/profile";
 import { recurringCharges, type RecurringCharge } from "@/detection/subscriptions";
+import { trialConversion } from "@/detection/rules/trial-conversion";
 import { Rows } from "./rows";
 import { ScrollToCharge } from "./scroll-to-charge";
 import { scopedDb } from "@/lib/db-scoped";
@@ -34,6 +35,12 @@ async function Subscriptions() {
     .filter((c) => !c.isSubscription)
     .map((c) => c.merchantKey);
   const rows = recurringCharges(input);
+  // A trial that turned into a full charge is a card on the report; this page lists it too, so the
+  // card and the page agree (founder 11-30: a MasterClass trial card with MasterClass not on this page).
+  const trials = trialConversion(input, []).flatMap((c) => {
+    const [start, full] = (c.evidence.charges ?? []) as { date: string; amountCents: number }[];
+    return start && full ? [{ key: c.key, title: c.title, start, full }] : [];
+  });
   const findings = await db.findings.findMany({
     where: {
       type: "subscription_review",
@@ -84,6 +91,24 @@ async function Subscriptions() {
                   </span>
                 </span>
                 <span>{formatCents(p.yearly)} a year less</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {trials.length > 0 && (
+        <section data-trials="" className="flex flex-col gap-2">
+          <h2 className="text-xl font-semibold">Trials that started charging</h2>
+          <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {trials.map((t) => (
+              <li key={t.key} data-trial={t.key} className="flex flex-col px-4 py-3">
+                <span className="font-medium">{t.title}</span>
+                <span className="text-xs text-zinc-500">
+                  It began with {formatCents(t.start.amountCents)} on {dayLabel(t.start.date)}, then{" "}
+                  {formatCents(t.full.amountCents)} on {dayLabel(t.full.date)}. It joins the lists
+                  below once it has charged you twice.
+                </span>
               </li>
             ))}
           </ul>
