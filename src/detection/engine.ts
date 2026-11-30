@@ -9,6 +9,7 @@ import {
 import type { Finding, FindingStatus, FindingType, PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
 import { raiseAlerts } from "@/lib/alerts";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import { confirmRefunds } from "@/lib/agent/refund-check";
 import { refundChargesAfterCancel } from "@/lib/agent/refund-after-cancel";
 import { refreshProposals } from "@/lib/proposals";
@@ -22,6 +23,7 @@ import { BUDGET_SUGGESTION_MONTHS } from "@/config/budgets";
 import { budgetSummary, overBudgetAlerts } from "@/insights/budgets";
 import { loadInsightTransactions } from "@/insights/load";
 import { detectAlerts, dueReportedCategories } from "./alerts";
+import { checkCandidates } from "./check";
 import { detect } from "./detect";
 import { atLeast } from "./helpers";
 import { isAmbiguousRecurring } from "./rules/subscription-review";
@@ -256,14 +258,14 @@ export async function runDetection(
   const answers = await subscriptionMerchantKeys(db, input, check, meteredClaude(db.userId));
   input.subscriptionMerchantKeys = answers.yes;
   input.declinedSubscriptionMerchantKeys = answers.no;
-  const candidates = detect(input);
+  const detected = detect(input);
   // A card's interest finding is worth a year of its interest from the balance and rate, the same
   // figure as the brief and the chat (the card interest page); the charges seen stay as the
   // finding's amount. Without that figure (real accounts, no lender partner) the charges seen stand.
-  if (candidates.some((c) => c.type === "card_interest")) {
+  if (detected.some((c) => c.type === "card_interest")) {
     const view = await loadCardInterest(userId, { client, now }).catch(() => null);
     if (view?.available) {
-      for (const c of candidates) {
+      for (const c of detected) {
         const card = view.cards.find((x) => `account:${x.accountId}` === c.key);
         if (c.type === "card_interest" && card) {
           c.annualSavingsCents = card.interestYearCents;
@@ -272,6 +274,19 @@ export async function runDetection(
         }
       }
     }
+  }
+
+  // Gate 2 (findings gates): each card's claim is re-read from the raw transactions just before it is
+  // stored; one that fails is not stored (an undecided one already stored goes, as when a scan stops
+  // finding it) and the scan counts it: the type, nothing else.
+  const { kept: candidates, dropped } = checkCandidates(input, detected);
+  for (const d of dropped) {
+    await recordOpsEvent("card_check_failed", {
+      code: d.candidate.type.toUpperCase(),
+      userId,
+      client,
+      now,
+    });
   }
 
   const existing = await db.findings.findMany({

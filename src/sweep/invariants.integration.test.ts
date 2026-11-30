@@ -33,6 +33,7 @@ import {
   fundRatios,
   walkedUnlabelled,
   sameFigures,
+  cardsNamePageRows,
   premiumsOnFile,
   cardOpensItsFigure,
   unscheduledMonth,
@@ -183,6 +184,11 @@ describe.runIf(url)("what every sweep person sees keeps the walkers' rules", () 
   // Class 4: 1900, 1904, 1938, 2011, 2014, 2016, 2027, 2063, 2097, 2114.
   it("reads the same figure the same everywhere it's shown", () => {
     expect(everyone(sameFigures)).toEqual([]);
+  });
+
+  // The findings gates: a stream card names a row of the Subscriptions page.
+  it("names only rows of the Subscriptions page on a subscription, price-rise or bill card", () => {
+    expect(everyone(cardsNamePageRows)).toEqual([]);
   });
 
   // And each fund's yearly cost as the fund table has it (FXAIX's 0.015%, 11-20).

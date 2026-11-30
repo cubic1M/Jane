@@ -5,6 +5,8 @@ import { promisesHiddenPage } from "@/config/hidden-pages";
 import { ADVICE_TOPICS, rankValue } from "@/config/suggestions";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import { runDetectors } from "@/detectors";
+import { checkCodeOf, checkSuggestions } from "@/detectors/check";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
 import { ideaShortForms } from "@/detectors/helpers";
@@ -120,7 +122,18 @@ async function detectForWork(
   )
     .filter((s) => advice || forRealAccount(s))
     .map((s) => inReportsBand(s, input));
-  return { suggestions: forTheBeta(suggestions), advice, today: input.today, profile, input };
+  // Gate 2 (findings gates): a card whose claim fails its own re-check is not shown, and is counted
+  // (the card's capability and topic, nothing else).
+  const { kept, dropped } = checkSuggestions(input, suggestions);
+  for (const d of dropped) {
+    await recordOpsEvent("card_check_failed", {
+      code: checkCodeOf(d.suggestion),
+      userId,
+      client,
+      now,
+    });
+  }
+  return { suggestions: forTheBeta(kept), advice, today: input.today, profile, input };
 }
 
 // A suggestion the report has one finding for says the report's % for it: its own, kept inside
