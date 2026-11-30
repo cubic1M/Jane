@@ -136,8 +136,18 @@ export function LadderSection({ view }: { view: TaxEstimateView }) {
                       </details>
                     )}
                     {rowLevelFix && <FixForm fix={rowLevelFix} />}
-                    {row.id === "income" && !row.items.some((i) => i.fix) && (
-                      <FixForm fix="income_amount" />
+                    {row.id === "income" && !row.items.some((i) => i.key === "wages") && (
+                      <FixForm fix="income_amount" kind="wages" label="Some pay is missing" />
+                    )}
+                    {row.id === "income" && !row.items.some((i) => i.key === "self_employment") && (
+                      <FixForm
+                        fix="income_amount"
+                        kind="self_employed"
+                        label="Some self-employment income is missing"
+                      />
+                    )}
+                    {row.id === "paid" && !row.items.some((i) => i.fix === "withheld") && (
+                      <FixForm fix="withheld" />
                     )}
                     {row.id === "paid" && !row.items.some((i) => i.fix === "paid") && (
                       <FixForm fix="paid" />

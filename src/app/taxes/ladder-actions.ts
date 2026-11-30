@@ -1,5 +1,6 @@
 "use server";
 
+import { log } from "@/lib/log";
 import { requireUser } from "@/lib/session";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
 import { snapshotOf } from "@/lib/tax-ladder";
@@ -17,13 +18,24 @@ export type LadderFixState = {
   after?: Snapshot;
 } | null;
 
+// The estimate is read before and after only to show what changed: a read that fails never turns a
+// saved correction into an error (the person would send it again, and a payment would count twice).
+async function snapshot(userId: string): Promise<Snapshot | undefined> {
+  try {
+    return snapshotOf(await loadTaxEstimate(userId));
+  } catch (error) {
+    log.error("The ladder could not read the estimate", { error: String(error) });
+    return undefined;
+  }
+}
+
 async function around(run: () => Promise<PointOutState>): Promise<NonNullable<LadderFixState>> {
   const user = await requireUser();
-  const before = snapshotOf(await loadTaxEstimate(user.id));
+  const before = await snapshot(user.id);
   const done = await run();
   if (!done || !done.ok) return { ok: false, message: done?.message ?? "Something went wrong." };
-  const after = snapshotOf(await loadTaxEstimate(user.id));
-  return { ok: true, message: done.message, before, after };
+  const after = await snapshot(user.id);
+  return { ok: true, message: done.message, ...(before && after ? { before, after } : {}) };
 }
 
 export async function ladderFixAction(

@@ -92,4 +92,18 @@ describe("the ladder section", () => {
     expect(out).toContain("Old pay: not income");
     expect(out).toContain("Undo");
   });
+
+  it("offers the income kind that is missing, and the withholding form when it is zero", () => {
+    const zeroWithheld = { ...input, federalWithheldCents: 0 };
+    const v = {
+      ...view(),
+      input: zeroWithheld,
+      estimate: estimateTaxes(zeroWithheld),
+    } as unknown as TaxEstimateView;
+    const out = renderToStaticMarkup(<LadderSection view={v} />);
+    // Pay is there; self-employment income is not, so it can be added from the line.
+    expect(out).toContain("Some self-employment income is missing");
+    expect(out).not.toContain("Some pay is missing");
+    expect(out).toContain("Tax withheld so far is");
+  });
 });

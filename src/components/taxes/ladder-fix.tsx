@@ -22,6 +22,7 @@ export function LadderFeedback({ children }: { children: ReactNode }) {
   return (
     <Feedback.Provider value={setLast}>
       <div aria-live="polite" className="text-sm font-medium">
+        {last?.ok && !last.after && <p>{last.message}</p>}
         {last?.ok && last.before && last.after && (
           <p
             data-testid="before-after"
@@ -91,14 +92,18 @@ const CHOICES: Record<LadderFix, { prompt: string; kinds: [string, string][] }> 
   },
 };
 
-export function FixForm({ fix, kind }: { fix: LadderFix; kind?: string }) {
+export function FixForm({ fix, kind, label }: { fix: LadderFix; kind?: string; label?: string }) {
   const [, action, pending] = useLadderAction(ladderFixAction);
   const choice = CHOICES[fix];
   const kinds = kind ? choice.kinds.filter(([k]) => k === kind) : choice.kinds;
   return (
     <details className="text-sm">
       <summary className="cursor-pointer font-medium underline underline-offset-2">
-        This is wrong<span className="sr-only">: {choice.prompt}</span>
+        {label ?? (
+          <>
+            This is wrong<span className="sr-only">: {choice.prompt}</span>
+          </>
+        )}
       </summary>
       <form action={action} className="mt-2 flex flex-col gap-2">
         <fieldset className="flex flex-col gap-1">
