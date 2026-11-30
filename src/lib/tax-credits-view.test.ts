@@ -147,6 +147,14 @@ describe("the credits section's four states", () => {
     expect(c.countedCents).toBe(0);
   });
 
+  it("a verdict worth nothing shows no amount", () => {
+    const zero = buildCredits(
+      viewOf([result("t.maybe", "credit_nonrefundable", { outcome: "unknown", low: 0, high: 0 })]),
+      RULES,
+    );
+    expect(zero.cards[0]!.range).toBeNull();
+  });
+
   it("doesn't fit gives the reason in one line and no amount", () => {
     const c = by("t.no");
     expect(c.state).toBe("doesnt_fit");

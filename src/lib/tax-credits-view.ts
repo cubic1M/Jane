@@ -76,7 +76,8 @@ export function buildCredits(
     const rule = rules.find((x) => x.id === r.ruleId);
     const source = rule?.citation ?? { title: "The IRS's rules", url: "https://www.irs.gov" };
     const high = r.amount?.highCents ?? 0;
-    const range = r.amount ? rangeText(r.amount.lowCents, r.amount.highCents) : null;
+    const range =
+      r.amount && r.amount.highCents > 0 ? rangeText(r.amount.lowCents, r.amount.highCents) : null;
     const base = {
       ruleId: r.ruleId,
       name: nameOf(rule, r.ruleId),
