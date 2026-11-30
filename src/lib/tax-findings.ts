@@ -12,7 +12,7 @@ import { isTrialUser } from "@/lib/trial-ids";
 import { TAX_RULES } from "@/planning/tax-engine/catalogue";
 import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
 import type { TaxHousehold } from "@/planning/tax-engine/facts";
-import { evaluateOnce } from "@/planning/tax-engine/findings";
+import { evaluateOnce, figuresFor } from "@/planning/tax-engine/findings";
 import type { RuleResult, TaxRule } from "@/planning/tax-engine/rule";
 
 // The store for what the rule engine finds (tax roadmap 1.8, step T12): one row of tax_findings per
@@ -38,6 +38,9 @@ type Options = {
   now?: Date;
   rules?: readonly TaxRule[];
   figures?: EvaluateOptions;
+  // What the scan priced the credit rules on, by year (ProfileInput.taxFigures): used when `figures`
+  // is not given.
+  taxFigures?: Readonly<Record<number, EvaluateOptions>>;
   // Reads a year's household again, just before its verdicts are written (the person's own record,
   // by default). Tests give their own.
   reload?: (taxYear: number) => Promise<TaxHousehold>;
@@ -96,15 +99,25 @@ export async function recordTaxFindings(
   userId: string,
   households: Readonly<Record<number, TaxHousehold>> | undefined,
   shown: ReadonlySet<string>,
-  { client = defaultClient, now = new Date(), rules = TAX_RULES, figures, reload }: Options = {},
+  {
+    client = defaultClient,
+    now = new Date(),
+    rules = TAX_RULES,
+    figures,
+    taxFigures,
+    reload,
+  }: Options = {},
 ): Promise<void> {
   if (isTrialUser(userId) || !households || rules.length === 0) return;
   const db = scopedFor(userId, client);
   for (const h of Object.values(households)) {
     try {
+      // Not worked out when the figures a rule reads are not there: never priced on $0.
+      const priced = figures ?? figuresFor(h, rules, taxFigures);
+      if (!priced) continue;
       let results: RuleResult[];
       try {
-        results = evaluateOnce(h, rules, figures);
+        results = evaluateOnce(h, rules, priced);
       } catch (error) {
         // A year Jane has no IRS figures for has no findings.
         if (error instanceof NoTaxParamsError) continue;
@@ -123,7 +136,7 @@ export async function recordTaxFindings(
           // the person has just forgotten. The scan that follows the change writes the right ones.
           const load =
             reload ?? ((year: number) => loadTaxHousehold(userId, year, { client, now }));
-          const fresh = evaluateOnce(await load(h.taxYear), rules, figures);
+          const fresh = evaluateOnce(await load(h.taxYear), rules, priced);
           if (!sameVerdicts(verdicts, fresh)) return;
           const stored = await db.taxFindings.findMany({ where: { taxYear: h.taxYear } });
           const before = new Map(stored.map((row) => [row.ruleId, row]));

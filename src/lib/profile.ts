@@ -13,6 +13,7 @@ import { isFilingStatus } from "@/config/tax";
 import { loadFiling, mirrorFilingToProfile, saveToldFiling } from "@/lib/filing-status";
 import { markPrimerStale } from "@/lib/jane-agent/primer-store";
 import { loadTaxHouseholds } from "@/lib/tax-facts/load";
+import { loadTaxFigures } from "@/lib/tax-rule-figures";
 import { forgetToldRecord, syncRecord } from "@/lib/tax-facts/through";
 import { deletePreference, savePreference } from "@/lib/jane-agent/preferences";
 import { listFacts, toldFromFacts } from "@/lib/memory/facts";
@@ -296,6 +297,7 @@ async function loadProfileInputFrom(
 
   const onlyCard = accounts.filter((a) => a.type === "credit").length === 1;
   const taxHouseholds = await loadTaxHouseholds(userId, today, { client, now });
+  const taxFigures = await loadTaxFigures(userId, taxHouseholds, { client, now });
   return {
     today,
     transactions: transactions.map((t) => ({
@@ -379,6 +381,7 @@ async function loadProfileInputFrom(
     },
     healthPlan: healthPlanOf(healthPolicy),
     taxHouseholds,
+    taxFigures,
     fsaElectionCents: fsa
       ? fsa.perPayCents * (PAY_PERIODS[fsa.payFrequency as keyof typeof PAY_PERIODS] ?? 12)
       : null,

@@ -345,12 +345,23 @@ async function scanSuggestionsWork(
     db.suggestions.findMany(),
     answeredTopics(userId, client),
   ]);
-  const found = detected.filter((s) => !answered.has(s.topic));
+  // A card that took a year in its id (taxes:education_credit became taxes:education_credit:2026,
+  // step T14) is the same card: an answer to the old one counts for the new, so a person who said yes
+  // or no to it is not asked again, in any year.
+  const answeredKeys = new Set(
+    stored.filter((e) => e.status === "yes" || e.status === "no").map((e) => e.key),
+  );
+  const answeredBeforeYear = (id: string) => {
+    const unyeared = id.replace(/:\d{4}$/, "");
+    return unyeared !== id && answeredKeys.has(unyeared);
+  };
+  const found = detected.filter((s) => !answered.has(s.topic) && !answeredBeforeYear(s.id));
   // What the tax rule engine found is kept (tax roadmap T12): the verdicts, and which of them are
   // out as a card now. It never fails the scan.
   await recordTaxFindings(userId, input.taxHouseholds, new Set(found.map((s) => s.id)), {
     client,
     now,
+    taxFigures: input.taxFigures,
   });
   // What the scan saw is evidence for what Jane knows about the person (src/lib/memory/).
   if (learn) await learnFromData(userId, profile, input, { client, now });

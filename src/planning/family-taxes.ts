@@ -1,10 +1,11 @@
 import { federalParams, ownLawYear } from "@/config/tax-params";
 import { FAMILY_MIN_SAVING_CENTS, FAMILY_RULES } from "@/config/family-taxes";
 import { STATE_529 } from "@/config/college";
-import { DEPENDENT_CARE_CREDIT, EDUCATION_CREDITS, PAYROLL_TAX } from "@/config/tax-rates";
+import { DEPENDENT_CARE_CREDIT, PAYROLL_TAX } from "@/config/tax-rates";
 import type { FilingStatus } from "@/config/tax";
 import { NO_INCOME, estimateTaxes, type EstimateInput } from "@/planning/tax-estimate";
-import { careShare, phaseOut } from "@/planning/tax-savings";
+import { careShare } from "@/planning/tax-savings";
+import { aotcAmounts, llcAmounts } from "@/planning/tax-engine/rules/education";
 import { educationHeldWhy, type ResidencyKind } from "@/planning/tax-engine/residency-gate";
 import { residentTax } from "@/planning/tax-states";
 import { formatWholeDollars } from "@/lib/money";
@@ -307,29 +308,22 @@ export function educationChoice(input: {
   const base = input.estimate;
   if (input.tuitionCents <= 0) return null;
   const status = base.filingStatus;
-  const range =
-    status === "married_joint"
-      ? EDUCATION_CREDITS.phaseOut.married_joint
-      : EDUCATION_CREDITS.phaseOut.single;
   const agi = estimateTaxes(base).agiCents;
-  const r = FAMILY_RULES;
-  const aotcFull = Math.min(
-    EDUCATION_CREDITS.aotcMax,
-    Math.min(input.tuitionCents, r.aotcFirstCents) +
-      Math.round(
-        Math.max(0, Math.min(input.tuitionCents - r.aotcFirstCents, r.aotcSecondCents)) *
-          r.aotcSecondRate,
-      ),
-  );
-  const aotc = phaseOut(aotcFull, agi, range as [number, number]);
-  const refundable = Math.round(aotc * r.aotcRefundableShare);
-  const llc = phaseOut(
-    Math.round(
-      Math.min(input.tuitionCents, EDUCATION_CREDITS.llcCostLimit) * EDUCATION_CREDITS.llcRate,
-    ),
-    agi,
-    range as [number, number],
-  );
+  // The same arithmetic as the education rules (src/planning/tax-engine/rules/education.ts): one
+  // source for the card, the estimate and this comparison.
+  const p = federalParams(base.year);
+  const joint = status === "married_joint";
+  const { creditCents: aotc, refundableCents: refundable } = aotcAmounts(p, {
+    expensesCents: input.tuitionCents,
+    magiCents: agi,
+    joint,
+    refundable: true,
+  });
+  const { creditCents: llc } = llcAmounts(p, {
+    expensesCents: input.tuitionCents,
+    magiCents: agi,
+    joint,
+  });
   // The refundable 40% of the AOTC comes off even when there's no tax left.
   const withAotc =
     federal({ ...base, otherCreditsCents: (base.otherCreditsCents ?? 0) + aotc - refundable }) -

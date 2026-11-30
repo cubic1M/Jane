@@ -16,10 +16,6 @@ export const FAMILY_RULES = {
   halfYearMonths: 6,
   // American Opportunity Credit: the first four years of college, at least half-time.
   aotcYears: 4,
-  aotcFirstCents: 200_000,
-  aotcSecondCents: 200_000,
-  aotcSecondRate: 0.25,
-  aotcRefundableShare: 0.4,
 } as const;
 
 // A choice is brought up when its better side saves at least this much.

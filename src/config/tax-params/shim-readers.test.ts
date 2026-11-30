@@ -42,7 +42,7 @@ const KNOWN: readonly string[] = [
   "detectors/taxes.ts: DEPENDENT_CARE_CREDIT, HOME_OFFICE_SIMPLIFIED, PAYROLL_TAX",
   "lib/tax-decisions.ts: HOME_OFFICE_SIMPLIFIED",
   "planning/audit-records.ts: ITEMIZED",
-  "planning/family-taxes.ts: DEPENDENT_CARE_CREDIT, EDUCATION_CREDITS, PAYROLL_TAX",
+  "planning/family-taxes.ts: DEPENDENT_CARE_CREDIT, PAYROLL_TAX",
   "planning/health-taxes.ts: ITEMIZED",
   "planning/home-taxes.ts: HOME_OFFICE_SIMPLIFIED",
   "planning/obbba-deductions.ts: OBBBA_DEDUCTIONS, ROTH_CATCH_UP",

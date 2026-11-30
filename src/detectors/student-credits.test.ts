@@ -8,7 +8,7 @@ import { QUESTIONS } from "@/config/questions";
 import { bestQuestion, missingFacts } from "@/profile/questions";
 import { STUDENT_SHAPES, STUDENT_TODAY, inputFromStatements } from "./__fixtures__/student-walk";
 import { SAVERS_CREDIT_DETECTORS } from "./savers-credit";
-import { STUDENT_CREDIT_DETECTORS, phaseLeft } from "./student-credits";
+import { STUDENT_CREDIT_DETECTORS } from "./student-credits";
 import { runDetectors, type Suggestion } from "./index";
 
 // Credits a student commonly leaves unclaimed (suggest-taxes, 11-18): each rule applies, doesn't,
@@ -82,14 +82,6 @@ const passes = (s: Suggestion) => {
     expect(tellsThemToAct(t), t).toBe(false);
   }
 };
-
-describe("the phase-out", () => {
-  it("leaves all of a credit to the range's start, none from its end, a straight line between", () => {
-    expect(phaseLeft(8_000_000, [8_000_000, 9_000_000])).toBe(1);
-    expect(phaseLeft(8_500_000, [8_000_000, 9_000_000])).toBe(0.5);
-    expect(phaseLeft(9_000_000, [8_000_000, 9_000_000])).toBe(0);
-  });
-});
 
 describe("the education credits on tuition paid", () => {
   it("figures the American opportunity credit for a dependent undergraduate: on the parent's return", () => {

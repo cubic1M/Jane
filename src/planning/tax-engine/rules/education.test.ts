@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { federalParams, SUPPORTED_TAX_YEARS } from "@/config/tax-params";
 import { catalogueProblems } from "@/planning/tax-engine/catalogue";
@@ -16,31 +14,13 @@ import {
   refundableAllowed,
   repriceEducation,
 } from "@/planning/tax-engine/rules/education";
+import { repriceCredit } from "@/planning/tax-engine/credits";
 import { figureOf } from "@/planning/tax-engine/trace";
-import { ruleCaseProblems } from "@/tax-bench/rule-cases";
-import type { RuleCase } from "@/tax-bench/types";
+import { estimateTaxes, NO_INCOME, type EstimateInput } from "@/planning/tax-estimate";
 
-// The education rules (tax roadmap step T14). The bench cases (Publication 970's worked examples,
-// the roadmap's HE-5a to HE-5d and the edges of each condition) are in education-cases/, one file for
-// each year, and run through the engine here; the rules join the catalogue (and src/tax-bench's
-// coverage rule) with the estimate's wiring in the next pull request. The arithmetic and the
-// conditions are also checked by hand below.
-
-const casesOf = (year: number): RuleCase[] =>
-  JSON.parse(
-    readFileSync(join(__dirname, "education-cases", `${year}.json`), "utf8"),
-  ) as RuleCase[];
-
-describe.each(SUPPORTED_TAX_YEARS)("the education bench cases, %i", (year) => {
-  const cases = casesOf(year);
-  it("has a case for each rule", () => {
-    expect(cases.some((c) => c.ruleId === "aotc")).toBe(true);
-    expect(cases.some((c) => c.ruleId === "llc")).toBe(true);
-  });
-  it.each(cases.map((c) => [c.id, c] as const))("%s", (_id, c) => {
-    expect(ruleCaseProblems(c, EDUCATION_RULES).problems).toEqual([]);
-  });
-});
+// The education rules (tax roadmap step T14). The bench cases (Publication 970's worked examples, the
+// roadmap's HE-5a to HE-5d and the edges of each condition) are in src/tax-bench/rule-cases and run by the
+// coverage test; the arithmetic and the conditions are also checked by hand below.
 
 describe("the rules", () => {
   it("are a sound catalogue", () => {
@@ -335,5 +315,53 @@ describe("the conditions the review of this step tightened", () => {
     expect(again.highCents).toBe(125_000);
     expect(again.figure.cents).toBe(125_000);
     expect(again.figure.formula).toContain("at AGI 8500000");
+  });
+});
+
+describe("a what-if prices the credit again at its own income (T14)", () => {
+  const results = () => run([], 2026, 3_000_000);
+  const input = (wagesCents: number): EstimateInput => ({
+    year: 2026,
+    filingStatus: "single",
+    childrenUnder17: 0,
+    otherDependants: 0,
+    state: null,
+    income: { ...NO_INCOME, wagesCents, socialSecurityWagesCents: wagesCents },
+    studentLoanInterestCents: 0,
+    mortgageInterestCents: 0,
+    charityCents: 0,
+    medicalCents: 0,
+    otherStateLocalTaxCents: 0,
+    federalWithheldCents: 0,
+    federalEstimatedPaidCents: 0,
+    stateWithheldCents: 0,
+    stateEstimatedPaidCents: 0,
+    ruleResults: results(),
+  });
+  const aotc = (wagesCents: number) =>
+    estimateTaxes(input(wagesCents)).ruleCredits?.applied.find((a) => a.ruleId === "aotc");
+
+  it("at the income it was priced at, the estimate's credit is the rule's own amount", () => {
+    expect(aotc(3_000_000)?.amountCents).toBe(250_000);
+  });
+
+  it("at an income inside the phase-out it is the phase-out's share, as Form 8863 figures it", () => {
+    // AGI $85,000 is half way through $80,000 to $90,000: 0.500 x $2,500.
+    expect(aotc(8_500_000)?.amountCents).toBe(125_000);
+  });
+
+  it("at an income past the end it is nothing", () => {
+    const line = aotc(9_500_000);
+    expect((line?.nonrefundableUsedCents ?? 0) + (line?.refundableCents ?? 0)).toBe(0);
+  });
+
+  it("a verdict that cannot tell yet keeps its low end at $0 when priced again", () => {
+    const unknown = of(
+      run([{ key: "person.aotc_years_claimed", value: undefined as never }]),
+      "aotc",
+    );
+    expect(unknown.outcome).toBe("unknown");
+    expect(repriceCredit(unknown, federalParams(2026), 3_000_000).amount?.lowCents).toBe(0);
+    expect(repriceCredit(unknown, federalParams(2026), 3_000_000).amount?.highCents).toBe(250_000);
   });
 });

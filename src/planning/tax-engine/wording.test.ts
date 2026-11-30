@@ -61,6 +61,44 @@ const result = (
         },
 });
 
+describe("a condition the rule takes as met", () => {
+  it("is said on the card, for a real account and in demo advice", () => {
+    const r = {
+      ...rule("the American opportunity credit"),
+      assumes: "the student has no felony drug conviction",
+    };
+    for (const mode of ["real", "demo"] as const) {
+      const t = findingText(r, result("yes", { highCents: 250_000 }), mode)!;
+      expect(t.why).toContain("Jane assumes the student has no felony drug conviction.");
+      expect(t.why).not.toMatch(BANNED);
+    }
+  });
+});
+
+// A credit that goes on someone else's return (a dependent student's, T14).
+const forTheClaimer = (): ReturnType<typeof result> => {
+  const r = result("yes", { highCents: 250_000 });
+  return { ...r, amount: { ...r.amount!, claimant: "claiming_person" } };
+};
+
+describe("a credit that goes on someone else's return", () => {
+  for (const mode of ["real", "demo"] as const) {
+    it(`says whose return it goes on, hedged and not counted (${mode})`, () => {
+      const t = findingText(rule("the American opportunity credit"), forTheClaimer(), mode)!;
+      expect(t.title).toMatch(/may go on the return of whoever lists you as a dependent/);
+      expect(t.why).toContain("about $2,500");
+      expect(t.why).toContain("does not count it in your own estimate");
+      for (const text of texts(t)) {
+        expect(text).not.toMatch(BANNED);
+        if (mode === "real") expect(tellsThemToAct(text), text).toBe(false);
+      }
+      expect(t.headline.length).toBeLessThanOrEqual(HEADLINE_MAX);
+      expect(t.short.length).toBeLessThanOrEqual(SHORT_MAX);
+      if (mode === "demo") expect(t.why).toContain(DEMO_ADVICE_LABEL);
+    });
+  }
+});
+
 const texts = (t: NonNullable<ReturnType<typeof findingText>>) => [
   t.title,
   t.headline,
@@ -128,6 +166,19 @@ describe("a real account's texts (W-H and W-N)", () => {
     expect(t.why).toContain("Still needed: Your status for US tax; You study at least half time");
     expect(t.short).toContain("Jane can't tell yet");
     expect(t.title).not.toMatch(/\bmay fit\b/);
+  });
+
+  it("an unknown for a dependent's credit names the return it would go on, not the student's own", () => {
+    const base = result("unknown", { missing: missing("person.half_time") });
+    const t = findingText(
+      rule("the toy student credit"),
+      { ...base, amount: { ...base.amount!, claimant: "claiming_person" } },
+      "real",
+    )!;
+    expect(t.title).toContain("the return of whoever lists you as a dependent");
+    expect(t.why).toContain("the return of whoever lists you as a dependent");
+    expect(t.title).not.toMatch(/your 2026 return/);
+    for (const text of texts(t)) expect(text).not.toMatch(/\$/);
   });
 
   it("a no has no text", () => {

@@ -1,4 +1,4 @@
-import { CA_RENTERS_CREDIT, AOTC_FORM, SOURCES, TUITION_TIMING_FROM } from "@/config/student-taxes";
+import { CA_RENTERS_CREDIT, SOURCES, TUITION_TIMING_FROM } from "@/config/student-taxes";
 import { federalParams } from "@/config/tax-params";
 import { EDUCATION_CREDITS } from "@/config/tax-rates";
 import { formatCents, formatWholeDollars } from "@/lib/money";
@@ -22,6 +22,7 @@ import {
 } from "@/planning/student-tax";
 import { earnedIncomeCredit } from "@/planning/tax-estimate";
 import { RESIDENCY_NOTE, residentOnlyAllowed } from "@/planning/tax-engine/residency-gate";
+import { aotcAmounts, llcAmounts, phaseShare } from "@/planning/tax-engine/rules/education";
 import { yearInterest } from "@/planning/lender-interest";
 import { rateMonthsOf, type Profile } from "@/profile/build";
 import { stateMove } from "@/profile/home-state";
@@ -38,9 +39,8 @@ import { evidence, factEvidence, headlineOf, incomeYearOf, nameOf, nice, weakest
 const span = (profile: Profile) => `${profile.months} month${profile.months === 1 ? "" : "s"}`;
 const pct = (rate: number) => `${Math.round(rate * 100)}%`;
 // The share of a credit left over a phase-out range: all of it to `from`, none from `to`.
-export const phaseLeft = (agi: number, [from, to]: readonly [number, number]) =>
+const share = (agi: number, [from, to]: readonly [number, number]) =>
   agi <= from ? 1 : agi >= to ? 0 : (to - agi) / (to - from);
-const share = phaseLeft;
 
 // What a fact the person hasn't given yet does to the confidence: as sure as the rest, at most this,
 // with the reason said.
@@ -55,6 +55,12 @@ const educationCredit: Detector = {
   needs: ["enrollment", "claimed_as_dependent", "tax_residency", "age_25_plus"],
   detect({ profile, data }): Suggestion | null {
     const { facts } = profile;
+    // Retired for a person whose household record is loaded (every real account): the education rules
+    // (src/planning/tax-engine/rules/education.ts, step T14) give them this card, as taxes:education_
+    // credit:<year>, and the estimate, the card and the prior-return check share that one figure.
+    // This path stays only for a profile with no record (the sample people, who are never given the
+    // rule's card), priced with the same arithmetic.
+    if (data.taxHouseholds !== undefined) return null;
     // For residents only (IRS Pub. 519): held back until they've said they're a citizen or green
     // card holder. The question that settles it lists this card among what it decides.
     if (!residentOnlyAllowed(facts)) return null;
@@ -64,28 +70,22 @@ const educationCredit: Detector = {
     if (money.tuition.length === 0) return null;
     const paid = sumCents(money.tuition);
     const year = studentYearOf(data, facts, rateMonthsOf(profile));
-    const range =
-      status === "married_joint"
-        ? EDUCATION_CREDITS.phaseOut.married_joint
-        : EDUCATION_CREDITS.phaseOut.single;
+    const joint = status === "married_joint";
+    const range = joint
+      ? EDUCATION_CREDITS.phaseOut.married_joint
+      : EDUCATION_CREDITS.phaseOut.single;
+    const lawYear = lawYearOf(data.today);
+    const params = federalParams(lawYear);
     // A dependent's credit goes on the return of whoever claims them, and their income and filing
     // status set the phase-out, which Jane doesn't see: the student's own income says nothing of it.
     const dependent = dependentOf(facts) === "yes";
     // Their own income past the range still says nothing: that is no dependent's credit to show.
-    const own = share(year.agiCents, range);
-    if (own === 0) return null;
-    const left = dependent ? 1 : own;
+    if (phaseShare(year.agiCents, range) === 0) return null;
+    const priced = { expensesCents: paid, magiCents: dependent ? 0 : year.agiCents, joint };
+    const aotc = aotcAmounts(params, { ...priced, refundable: true }).creditCents;
+    const llc = llcAmounts(params, priced).creditCents;
     const enrollment = facts.enrollment.value;
     const undergrad = enrollment === "undergrad";
-    const aotc = Math.round(
-      (Math.min(paid, AOTC_FORM.firstCents) +
-        AOTC_FORM.secondRate *
-          Math.min(Math.max(0, paid - AOTC_FORM.firstCents), AOTC_FORM.secondCents)) *
-        left,
-    );
-    const llc = Math.round(
-      Math.min(paid, EDUCATION_CREDITS.llcCostLimit) * EDUCATION_CREDITS.llcRate * left,
-    );
     // A dependent's standard deduction counts a taxable fellowship as earned income (Pub. 501).
     const tax = federalTaxOf(
       year.agiCents,
@@ -99,8 +99,8 @@ const educationCredit: Detector = {
     // line 7): only someone known to be 24 or older counts on it (the credit has no upper age).
     const refundable = aotcRefundableAge(facts) === true;
     const aotcHere = refundable
-      ? Math.min(Math.round(aotc * (1 - AOTC_FORM.refundableShare)), tax) +
-        Math.round(aotc * AOTC_FORM.refundableShare)
+      ? Math.min(aotc - Math.round(aotc * params.aotc.value.refundableShare), tax) +
+        Math.round(aotc * params.aotc.value.refundableShare)
       : Math.min(aotc, tax);
     const llcHere = Math.min(llc, tax);
     // A dependent's credit goes on the return of whoever claims them: worth the whole credit there.
@@ -118,10 +118,10 @@ const educationCredit: Detector = {
         : "lifetime learning credit";
     const where = dependent
       ? `You said you're someone's dependent: then the credit goes on that person's return, not yours, for the tuition you paid.`
-      : `It lowers federal income tax owed${name === "American opportunity credit" ? (refundable ? `, and ${pct(AOTC_FORM.refundableShare)} of it is paid even with no tax owed` : "; its refundable part isn't paid to most full-time students under 24 with a living parent (Form 8863 instructions)") : ""}: about ${formatCents(tax)} of tax on your income at its pace, so ${formatCents(worth)} of it is yours to use.`;
+      : `It lowers federal income tax owed${name === "American opportunity credit" ? (refundable ? `, and ${pct(params.aotc.value.refundableShare)} of it is paid even with no tax owed` : "; its refundable part isn't paid to most full-time students under 24 with a living parent (Form 8863 instructions)") : ""}: about ${formatCents(tax)} of tax on your income at its pace, so ${formatCents(worth)} of it is yours to use.`;
     const aotcLine = undergrad
       ? ""
-      : ` If you're an undergraduate in your first four years, at least half time, the American opportunity credit is ${pct(1)} of the first ${formatWholeDollars(AOTC_FORM.firstCents)} and ${pct(AOTC_FORM.secondRate)} of the next ${formatWholeDollars(AOTC_FORM.secondCents)}: ${formatCents(aotc)} on what you paid.`;
+      : ` If you're an undergraduate in your first four years, at least half time, the American opportunity credit is ${pct(1)} of the first ${formatWholeDollars(params.aotc.value.firstCents)} and ${pct(params.aotc.value.secondRate)} of the next ${formatWholeDollars(params.aotc.value.secondCents)}: ${formatCents(aotc)} on what you paid.`;
     return suggestion("taxes", "education_credit", {
       title: dependent
         ? `The ${name} may come to up to ${formatCents(worth)} on the tuition you paid, on the return of whoever claims you`

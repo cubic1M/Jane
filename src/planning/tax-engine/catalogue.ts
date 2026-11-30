@@ -1,11 +1,12 @@
 import { SUPPORTED_TAX_YEARS } from "@/config/tax-params";
 import type { TaxRule } from "@/planning/tax-engine/rule";
+import { EDUCATION_RULES } from "@/planning/tax-engine/rules/education";
 
-// The registry of tax rules (tax roadmap 1.4, step T11). Empty until the credit steps (T14 to T19)
-// add theirs, one file each under src/planning/tax-engine/rules/; a rule is added to TAX_RULES here
+// The registry of tax rules (tax roadmap 1.4, step T11). The credit steps (T14 to T19) add theirs,
+// one file each under src/planning/tax-engine/rules/ (T14: education.ts); a rule is added to TAX_RULES here
 // and, if it is a credit, to CREDIT_ORDER. A rule with no bench case for each year it applies to
 // fails src/tax-bench/coverage.test.ts: no rule ships without a case.
-export const TAX_RULES: readonly TaxRule[] = [];
+export const TAX_RULES: readonly TaxRule[] = [...EDUCATION_RULES];
 
 // The form lines a credit lands on, in the order the return uses them (T13). Read at Form 1040 (2025)
 // and its instructions, and the Schedule 8812 instructions' Credit Limit Worksheet A, 2026-11-29:
@@ -31,7 +32,12 @@ export const CHILD_CREDIT_LINE: CreditLineId = "1040.19";
 // plain name for the "Credits Jane counted" line. Empty until the credit steps (T14 to T19) add
 // theirs; a credit rule with no entry here is never applied (creditOrderProblems says so).
 export type CreditLine = Readonly<{ ruleId: string; line: CreditLineId; label: string }>;
-export const CREDIT_ORDER: readonly CreditLine[] = [];
+export const CREDIT_ORDER: readonly CreditLine[] = [
+  // Form 8863 Part II line 19 goes on Schedule 3 line 3; the American opportunity credit's refundable
+  // part (Part I line 8, 1040 line 29) rides on the same rule's refundableCents.
+  { ruleId: "aotc", line: "schedule3.3", label: "American opportunity credit" },
+  { ruleId: "llc", line: "schedule3.3", label: "lifetime learning credit" },
+];
 
 const CREDIT_KINDS: readonly string[] = [
   "credit_nonrefundable",

@@ -242,16 +242,6 @@ export const CA_RENTERS_CREDIT = {
 
 // --- Education credits and student loans (the figures are in ./tax-rates.ts) -----------------------
 
-export const AOTC_FORM = {
-  // 100% of the first $2,000 of tuition and required books, 25% of the next $2,000; 40% of the
-  // credit is refundable (paid even with no tax owed).
-  firstCents: 200_000,
-  secondCents: 200_000,
-  secondRate: 0.25,
-  refundableShare: 0.4,
-  sources: ["pub970", "form8863"],
-} as const;
-
 // The earned income credit without children: from 25 to 64 at the year's end (./tax-rates.ts EITC has
 // the amounts). Earned income is wages and self-employment (Pub. 596); a fellowship isn't on that
 // list, though it is in AGI.

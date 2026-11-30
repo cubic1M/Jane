@@ -106,9 +106,9 @@ export type EstimateInput = {
   // The rule engine's verdicts for this year (src/planning/tax-engine, step T13), from a first pass of
   // this same estimate without credits (earnedIncomeCents, agiCents, tax before credits). The estimate
   // takes the credit rules' amounts in CREDIT_ORDER; absent or empty changes nothing. A what-if that
-  // re-runs the estimate on a changed income keeps these amounts as they were priced (the engine is
-  // async and this function is pure): fine for a delta between two runs, not for an income-sensitive
-  // credit near its phase-out. T14 decides whether what-ifs re-price (next batch).
+  // re-runs the estimate on a changed income prices an income-sensitive credit again at that run's
+  // AGI (T14: the education credits carry the plain data to do it, AmountResult.repricing); a verdict
+  // of "no" at the original income stays no.
   ruleResults?: readonly RuleResult[];
   // Spec step 219: the alternative minimum tax preference from ISOs exercised and held.
   amtPreferenceCents?: number;
@@ -634,7 +634,12 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
   // not limited by the tax.
   const line18 = ordinaryTax + amtResult.amtCents;
   const creditsAt = (end: CreditEnd) => {
-    const placed = placeRuleCredits(input.ruleResults ?? [], CREDIT_ORDER, end);
+    // Priced at this run's own AGI, so a what-if that changes income prices an income-sensitive
+    // credit (the education credits' phase-out) again (tax roadmap T14).
+    const placed = placeRuleCredits(input.ruleResults ?? [], CREDIT_ORDER, end, {
+      p: P,
+      magiCents: agi,
+    });
     const legacy = Math.min(input.otherCreditsCents ?? 0, clamp0(line18));
     const before = takeFromTax(placed.items.filter(beforeChildCredit), clamp0(line18) - legacy);
     const child = childCredits({

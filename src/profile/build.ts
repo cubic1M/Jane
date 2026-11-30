@@ -28,6 +28,7 @@ import type { WorthKind } from "@/detectors/contract";
 import type { Relief } from "@/config/disasters";
 import type { DraftFinding } from "@/planning/draft-return";
 import type { NeedPolicy } from "@/lib/insurance/need/types";
+import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
 import type { TaxHousehold } from "@/planning/tax-engine/facts";
 import { countyFromPayments, countyOf } from "@/planning/disasters";
 import { confidenceOf, evidenceText, type Source } from "./confidence";
@@ -281,6 +282,11 @@ export type ProfileInput = {
   // (defaultTaxYear of their day) and, from January to April, the calendar year just begun. Absent
   // when not loaded (the sample people).
   taxHouseholds?: Readonly<Record<number, TaxHousehold>>;
+  // What the credit rules are priced on, by tax year: the estimate's own AGI, earned income and tax
+  // before credits (src/lib/tax-rule-figures.ts), built for a year only when a rule reads them for
+  // that household. Absent when not loaded (the sample people); a year missing here, with a rule
+  // that reads them, means the estimate could not be made: the rule is not run (findings.ts).
+  taxFigures?: Readonly<Record<number, EvaluateOptions>>;
   // The latest credit score pulled (spec step 116), so detectors price loans by the same band
   // as the chat and the pages; null before a pull, absent when not loaded (the sample people).
   creditScore?: number | null;

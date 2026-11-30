@@ -44,7 +44,8 @@ import {
   loadToldSpouseItemizes,
   loadToldYesNo,
 } from "@/lib/tax-dependency";
-import { creditsCountedLines, ruleResultsFor } from "@/lib/tax-estimate-rules";
+import { creditsCountedLines, firstPassFigures, ruleResultsFor } from "@/lib/tax-estimate-rules";
+import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
 import { earnedIncomeHeldLine } from "@/planning/tax-engine/residency-gate";
 import { LOCAL_TAXES } from "@/config/tax-states";
 import {
@@ -129,6 +130,8 @@ export type TaxEstimateView = {
   w4: { step: W4Step; amountCents: number; changedOn: string } | null;
   // Spec step 122: what the estimate was worked out from, for what-ifs.
   input: EstimateInput;
+  // The AGI, earned income and tax before credits the credit rules were priced on.
+  ruleFigures: EvaluateOptions;
   // Spec step 165: where the person lived and worked in the year.
   residency: ResidencyView;
   keepRefundYear: number | null;
@@ -1060,6 +1063,9 @@ async function loadTaxEstimateFrom(
     assumptions,
     unconfirmed: profile.unconfirmed,
     input,
+    // What the credit rules price on (the first pass, before any credit): the scan prices their cards
+    // on the same figures the estimate used (src/lib/tax-rule-figures.ts).
+    ruleFigures: firstPassFigures(noCredits, input),
     residency,
     paychecks: {
       count: paychecks.filter((t) => t.date <= today).length,
