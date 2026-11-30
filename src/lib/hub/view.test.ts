@@ -372,7 +372,7 @@ describe("the area tiles", () => {
       "2 policies",
       "$8.4k",
       "$2k",
-      "$10k",
+      null,
       "1 of 2",
     ]);
     expect(tileOf(areas(), "taxes").caption).toBe("To pay, estimated");
@@ -413,7 +413,8 @@ describe("the area tiles", () => {
     const tiles = tilesView(
       areas({ ahead: { goals: [{ name: "Trip", percent: 40, onTrack: true }] } }),
     );
-    expect(tiles.map((t) => t.health)).toEqual(["good", "good", "good", "good", "good", "good"]);
+    // The investing tile has no figure of its own, so it has no health either.
+    expect(tiles.map((t) => t.health)).toEqual(["good", "good", "good", "good", null, "good"]);
   });
 
   it("ask for a look when a suggestion waits in the area, or a part of the score is weak", () => {

@@ -282,22 +282,10 @@
     "claudeScore": 85
   },
   {
-    "id": "inv-003.c.owner",
-    "text": "hey should i rebalance asap",
-    "answer": "No, there's nothing to rebalance right now. Your linked investment accounts show $0.00, so every part of the mix (US stocks, international stocks, bonds, cash) is at 0% against your Moderate targets of 40%, 20%, 35% and 5%. Rebalancing only matters once you hold investments that have drifted from th",
-    "claudeScore": 85
-  },
-  {
     "id": "inv-003.t.renter",
     "text": "shud i rebalence",
     "answer": "Not yet. Paying down your credit card comes first. You owe $1,940.20 on cards at up to 26.99% a year. That's costing you about $556.80 a year in interest. Every dollar you put on the card earns you that rate, and investments can't reliably match it. Your cash is $1,760.40, about 0.6 months of spendi",
     "claudeScore": 73
-  },
-  {
-    "id": "inv-005.owner",
-    "text": "am i diversified",
-    "answer": "I can't say, because no investment or retirement accounts are linked, so I see $0.00 invested. Your moderate-risk target mix would be 40% US stocks, 20% international stocks, 35% bonds and 5% cash. Your money is in checking, with $11,800.30 there now. If you hold investments somewhere else, linking ",
-    "claudeScore": 80
   },
   {
     "id": "lang-003.retiree",

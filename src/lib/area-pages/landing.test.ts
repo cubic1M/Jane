@@ -200,9 +200,7 @@ function problem(href: string, s?: Suggestion): string | null {
 describe("landing", () => {
   it("turns an old anchor into its node, and keeps everything else", () => {
     expect(landing("/taxes#withholding")).toBe("/taxes?focus=estimate:withholding");
-    expect(landing("/investments#backtests-heading")).toBe(
-      "/investments?focus=strategies:backtests",
-    );
+    expect(landing("/investments#returns-heading")).toBe("/investments?focus=done:returns");
     expect(landing("/taxes?focus=soon#plan")).toBe("/taxes?focus=soon#plan");
     expect(landing("/taxes/tags#checks")).toBe("/taxes/tags#checks");
     expect(landing("/insurance?need=life#options")).toBe("/insurance?need=life#options");

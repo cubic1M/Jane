@@ -2,8 +2,7 @@ import { sinceStatementNote } from "@/planning/since-statement";
 import { loadInvestingLeak } from "@/lib/investments/leak";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { ToolOutput } from "@/lib/ask/tools";
-import { GOALS, HORIZONS, RISK_LEVELS, type RiskLevel } from "@/config/investing";
-import { DEMO_ADVICE_LABEL } from "@/config/advice";
+import { GOALS, HORIZONS } from "@/config/investing";
 import { adviceMode } from "@/lib/advice-mode";
 import { feeYear } from "@/insights/investment-fees";
 import { loadFees } from "@/lib/investments/fees";
@@ -47,19 +46,6 @@ import { loadReview } from "@/lib/investments/review";
 import { profileOf } from "@/lib/investments/profile";
 import { profileSummary } from "@/planning/investor-profile";
 import { STAGE_AGES } from "@/config/retirement";
-import {
-  THEME_ALTERNATIVE_EVIDENCE,
-  THEME_EVIDENCE,
-  THEME_EVIDENCE_SOURCE,
-  themeConfidence,
-} from "@/config/theme-evidence";
-import {
-  THEME_HOLD_DAYS,
-  THEME_IDS,
-  THEME_SLICE_BY_LEVEL,
-  THEME_STOP_LOSS,
-  THEMES,
-} from "@/config/themes";
 import { formatExpenseRatio } from "@/lib/percent";
 import { chatToday } from "@/lib/today";
 import { toolAnswer } from "@/lib/ask/tools";
@@ -67,9 +53,6 @@ import { loadProfile } from "@/lib/profile";
 
 // Runs Claude's investment tools in Jane's chat (./tools.ts lists them): read-only, scoped
 // to the person, and every dollar figure recorded for the guardrails.
-
-const NEWS_THEMES_ONLY_NOTE =
-  "News themes are demo advice, for the demo bank's sample people only, so I can't show them for your real accounts.";
 
 export async function runInvestmentTool(
   userId: string,
@@ -842,39 +825,6 @@ export async function runInvestmentTool(
                 moreAYear: money(m.gainCents),
               })),
             },
-      });
-    }
-    case "news_themes": {
-      if (!(await adviceMode(userId, { client }))) return out({ note: NEWS_THEMES_ONLY_NOTE });
-      return out({
-        label: DEMO_ADVICE_LABEL,
-        source: THEME_EVIDENCE_SOURCE,
-        notAForecast: "A replay of past events, not a forecast.",
-        sliceByLevel: Object.fromEntries(
-          Object.entries(THEME_SLICE_BY_LEVEL).map(([l, share]) => [
-            RISK_LEVELS[Number(l) as RiskLevel].label,
-            `${Math.round((share ?? 0) * 100)}% of the practice portfolio at most`,
-          ]),
-        ),
-        exit: `Out after ${THEME_HOLD_DAYS} trading days, or sooner if it falls ${Math.round(THEME_STOP_LOSS * 100)}% from the buy.`,
-        themes: THEME_IDS.map((id) => {
-          const r = THEME_EVIDENCE[id];
-          return {
-            theme: THEMES[id].label,
-            fund: `${THEMES[id].ticker}: ${THEMES[id].fund}`,
-            what: THEMES[id].what,
-            risk: THEMES[id].risk,
-            offered: r.heldUp,
-            confidencePercent: r.heldUp ? themeConfidence(r) : null,
-            pastEvents: r.events,
-            beatTheMarket: r.hits,
-            averageAgainstTheMarketPoints: Math.round(r.averageExcess * 1000) / 10,
-            worstPercent: Math.round(r.worst * 1000) / 10,
-            alsoTested: THEME_ALTERNATIVE_EVIDENCE.filter((a) => a.theme === id).map(
-              (a) => `${a.ticker}: beat the market in ${a.hits} of ${a.events}`,
-            ),
-          };
-        }),
       });
     }
     case "crypto": {

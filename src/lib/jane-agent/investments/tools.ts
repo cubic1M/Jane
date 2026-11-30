@@ -206,13 +206,6 @@ export const INVESTMENT_TOOLS: Anthropic.Tool[] = [
       "The person's crypto, read-only from their exchanges and wallets: each connection with its source and when it was read, each asset's amount, price and value, the total and its share of everything invested. In demo advice mode, two flags: a share above about 5%, and exchange fees well above low-cost exchanges'. Jane never buys, sells or moves crypto, at any level: there's no way to, so never offer to.",
     input_schema: noInput,
   },
-  // Phase AW: the news themes the practice portfolio watches, and how each did before.
-  {
-    name: "news_themes",
-    description:
-      'The news themes Jane watches for the practice portfolio (demo advice mode only): each kind of event (a Middle East supply shock, a war, a market scare, a Fed rate cut, a chip boom), the fund it points to, and how that fund did on the theme\'s past events against the whole US market over about a month, with the confidence and whether Jane offers it (only the ones that held up are). Also the slice by level and when the idea gets out. For "what do you do when there\'s a war", "should I buy oil" or "what news do you watch". Always call the numbers a replay of the past, never a forecast, and say when a theme didn\'t hold up.',
-    input_schema: noInput,
-  },
   {
     name: "explainer",
     description:

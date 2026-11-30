@@ -144,7 +144,8 @@ describe("the hidden pages", () => {
       destination: "/loans",
       permanent: false,
     });
-    expect(hiddenRedirects()).toHaveLength(HIDDEN_PAGES.length);
+    // The hidden pages, and the two removed practice pages.
+    expect(hiddenRedirects()).toHaveLength(HIDDEN_PAGES.length + 2);
     // next.config.ts serves them.
     expect(await nextConfig.redirects?.()).toEqual(hiddenRedirects());
   });

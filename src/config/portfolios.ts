@@ -1,5 +1,3 @@
-import { THEMES } from "@/config/themes";
-
 // The tickers the market data layer (src/lib/market) loads and the sample market makes up. The
 // practice portfolios, their strategies and the strategy library that used these lists were
 // removed in the lean cut (2026-11-30); the market layer goes with the market-data cut.
@@ -11,9 +9,6 @@ export const PRACTICE_ETFS = {
   bonds: { ticker: "BND", name: "Total US Bond Market ETF" },
   cash: { ticker: "BIL", name: "1-3 Month Treasury Bill ETF" },
 } as const;
-
-// The funds the news themes buy (src/config/themes.ts).
-const THEME_FUNDS: readonly string[] = [...new Set(Object.values(THEMES).map((t) => t.ticker))];
 
 // Everything the market layer prices every day.
 export const PRACTICE_UNIVERSE: ReadonlySet<string> = new Set([
@@ -31,7 +26,6 @@ export const PRACTICE_UNIVERSE: ReadonlySet<string> = new Set([
   "MSFT",
   "NVDA",
   "TSLA",
-  ...THEME_FUNDS,
 ]);
 
 // Crypto, priced only on request, so they stay out of PRACTICE_UNIVERSE.
