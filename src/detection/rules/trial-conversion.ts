@@ -8,12 +8,16 @@ import {
   TRIAL_MIN_DAYS,
   TRIAL_MIN_FULL_CENTS,
 } from "@/config/detection";
+import { SPENDING_DETECTOR_RATES as S } from "@/config/detectors-spending";
 import { formatCents } from "@/lib/money";
+import { recurringCharges } from "../subscriptions";
 import { byDate, evidenceOf, inList, inLookback, merchantMatches } from "../helpers";
 import { merchantOf } from "../streams";
 import type { Candidate, DetectionTransaction } from "../types";
 import { daysBetween } from "../units";
 import type { Rule } from "./rule";
+
+const EVERYDAY = { primaries: S.everydayPrimaries, detailed: S.everydayDetailed };
 
 // A free or $1 trial that turned into a full charge: the merchant's first charge is
 // tiny, and the next one, days or weeks later, is the real price. Merchants often refund
@@ -26,6 +30,16 @@ export const trialConversion: Rule = (input) => {
     const merchant = merchantOf(t)?.key;
     if (merchant) groups.set(merchant, [...(groups.get(merchant) ?? []), t]);
   }
+
+  // The Subscriptions page's own rows (src/detection/subscriptions.ts), read once and only when a
+  // pair of charges looks like a trial: a card says a charge keeps coming only for a merchant that
+  // page lists (founder 11-30: "Your MasterClass trial turned into a $120.00 charge" while MasterClass
+  // was not on the page; the same rule the dock's trial card follows, src/detectors/recurring-source.ts).
+  let pageRows: ReturnType<typeof recurringCharges> | null = null;
+  const onThePage = (merchantKey: string, everyday: boolean) => {
+    pageRows ??= recurringCharges(input);
+    return pageRows.some((r) => r.merchantKey === merchantKey && (!everyday || r.subscription));
+  };
 
   return [...groups.keys()].sort().flatMap((merchantKey): Candidate[] => {
     const [start, full] = (groups.get(merchantKey) ?? []).sort(byDate);
@@ -45,6 +59,11 @@ export const trialConversion: Rule = (input) => {
     const subscriptionLike =
       inList(full.pfcDetailed, SUBSCRIPTION_CATEGORIES) ||
       merchantMatches(merchantKey, SUBSCRIPTION_MERCHANTS);
+    // An everyday shop (food, fares, convenience stores) is on the page only as a subscription.
+    const everyday =
+      EVERYDAY.primaries.includes(full.pfcPrimary ?? "") ||
+      EVERYDAY.detailed.includes(full.pfcDetailed ?? "");
+    if (!onThePage(merchantKey, everyday)) return [];
     return [
       {
         type: "trial_conversion",

@@ -213,6 +213,14 @@ describe("ChatGPT's Go plan beside Netflix's", () => {
       ...base,
       transactions: [
         ...base.transactions,
+        // A month earlier too: a card names only a charge that recurs, as the page lists it.
+        row(
+          "2026-10-12",
+          2_000,
+          "OPENAI *CHATGPT SUBSCR",
+          "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+          "ug-checking",
+        ),
         row(
           "2026-11-12",
           2_000,
@@ -268,6 +276,9 @@ describe("ChatGPT's Go plan beside Netflix's", () => {
   });
 });
 
+const monthBefore = (date: string) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
+
 describe("Netflix's plan with ads", () => {
   const netflix = (cents: number, date = "2026-11-16"): ProfileInput => {
     const base = undergrad();
@@ -275,6 +286,8 @@ describe("Netflix's plan with ads", () => {
       ...base,
       transactions: [
         ...base.transactions.filter((t) => !/NETFLIX/.test(t.description)),
+        // The month before too: a card names only a charge that recurs, as the page lists it.
+        row(monthBefore(date), cents, "NETFLIX.COM", "ENTERTAINMENT_TV_AND_MOVIES", "ug-checking"),
         row(date, cents, "NETFLIX.COM", "ENTERTAINMENT_TV_AND_MOVIES", "ug-checking"),
       ],
     };

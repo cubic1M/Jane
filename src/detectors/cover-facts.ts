@@ -19,7 +19,8 @@ import { addDays, daysBetween } from "@/lib/dates";
 import { dayLabel } from "@/lib/day-label";
 import { formatCents, formatWholeDollars } from "@/lib/money";
 import { formatRate } from "@/lib/percent";
-import type { ProfileTx } from "@/profile/build";
+import type { ProfileInput, ProfileTx } from "@/profile/build";
+import { recurringRowFor } from "./recurring-source";
 import { type Detector, suggestion } from "./contract";
 import {
   clip,
@@ -306,7 +307,7 @@ const cheaperTier: Detector = {
 // Each service paid lately that lists a cheaper plan, with what's paid and a year of the
 // difference: the card's figure is their sum, and Subscriptions, which the card opens, lists each
 // (src/app/subscriptions/page.tsx; debug 2, 11-22: the page showed none of them).
-export function cheaperPlansOf(data: { transactions: readonly ProfileTx[]; today: string }) {
+export function cheaperPlansOf(data: ProfileInput) {
   // "You pay $17.99" says what's paid now: not from statements that ended long ago. Seen lately
   // is counted back from where the data ends, as car cover's year is (gate C, debug 3, 11-19:
   // with no new lines the card went 46 days after the last charge, a day nothing named).
@@ -324,6 +325,9 @@ export function cheaperPlansOf(data: { transactions: readonly ProfileTx[]; today
       .sort((a, b) => b.date.localeCompare(a.date));
     const latest = charges[0];
     if (!latest || latest.date < since) return [];
+    // Only a charge the Subscriptions page lists as recurring: one charge says nothing about a
+    // year of the difference (the founder's 11-28 rule; findings gates, the "one Netflix charge" trap).
+    if (!recurringRowFor(data, latest, false)) return [];
     if (latest.amountCents <= Math.round(p.cents * CHEAPER_PLAN_TAX_ROOM)) return [];
     return [{ ...p, latest, count: charges.length, yearly: (latest.amountCents - p.cents) * 12 }];
   });

@@ -18,7 +18,7 @@ const at = (daysAgo: number, amountCents: number, overrides: Partial<DetectionTr
 
 describe("trial_conversion", () => {
   it("finds a $1 trial followed by a full charge", () => {
-    const [finding] = run(input({ transactions: [at(20, 100), at(6, 1_299)] }));
+    const [finding] = run(input({ transactions: [at(50, 100), at(36, 1_299), at(6, 1_299)] }));
 
     expect(finding).toMatchObject({
       type: "trial_conversion",
@@ -31,7 +31,16 @@ describe("trial_conversion", () => {
 
   it("is low confidence (not counted) for a merchant that isn't subscription-like", () => {
     const shop = { pfcPrimary: "GENERAL_MERCHANDISE", pfcDetailed: null, merchantName: "Shop" };
-    const [finding] = run(input({ transactions: [at(20, 0, shop), at(6, 2_500, shop)] }));
+    const [finding] = run(
+      input({
+        transactions: [
+          at(80, 0, shop),
+          at(58, 2_500, shop),
+          at(28, 2_500, shop),
+          at(0, 2_500, shop),
+        ],
+      }),
+    );
     expect(finding.confidence).toBe("low");
   });
 
