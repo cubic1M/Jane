@@ -7,6 +7,7 @@ import {
   PAYROLL_TAX,
 } from "@/config/tax-rates";
 import { federalParams, ownLawYear } from "@/config/tax-params";
+import { llcAmounts } from "@/planning/tax-engine/rules/education";
 import { formatWholeDollars } from "@/lib/money";
 import {
   estimateTaxes,
@@ -331,14 +332,11 @@ export function findTaxSavings(s: SavingsInput): TaxSaving[] {
   const tuition = s.tuition.reduce((sum, t) => sum + t.cents, 0);
   // Married filing separately can't take either education credit (Form 8863 instructions).
   if (tuition > 0 && s.residentOnlyAllowed === true && base.filingStatus !== "married_separate") {
-    const range = jointly
-      ? EDUCATION_CREDITS.phaseOut.married_joint
-      : EDUCATION_CREDITS.phaseOut.single;
-    const credit = phaseOut(
-      Math.round(Math.min(tuition, EDUCATION_CREDITS.llcCostLimit) * EDUCATION_CREDITS.llcRate),
-      s.estimate.agiCents,
-      range as [number, number],
-    );
+    const credit = llcAmounts(federalParams(s.year), {
+      expensesCents: tuition,
+      magiCents: s.estimate.agiCents,
+      joint: jointly,
+    }).creditCents;
     const payee = s.tuition[0].payee;
     out.push({
       key: "education_credit",

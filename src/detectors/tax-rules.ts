@@ -3,7 +3,7 @@ import { taxFactSpec } from "@/config/tax-facts";
 import { KEYS_OF_TOLD } from "@/lib/tax-facts/told";
 import { FACT_KEYS, type FactKey } from "@/profile/facts";
 import { TAX_RULES } from "@/planning/tax-engine/catalogue";
-import { DEFAULT_FIGURES, evaluateOnce } from "@/planning/tax-engine/findings";
+import { evaluateOnce, figuresFor } from "@/planning/tax-engine/findings";
 import { GATE_NEEDS } from "@/planning/tax-engine/gate";
 import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
 import type { RuleResult, TaxRule } from "@/planning/tax-engine/rule";
@@ -87,7 +87,6 @@ export type TaxRuleDetectorOptions = Readonly<{
 // The detectors for a set of rules (the catalogue's, in the app; toy rules, in tests).
 export function taxRuleDetectors(options: TaxRuleDetectorOptions = {}): Detector[] {
   const rules = options.rules ?? TAX_RULES;
-  const figures = options.figures ?? DEFAULT_FIGURES;
   return rules.flatMap((rule) => {
     const topic = rule.topic;
     if (!topic) return [];
@@ -100,7 +99,9 @@ export function taxRuleDetectors(options: TaxRuleDetectorOptions = {}): Detector
       detect(ctx: DetectorContext): Suggestion | null {
         const household = ctx.data.taxHouseholds?.[year];
         if (!household) return null;
-        const result = evaluateOnce(household, rules, figures).find((r) => r.ruleId === rule.id);
+        const priced = options.figures ?? figuresFor(household, rules, ctx.data.taxFigures);
+        if (!priced) return null;
+        const result = evaluateOnce(household, rules, priced).find((r) => r.ruleId === rule.id);
         if (!result) return null;
         return cardFor(rule, result, ctx.advice === true ? "demo" : "real");
       },

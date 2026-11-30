@@ -15,6 +15,7 @@ import {
 } from "@/config/tax";
 import { US_STATES } from "@/config/referrals";
 import { formPayer } from "./tax-documents";
+import { isTuitionPayment } from "./student-money";
 
 // The tax profile (spec step 118): what Jane needs to know for the person's taxes, worked
 // out from their transactions where it can be and asked where it can't. Pure.
@@ -71,6 +72,9 @@ export type FoundFacts = {
   // Who the household the person listed for insurance says they could claim (children under
   // 17, and older children), for them to confirm with one tap. Null with no household listed.
   dependants: { childrenUnder17: number; otherDependants: number; from: string } | null;
+  // Tuition paid to a school from the person's own accounts, by calendar year (T14): what the
+  // education credits' expenses are inferred from, until a 1098-T or an answer says otherwise.
+  tuitionPaid?: Readonly<Record<string, number>>;
 };
 
 // "2 children under 17 and 1 other dependant", for the found answer and the estimate.
@@ -143,11 +147,22 @@ export function findTaxFacts(input: {
       t.pfcDetailed !== null &&
       (CHILDCARE_HINT_CATEGORIES as readonly string[]).includes(t.pfcDetailed),
   );
+  const tuitionPaid: Record<string, number> = {};
+  for (const t of input.transactions)
+    if (
+      isTuitionPayment({
+        amountCents: t.amountCents,
+        description: t.description,
+        pfc: t.pfcDetailed,
+      })
+    )
+      tuitionPaid[t.date.slice(0, 4)] = (tuitionPaid[t.date.slice(0, 4)] ?? 0) + t.amountCents;
   return {
     income,
     state: stateOf(input),
     childrenHint: childcare || input.newBaby,
     dependants: dependantsFromHousehold(input.household ?? []),
+    tuitionPaid,
   };
 }
 

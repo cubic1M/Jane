@@ -35,6 +35,23 @@ export type StudentMoney = {
 const lineOf = (t: ProfileTx) => normalizeDescription(t.description).replace(/ DES:/g, " ");
 const isWage = (t: ProfileTx) => t.pfc === "INCOME_SALARY" || t.pfc === "INCOME_WAGES";
 
+// A payment to a school that is tuition (not campus housing): what an education credit is figured on.
+// One test for the student detectors and for the tax record's found facts (src/planning/tax-profile.ts),
+// so the two cannot disagree about what is tuition.
+export function isTuitionPayment(t: {
+  amountCents: number;
+  description: string;
+  pfc: string | null;
+}): boolean {
+  const line = normalizeDescription(t.description).replace(/ DES:/g, " ");
+  return (
+    t.amountCents >= TUITION_MIN_CENTS &&
+    SCHOOL_PAYER.test(line) &&
+    !CAMPUS_HOUSING.test(line) &&
+    (TUITION_WORDS.test(line) || t.pfc === "GENERAL_SERVICES_EDUCATION")
+  );
+}
+
 export function studentMoney(data: Pick<ProfileInput, "transactions" | "today">): StudentMoney {
   const year = Number(data.today.slice(0, 4));
   const rows = data.transactions.filter(
@@ -62,12 +79,7 @@ export function studentMoney(data: Pick<ProfileInput, "transactions" | "today">)
       schoolDeposits.length > 0 && schoolDeposits.every((t) => STIPEND_WORDS.test(lineOf(t))),
     schoolPay,
     wages: rows.filter((t) => t.amountCents < 0 && (isWage(t) || schoolPay.includes(t))),
-    tuition: toSchool.filter(
-      (t) =>
-        t.amountCents >= TUITION_MIN_CENTS &&
-        !CAMPUS_HOUSING.test(lineOf(t)) &&
-        (TUITION_WORDS.test(lineOf(t)) || t.pfc === "GENERAL_SERVICES_EDUCATION"),
-    ),
+    tuition: toSchool.filter((t) => isTuitionPayment(t)),
     loanPayments: rows.filter(
       (t) => t.amountCents > 0 && t.pfc === "LOAN_PAYMENTS_STUDENT_LOAN_PAYMENT",
     ),

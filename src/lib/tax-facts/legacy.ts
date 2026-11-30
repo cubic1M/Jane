@@ -304,6 +304,17 @@ export function foundRows(found: FoundFacts, taxYear: number, today: string): Le
       value: found.state.code,
       sourceRef: found.state.from,
     });
+  // What was paid to a school this tax year, seen in the accounts: a payment is the person's own
+  // money, so a scholarship that paid the school directly is not in it. A 1098-T or an answer
+  // outranks it (origin "answer" or "document" come first in the merge).
+  const tuition = found.tuitionPaid?.[String(taxYear)];
+  if (typeof tuition === "number" && tuition > 0)
+    facts.push({
+      ...base,
+      key: "edu.qualified_expenses_paid",
+      value: tuition,
+      sourceRef: "tuition payments in your accounts",
+    });
   const d = found.dependants;
   if (d)
     for (let i = 0; i < d.childrenUnder17 + d.otherDependants; i += 1)

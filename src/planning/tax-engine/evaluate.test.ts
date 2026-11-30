@@ -33,9 +33,12 @@ const STUDENT: FactSeed[] = [
 afterEach(() => vi.useRealTimers());
 
 describe("the real catalogue", () => {
-  it("is empty and sound until the credit steps add rules, and CREDIT_ORDER is a stub", () => {
-    expect(TAX_RULES).toEqual([]);
-    expect(CREDIT_ORDER).toEqual([]);
+  it("holds the education rules (T14) and is sound, with each credit placed in CREDIT_ORDER", () => {
+    expect(TAX_RULES.map((r) => r.id)).toEqual(["aotc", "llc"]);
+    expect(CREDIT_ORDER.map((e) => [e.ruleId, e.line])).toEqual([
+      ["aotc", "schedule3.3"],
+      ["llc", "schedule3.3"],
+    ]);
     expect(catalogueProblems(TAX_RULES)).toEqual([]);
     expect(creditOrderProblems(TAX_RULES)).toEqual([]);
     expect(catalogueProblems(TOY_RULES)).toEqual([]);

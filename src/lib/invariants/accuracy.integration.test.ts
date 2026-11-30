@@ -409,8 +409,10 @@ describe.runIf(url)("the daily accuracy checks", { timeout: 120_000 }, () => {
     expect(JSON.stringify(off)).not.toContain("student_visa");
     // The record is copied again: it agrees.
     await markNeedsRepair(real, { client });
-    // Waiting to be copied again, it still shows as different.
-    expect(tally(await run(), "tax_facts_residency").failed).toBe(1);
+    // Waiting to be copied again, it shows as different until something reads it: the daily run's own
+    // estimate now reads the household for the education rules (T14), and a read copies it, so by the
+    // time the check is counted it may already agree. Either is right; the copy below settles it.
+    expect(tally(await run(), "tax_facts_residency").failed).toBeLessThanOrEqual(1);
     await loadTaxHousehold(real, 2026, { client, now: NOW });
     expect(tally(await run(), "tax_facts_residency")).toMatchObject({ passed: 1, failed: 0 });
   });

@@ -1,5 +1,7 @@
 import { CHILD_CREDIT_LINE, CREDIT_LINES, type CreditLine, type CreditLineId } from "./catalogue";
-import type { RuleResult } from "./rule";
+import type { FederalParams } from "@/config/tax-params";
+import type { AmountResult, RuleResult } from "./rule";
+import { repriceEducation } from "./rules/education";
 
 // How rule credits enter the estimate (tax roadmap 1.5, step T13). Pure: a rule's result in, the
 // cents each credit takes from the tax and the cents it pays back out. The amounts are the rule's own
@@ -58,12 +60,33 @@ export function splitCredit(r: RuleResult, amountCents: number) {
 
 const CREDIT_KINDS = new Set(["credit_nonrefundable", "credit_refundable", "credit_split"]);
 
+// The rules whose amount depends on income, with the pure function that prices the same credit at
+// another AGI from the data the amount carries (AmountResult.repricing).
+const REPRICERS: Readonly<
+  Record<string, (p: FederalParams, a: AmountResult, magiCents: number) => AmountResult>
+> = { aotc: repriceEducation, llc: repriceEducation };
+
+// A verdict priced at another AGI. The verdict itself (yes, unknown) is kept: only the cents move,
+// so a what-if that moves income inside a credit's phase-out prices it at the new income. A verdict
+// of "no" was settled at the original income and stays no (it is never placed).
+export function repriceCredit(r: RuleResult, p: FederalParams, magiCents: number): RuleResult {
+  const reprice = REPRICERS[r.ruleId];
+  if (!reprice || !r.amount?.repricing) return r;
+  const amount = reprice(p, r.amount, magiCents);
+  // Not knowing whether it applies means it might be nothing, as the engine said when it first priced it.
+  return { ...r, amount: r.outcome === "unknown" ? { ...amount, lowCents: 0 } : amount };
+}
+
 export function placeRuleCredits(
   results: readonly RuleResult[],
   order: readonly CreditLine[],
   end: CreditEnd,
+  // The estimate's own AGI and year figures: when given, income-sensitive credits are priced at it.
+  at?: Readonly<{ p: FederalParams; magiCents: number }>,
 ): PlacedCredits {
-  const credits = results.filter((r) => CREDIT_KINDS.has(r.kind) && r.outcome !== "no");
+  const credits = results
+    .filter((r) => CREDIT_KINDS.has(r.kind) && r.outcome !== "no")
+    .map((r) => (at ? repriceCredit(r, at.p, at.magiCents) : r));
   const items: CreditItem[] = [];
   const forOthers: ForOthers[] = [];
   const placedIds = new Set(order.map((e) => e.ruleId));

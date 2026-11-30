@@ -21,6 +21,24 @@ export const DEFAULT_FIGURES: EvaluateOptions = {
   taxBeforeCreditsCents: NOT_ESTIMATED("tax_before_credits"),
 };
 
+// The figures a household's rules are priced on (T14): the estimate's own, per tax year, when the
+// scan built them (ProfileInput.taxFigures). A year with none, while a rule reads them for this
+// household (`relevant`), gets null: the verdict is not worked out rather than priced on $0, which
+// would show a credit to someone whose income ends it. With no figures supplied at all (the
+// pre-T13 callers and the engine's own tests) the stand-ins stand, as before.
+export function figuresFor(
+  h: TaxHousehold,
+  rules: readonly TaxRule[],
+  supplied: Readonly<Record<number, EvaluateOptions>> | undefined,
+): EvaluateOptions | null {
+  const given = supplied?.[h.taxYear];
+  if (given) return given;
+  if (supplied === undefined) return DEFAULT_FIGURES;
+  return rules.some((r) => r.years.includes(h.taxYear) && r.relevant?.(h) === true)
+    ? null
+    : DEFAULT_FIGURES;
+}
+
 // One entry per household object: a scan builds its households once, so the object is the key. The
 // results depend on the rules and figures too, so those are checked as well, and a different set
 // re-runs the engine rather than answering from the cache.

@@ -81,7 +81,7 @@ const FOOTER = "It is an estimate from your accounts and answers, not a tax retu
 // The facts the verdict used are not listed here (the page's "Why?" shows them, with where each came
 // from): the text names the rule, the year, the range, the source and what is still missing.
 export function findingText(
-  rule: Pick<TaxRule, "name" | "citation">,
+  rule: Pick<TaxRule, "name" | "citation" | "assumes">,
   result: Pick<RuleResult, "outcome" | "taxYear" | "missing" | "amount">,
   mode: FindingMode,
 ): FindingText | null {
@@ -113,6 +113,25 @@ export function findingText(
   // The verdict is yes: every condition holds on what Jane knows.
   const range = rangeText(lowCents, highCents);
   const more = waiting.length > 0 ? ` Still needed for the exact figure: ${listOf(waiting)}.` : "";
+  // A condition the rule takes as met and does not ask about (the felony drug conviction): said.
+  const assumed = rule.assumes ? ` Jane assumes ${rule.assumes}.` : "";
+  if (result.amount.claimant === "claiming_person") {
+    // A credit that goes on someone else's return (a dependent student's): said so, with their range,
+    // and not counted in this person's own estimate. Real accounts get a hedged fact; demo advice the
+    // same labelled.
+    return {
+      title: `${capFirst(name)} may go on the return of whoever lists you as a dependent`,
+      headline: fitting([`Note ${name} may go on their return`, "Note a tax credit may be theirs"]),
+      short: clipTo(
+        `If someone lists you as a dependent, ${name} for ${year} goes on their return: ${range} there.`,
+        SHORT_MAX,
+      ),
+      why:
+        `If someone else lists you as a dependent, ${name} for ${year} goes on their return, not ` +
+        `yours: it could be ${range} there ${source}. Jane does not count it in your own estimate.` +
+        `${more}${assumed} ${FOOTER}${demoLabel}`,
+    };
+  }
   if (mode === "demo") {
     // W-A: a recommendation, labelled.
     return {
@@ -125,7 +144,7 @@ export function findingText(
       short: clipTo(`Your answers fit ${name} for ${year}: ${range}.`, SHORT_MAX),
       why:
         `For ${year}, what you've told Jane and what it sees fit the conditions it checks for ${name}. ` +
-        `Worth checking on your return: it could be ${range} ${source}.${more} ${FOOTER}${demoLabel}`,
+        `Worth checking on your return: it could be ${range} ${source}.${more}${assumed} ${FOOTER}${demoLabel}`,
     };
   }
   // W-H: a hedged figure; the headline names none.
@@ -139,7 +158,7 @@ export function findingText(
     short: clipTo(`Your accounts and answers may fit ${name} for ${year}: ${range}.`, SHORT_MAX),
     why:
       `For ${year}, what you've told Jane and what it sees fit the conditions it checks for ${name}. ` +
-      `If they hold on your return, it could be ${range} ${source}.${more} ${FOOTER}`,
+      `If they hold on your return, it could be ${range} ${source}.${more}${assumed} ${FOOTER}`,
   };
 }
 

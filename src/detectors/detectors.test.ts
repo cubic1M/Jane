@@ -10,6 +10,7 @@ import { buildProfile } from "@/profile/build";
 import { inputFor } from "@/profile/sample";
 import { weakest } from "./helpers";
 import { MISSING_DETECTOR } from "./missing";
+import { TAX_RULE_DETECTORS } from "./tax-rules";
 import { formatReport, reportFor, runHarness } from "./harness";
 import { DETECTORS, detectorsFor, runDetectors } from "./index";
 
@@ -69,7 +70,11 @@ describe("the detector contract", () => {
       );
     }
     for (const d of DETECTORS) expect(ids.has(d.capability), d.capability).toBe(true);
-    const keys = DETECTORS.map((d) => `${d.capability}:${d.topic}`);
+    // The detectors the rule engine makes (src/detectors/tax-rules.ts) are one per rule and year, so
+    // they share a topic by design; every other detector has its own.
+    const keys = DETECTORS.filter((d) => !TAX_RULE_DETECTORS.includes(d)).map(
+      (d) => `${d.capability}:${d.topic}`,
+    );
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
