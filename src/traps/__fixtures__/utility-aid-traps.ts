@@ -113,23 +113,18 @@ const LIFELINE_SET: MadeSet = {
 
 // ---- cost:low_cost_internet ---------------------------------------------------------------------
 
-const planOf = (isp: string) => LOW_COST_INTERNET.plans.find((p) => p.isp === isp)!;
+const XFINITY_PRICE = LOW_COST_INTERNET.plans[0].priceCents;
 const internetEdge = () => edge(povertyLine(1, LOW_COST_INTERNET.incomeShare), ONE);
 const internet = (text: string, cents: number, from = 3) => bills(INTERNET, text, cents, from);
 // Everything this many days further back, so the newest statement is that old.
-const stale = (days: number): Have["transactions"] =>
-  monthly("chk", 4, 5_000, "COMCAST XFINITY 5521", INTERNET, days);
+const stale = (days: number) => monthly("chk", 4, 5_000, "COMCAST XFINITY 5521", INTERNET, days);
 
 const LOW_COST_INTERNET_SET: MadeSet = {
   fires: [
     person(
       "Xfinity at the plan line",
       "the most pay still under 200% of the poverty line",
-      () =>
-        earning(
-          internetEdge(),
-          internet("COMCAST XFINITY 5521", planOf("Xfinity").priceCents + 1_000),
-        ),
+      () => earning(internetEdge(), internet("COMCAST XFINITY 5521", XFINITY_PRICE + 1_000)),
       ONE,
     ),
     person(
@@ -149,7 +144,7 @@ const LOW_COST_INTERNET_SET: MadeSet = {
     person(
       "A bill already under the plan's price",
       "nothing to save",
-      () => earning(60_000, internet("COMCAST XFINITY 5521", planOf("Xfinity").priceCents - 1)),
+      () => earning(60_000, internet("COMCAST XFINITY 5521", XFINITY_PRICE - 1)),
       ONE,
     ),
     person(
