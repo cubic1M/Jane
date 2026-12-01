@@ -137,8 +137,8 @@ async function detectForWork(
       now,
     });
   }
-  // Silent first, and auto-off (gate 4): a card type registered as silent, or switched off by its
-  // people's answers, is computed and counted but not offered.
+  // Silent first, and held back by hand (gate 4): a card type registered as silent, or held back by a
+  // person's row, is computed (and counted if silent) but not offered.
   const live = await holdBack(kept, suggestionCardId, await cardsOff(client), {
     client,
     now,
@@ -587,7 +587,7 @@ export async function offeredToday(
     orderBy: { selectedOn: "desc" },
     select: { selectedOn: true },
   });
-  // A card type switched off by its answers, or registered silent, is not offered even if tonight's
+  // A card type held back by hand, or registered silent, is not offered even if tonight's
   // scan chose it before the switch (gate 4).
   const off = await cardsOff(client);
   const rows = (

@@ -39,8 +39,9 @@ export const OPS_EVENT_KINDS = {
   // A card type that is registered as silent (src/config/card-status.ts) was computed for someone and
   // not shown. The code is the card type; the count is how many would have seen it.
   card_silent: { label: "silent cards computed, not shown", urgent: false },
-  // A card type people kept answering "no" to switched itself off (src/lib/card-switch.ts).
-  card_switched_off: { label: "card types switched off by their answers", urgent: true },
+  // More than half of the last showings of a card type were answered "no": the team looks at it
+  // (src/lib/card-switch.ts). Nothing is hidden by this; a person may hold the type back by hand.
+  card_flagged: { label: "card types most people said no to", urgent: true },
 } as const;
 
 export type OpsEventKind = keyof typeof OPS_EVENT_KINDS;

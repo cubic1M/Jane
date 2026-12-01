@@ -7,11 +7,11 @@ vi.mock("@/lib/health", () => ({
 vi.mock("@/lib/error-alerts", () => ({ alertError: vi.fn(async () => true) }));
 vi.mock("@/lib/invariants/nightly", () => ({ runInvariants: vi.fn() }));
 vi.mock("@/lib/card-switch", () => ({
-  evaluateCardSwitches: vi.fn(async () => ({ switchedOff: [], checked: 0 })),
+  evaluateCardFlags: vi.fn(async () => ({ flagged: [], checked: 0 })),
 }));
 
 import { alertError } from "@/lib/error-alerts";
-import { evaluateCardSwitches } from "@/lib/card-switch";
+import { evaluateCardFlags } from "@/lib/card-switch";
 import { recordRun } from "@/lib/health";
 import { runInvariants } from "@/lib/invariants/nightly";
 import { GET } from "./route";
@@ -41,7 +41,7 @@ describe("GET /api/cron/invariants", () => {
     vi.mocked(runInvariants).mockResolvedValue(summary([]));
     const response = await call("Bearer cron-secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ people: 2, broken: [], cardsSwitchedOff: 0 });
+    expect(await response.json()).toEqual({ people: 2, broken: [], cardsFlagged: 0 });
     expect(recordRun).toHaveBeenCalledWith("invariants", expect.any(Function));
     expect(alertError).not.toHaveBeenCalled();
   });
@@ -55,13 +55,13 @@ describe("GET /api/cron/invariants", () => {
     );
   });
 
-  it("runs the card switch check after the invariants and counts what it switched off", async () => {
+  it("runs the card flag check after the invariants and counts what it flagged", async () => {
     vi.mocked(runInvariants).mockResolvedValue(summary([]));
-    vi.mocked(evaluateCardSwitches).mockResolvedValueOnce({
-      switchedOff: ["finding:trial_conversion"],
+    vi.mocked(evaluateCardFlags).mockResolvedValueOnce({
+      flagged: ["finding:trial_conversion"],
       checked: 3,
     });
     const response = await call("Bearer cron-secret");
-    expect(await response.json()).toEqual({ people: 2, broken: [], cardsSwitchedOff: 1 });
+    expect(await response.json()).toEqual({ people: 2, broken: [], cardsFlagged: 1 });
   });
 });

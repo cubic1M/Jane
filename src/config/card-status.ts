@@ -4,7 +4,7 @@
 // live. The id of a Finding card type is "finding:<type>" (finding:trial_conversion); of a suggestion
 // card "<capability>:<topic>" (subscriptions:price_increase).
 //
-// A type is also switched off by its own answers (src/lib/card-switch.ts); that is not a line here.
+// A type is also held back by a row a person sets after reading the flag (src/lib/card-switch.ts); that is not a line here.
 
 export type CardStatus = "live" | "silent";
 

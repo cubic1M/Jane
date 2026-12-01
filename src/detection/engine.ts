@@ -291,8 +291,8 @@ export async function runDetection(
     });
   }
 
-  // Silent first, and auto-off (gate 4): a card type registered as silent, or switched off by its
-  // people's answers, is computed and counted but not stored.
+  // Silent first, and held back by hand (gate 4): a card type registered as silent, or held back by a
+  // person's row, is computed (and counted if silent) but not stored.
   const candidates = await holdBack(checked, (c) => findingCardId(c.type), await cardsOff(client), {
     client,
     now,

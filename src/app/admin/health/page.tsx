@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { JOB_STALE_HOURS } from "@/config/health";
 import { healthReport } from "@/lib/health";
 import { chatModelLine } from "@/lib/chat-model-health";
-import { cardsOffLine } from "@/lib/card-switch";
+import { cardsFlagLine } from "@/lib/card-switch";
 import { opsCounts } from "@/lib/ops-alerts";
 import { requireAdmin } from "@/lib/session";
 import { AdminNav } from "../admin-nav";
@@ -17,9 +17,9 @@ async function Health() {
   const report = await healthReport(admin);
   const now = new Date();
   // Counts only, no one's data (src/lib/ops-alerts.ts); viewing the page is audit-logged above.
-  const [chatDown, cardsOff, opsDay, opsWeek] = await Promise.all([
+  const [chatDown, cardsFlag, opsDay, opsWeek] = await Promise.all([
     chatModelLine({ now }),
-    cardsOffLine(),
+    cardsFlagLine(),
     opsCounts(new Date(now.getTime() - 24 * 3_600_000), { now }),
     opsCounts(new Date(now.getTime() - 7 * 24 * 3_600_000), { now }),
   ]);
@@ -41,13 +41,13 @@ async function Health() {
         </p>
       )}
 
-      {cardsOff && (
+      {cardsFlag && (
         <p
           role="alert"
-          data-cards-off=""
+          data-cards-flag=""
           className="rounded-xl border-2 border-zinc-900 bg-zinc-100 px-4 py-3 font-semibold dark:border-zinc-100 dark:bg-zinc-900"
         >
-          {cardsOff}
+          {cardsFlag}
         </p>
       )}
 
