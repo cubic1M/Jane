@@ -561,6 +561,37 @@ describe.runIf(url)("deleting data against a real database", () => {
     expect(await client.account.count({ where: { id: account.id } })).toBe(0);
   });
 
+  // The partner connectors were removed; rows the old code wrote (a prepared manual payment, its
+  // consent, a queued job for it) are still deleted with the person.
+  it("takes the rows the removed connectors wrote: a prepared payment, its consent and a queued job", async () => {
+    const { userId } = await fullUser();
+    const action = await client.connectorAction.create({
+      data: {
+        userId,
+        connectorId: "manual_bill_pay",
+        kind: "pay_bill",
+        status: "awaiting_yes",
+        amountCents: 12_000,
+        summary: "Pay the bill yourself",
+        steps: [],
+        details: {},
+        fingerprint: "f",
+        idempotencyKey: `bill:${userId}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    const consent = await client.connectorConsent.create({
+      data: { userId, connectorId: "manual_bill_pay", scopes: [] },
+    });
+    const queued = await client.job.create({
+      data: { kind: "connector_execute", payload: { userId, actionId: action.id } },
+    });
+    await deleteAllData(userId, { client, api });
+    expect(await client.connectorAction.count({ where: { id: action.id } })).toBe(0);
+    expect(await client.connectorConsent.count({ where: { id: consent.id } })).toBe(0);
+    expect(await client.job.count({ where: { id: queued.id } })).toBe(0);
+  });
+
   it("treats an item Plaid no longer knows as removed", async () => {
     const { userId, itemId } = await fullUser();
     itemRemove.mockRejectedValue(plaidApiError("ITEM_NOT_FOUND"));

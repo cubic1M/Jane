@@ -156,6 +156,11 @@ const ownClaim = (job: Claimed) => ({
   attempts: job.attempts,
 });
 
+// Kinds whose code was removed: a row still queued under one is closed as done with a plain note,
+// never run, never retried and never counted as a failure.
+export const RETIRED_JOB_KINDS: readonly string[] = ["connector_execute"];
+const RETIRED = "retired: connectors removed";
+
 const PERSON_GONE = "The person is gone";
 // Prisma's code for a foreign key failure.
 const FOREIGN_KEY_ERROR = "P2003";
@@ -177,6 +182,13 @@ async function execute(
   handlers: Handlers,
   timeLeftMs?: number,
 ) {
+  if (RETIRED_JOB_KINDS.includes(job.kind)) {
+    await systemDb(WHY, client).job.updateMany({
+      where: ownClaim(job),
+      data: { status: "done", lastError: RETIRED },
+    });
+    return "done" as const;
+  }
   const handler = handlers[job.kind as JobKind];
   try {
     if (!handler) throw new Error(`Unknown job kind: ${job.kind}`);

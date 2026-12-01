@@ -47,6 +47,31 @@ describe.runIf(url)("the job queue against a real database", () => {
     expect(await job(id)).toMatchObject({ status: "done", attempts: 2 });
   });
 
+  it("retires a queued connector_execute job quietly: done, with a note, no run, no retry", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    // As the removed code wrote it (src/lib/connectors/pipeline.ts): ids only.
+    const row = await client.job.create({
+      data: {
+        kind: "connector_execute",
+        payload: { userId: "u-jobs", actionId: "old-action" },
+        runAt: at(0),
+        maxAttempts: JOB_MAX_ATTEMPTS,
+      },
+      select: { id: true },
+    });
+    ids.push(row.id);
+    const counts = await runDueJobs({ client, now: at(0), handlers: {}, userIds: ["u-jobs"] });
+    expect(counts.failed).toBe(0);
+    expect(await job(row.id)).toMatchObject({
+      status: "done",
+      lastError: "retired: connectors removed",
+    });
+    expect(err).not.toHaveBeenCalled();
+    // And it does not come back.
+    await runDueJobs({ client, now: at(60), handlers: {}, userIds: ["u-jobs"] });
+    expect(await job(row.id)).toMatchObject({ status: "done", attempts: 1 });
+  });
+
   it("runs a job and marks it done", async () => {
     const handler = vi.fn(async () => undefined);
     const id = await queue();

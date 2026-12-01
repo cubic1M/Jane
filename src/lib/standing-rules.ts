@@ -273,8 +273,42 @@ export async function undoApproval(
   const started = () =>
     new DecisionError("cannot_undo", "This can't be taken back anymore: the work has started.");
   if (!decision || ageHours > windowHours) throw started();
-  // A yes with no queued action (a do-it-yourself yes) has nothing to take back.
-  if (!decision.action || decision.action.status !== "queued") throw started();
+  if (!decision.action) {
+    // A yes a partner connector planned (the connectors were removed) has no queued action. Its
+    // old plan row, if one exists, is closed with a plain note and the undo completes: the rule
+    // goes back and the finding is shown again. A do-it-yourself yes has no plan: nothing to take back.
+    const plan = await db.connectorActions.findFirst({
+      where: { idempotencyKey: `finding:${decision.findingId}` },
+      select: { id: true, status: true },
+    });
+    if (!plan) throw started();
+    if (!["cancelled", "declined", "refused", "failed", "reversed"].includes(plan.status)) {
+      await db.connectorActions.updateMany({
+        where: { id: plan.id },
+        data: {
+          status: "cancelled",
+          note: "Taken back. The partner step no longer exists, so nothing was sent.",
+          finishedAt: now,
+        },
+      });
+    }
+    await db.transaction(async (tx) => {
+      await tx.decisions.updateMany({ where: { id: decision.id }, data: { undoneAt: now } });
+      await tx.findings.updateMany({
+        where: { id: decision.findingId, status: "approved" },
+        data: { status: "shown" },
+      });
+    });
+    await logAudit(
+      { type: "user", id: userId },
+      "decision_undone",
+      { type: "finding", id: decision.findingId },
+      { decision_id: decision.id, source, partner_step_removed: true },
+    );
+    await track(userId, "rule_approval_undone", {});
+    return;
+  }
+  if (decision.action.status !== "queued") throw started();
   const actionId = decision.action.id;
   await db.transaction(async (tx) => {
     // Only while still queued, so the team can't be mid-way through it.
