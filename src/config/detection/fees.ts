@@ -39,7 +39,7 @@ export const ISSUER_NAME =
 // charges are no bank fee, so a credit for one cancels none. Soft kinds (service, annual, paper statement)
 // are only a preference.
 export const FEE_WORD_KINDS: readonly (readonly [RegExp, string])[] = [
-  [/\b(?:interest|finance\s+charges?)\b/i, "BANK_FEES_INTEREST_CHARGE"],
+  [/\b(?:interest|finance[\s-]+charges?)\b/i, "BANK_FEES_INTEREST_CHARGE"],
   [/\blate\b/i, "BANK_FEES_LATE_FEES"],
   [/\b(?:overdraft|od fee)/i, "BANK_FEES_OVERDRAFT_FEES"],
   [/\b(?:nsf|insufficient|returned item)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],
