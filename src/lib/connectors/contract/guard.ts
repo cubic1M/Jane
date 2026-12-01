@@ -3,7 +3,6 @@
 export const CONTRACT_HOSTS = [
   // Method's Development (mocked data); its "Sandbox" is live data and is never on this list.
   "https://dev.methodfi.com",
-  "https://api-sandbox.dwolla.com",
   // SnapTrade has one host; only a test key is used against it (the run says so).
   "https://api.snaptrade.com",
   "https://broker-api.sandbox.alpaca.markets",

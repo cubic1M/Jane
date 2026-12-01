@@ -128,9 +128,9 @@ A body over the limit is refused on its `Content-Length` before it is read.
 Section C3. For each connector: its key names, `set` or `missing`, and whether its vendor's **test**
 environment accepts them (`yes (HTTP 404)`, `no (HTTP 401)`). It prints names and yes or no only, never
 a value. It calls only test hosts (`TEST_HOSTS` in `src/lib/connectors/env-check.ts`): Method's
-Development whatever `METHOD_ENV` says (Method's "Sandbox" is live data), Dwolla's Sandbox token,
+Development whatever `METHOD_ENV` says (Method's "Sandbox" is live data),
 Pinwheel's Sandbox with an account id that can't exist, and PostGrid only with a key starting `test_`.
-SnapTrade and Retell have one host for test and live keys, so they're checked by name only.
+SnapTrade has one host for test and live keys, so it is checked by name only.
 `--names` skips the calls. The names are held to `src/config` and `.env.example` by
 `env-check.test.ts`.
 
@@ -230,9 +230,6 @@ before it leaves (Method's production and its live-data "Sandbox" are not on it)
 - **Method** (Development): makes Method's documented test entity, verifies it the "bring your own"
   way, queues the five simulated liabilities, runs Connect, then reads through `methodHttp` and
   `methodReads`. Each run makes one test entity.
-- **Dwolla** (Sandbox): the adapter's token, then a $1.00 transfer between the Sandbox account's own
-  balance and bank through `createTransfer`, read through `transferStatus`, cancelled through
-  `cancelTransfer`.
 - **SnapTrade**: a test user, its read-only portal link and accounts through the adapter, then the user
   is deleted. Use a test key.
 - **PostGrid** (test key only) and **Pinwheel** (Sandbox): when their keys are set.
@@ -396,21 +393,6 @@ Pinwheel Link (its modal, and keeping the account from `account.added`); `payrol
 (open enrollment, the life and disability question) still use the demo stand-in only; found benefits
 stay after a revoke, as the person's own list.
 
-## Phone-plan prices from SaveOnPhone (keyless, for the team to check)
-
-`src/lib/saveonphone.ts` reads SaveOnPhone's public catalog (saveonphone.com/developers and its OpenAPI,
-read 2026-11-19: "Free access. No account or API key required."), on an admin's press of "Get phone plans
-from SaveOnPhone" on /admin/options. The search goes by price alone (`max_monthly_cents`, verified plans
-only, ten a page), so no person's data leaves Jane. Each plan is staged in `switch_options` as a plan for
-`phone`, **unreviewed**, so Jane compares it only after the team checks it, like any option. Its price is
-the higher of the first term's and the renewal's a month, a prepaid term counts as months committed,
-and the "gives up" line says new customers only, autopay, paid up front, and taxes and fees on top.
-The source is SaveOnPhone's page with its verification date, as their developer page asks. The sign-up
-link is the carrier's own page, never SaveOnPhone's affiliate link (no paid referrals). A plan read again
-is updated in place by its SaveOnPhone page, and a changed price or term clears its review. Terms:
-saveonphone.com/terms (updated 2026-08-23) say nothing against an app reading the public catalog. Public
-access is rate limited, so a 429 stops the read.
-
 ## Read connectors
 
 A read connector brings a person's data in from a partner and saves it where Jane already reads it,
@@ -446,22 +428,6 @@ environment.
 that asks for `soft_credit_pull` back from every real person, answering `needs_counsel`, even if
 `REAL_CONNECTORS` lists it. It opens only when counsel's sign-off is recorded there and the approved
 words are added as the connector's `consentText` (`soft-pull-lock.test.ts`).
-
-## A card's earn rates from CardSavvy (keyless)
-
-`src/lib/credit-cards/cardsavvy.ts` reads one card's terms from CardSavvy's public catalog (`get_card`
-on its MCP server, mcp.card-savvy.com/mcp, over Streamable HTTP; "no account is needed for the
-catalog"). It turns them into Jane's `CardProduct`: each kind of spending's rate valued as cash
-(CardSavvy's multiple times its point value: 3x at 1.5 cents is 450 basis points), and the fee. Jane's
-own `earnsCents` then works out what the person's spending earned with it. Only the card's name goes to
-CardSavvy; the spending stays in Jane. The label says it's CardSavvy's, with its verification date, as
-its terms ask. A card without a verification date, point value or base rate gives nothing. A card is
-looked up once a day at most, inside the 120 anonymous calls an hour. Terms (card-savvy.com/terms/api,
-updated 2026-07-30) allow showing its answers "within your own product or workflow, including for
-commercial purposes", and may ask for a written agreement for high volume. It identifies a card the
-person has, and picks no new card and applies for nothing. **Not wired in yet**: the cards feature runs
-only in demo advice mode (`creditCardPartnerFor`), where the demo bank's cards have made-up names
-CardSavvy can't know; it plugs into `CreditCardPartner.identify` when that feature opens to real cards.
 
 ## IRS transcripts (Chart), sandbox only
 
@@ -544,45 +510,3 @@ cancel) only ever points at the sandbox host. Not built: opening an account for 
 carries the person's government id, date of birth and identity documents: counsel and a design of its
 own) and the sweep enrollment call (described in Alpaca's blog, not its reference). The practice portfolio
 stays simulated money and never reaches these.
-
-## Money between a person's own accounts (Dwolla's Sandbox), sandbox only
-
-`dwollaSandboxPartner` (`src/lib/money-movement/dwolla/`) is a `MoneyMovementPartner` built from
-developers.dwolla.com (Create an application access token, Initiate, Retrieve and Cancel a transfer,
-Transfer Lifecycle, Testing in the Sandbox, read 2026-11-19). Only the Sandbox host
-(`DWOLLA_SANDBOX` in `src/config/money-movement.ts`) is in code; there is no production one, and
-`REAL_MONEY_MOVEMENT` stays false. `moneyPartnerFor` never returns it, so nobody's transfers reach it:
-tests and a founder's own Sandbox run pass it in as `partner`.
-
-The one-day undo stays in Jane's queue. Scheduling sends Dwolla nothing (the ref is `JANEQ-…`), and an
-undo before the day is Jane's alone. On the transfer's day `settleTransfers` releases it to Dwolla
-through the partner's `release`, with the queue ref as Idempotency-Key and correlationId, so a retry
-never makes a second one. After that an undo asks Dwolla to cancel, and is refused once Dwolla says
-processing began. A transfer completes when Dwolla says `processed`. Dwolla's Sandbox runs no ACH: a
-transfer stays `pending` until a Sandbox simulation processes it.
-
-Not built: a Dwolla Verified Customer for the person (their identity) and verified funding sources for
-each account (`fundingSource` maps them per account); payments to someone else (a bill); Dwolla's
-webhooks (signed with `X-Request-Signature-SHA-256` over the body alone, no timestamp), since the status
-is read on the transfer's day; marking a `failed` or `cancelled` transfer at Dwolla as failed in Jane.
-
-## The agent's phone calls in test (Retell)
-
-`src/lib/voice/retell/` puts Retell (docs.retellai.com, read 2026-11-19: Create Phone Call, Get Call,
-Secure the webhook, Post Call Extraction) behind the action agent's calls, in test only. With
-`VOICE_PROVIDER=retell_test` and `RETELL_API_KEY`, `RETELL_AGENT_ID` and `RETELL_FROM_NUMBER` set, an
-approved bill negotiation in simulated mode is called through Retell instead of the simulated job: always
-the simulated company's fiction number (`RETELL.simulatedCompanyNumber`, +1 202 555-0100, checked against
-the fiction range, toll-free excluded), the script and company as dynamic variables, the action's reply
-token as metadata, and `jane-<action id>` as Retell's idempotency key. Real companies stay uncalled:
-`callMode` is still off for real people in production. Trial people never reach Retell; the simulated job
-answers them.
-
-Retell's `call_analyzed` webhook (`POST /api/voice/retell`, `X-Retell-Signature: v=<ms>,d=<hex>`,
-HMAC-SHA256 with the API key over the raw body and v, within five minutes) gives the result to
-`handleCallResult` by that token. The test agent's post-call extraction says the outcome in Jane's words
-(`outcome`, `new_monthly_cents`, `offer`, `offer_monthly_cents`, `offer_contract_months`,
-`offer_fee_cents`); a failed dial is `no_answer`, and anything unclear needs a person. A fiction number
-answers nobody, so a test call ends as `no_answer` unless the simulated company is played by a number of
-its own (a Retell number with a second agent: a purchase, the founder's call).
-

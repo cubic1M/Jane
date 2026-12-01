@@ -10,8 +10,6 @@ import {
   SIGNWELL,
   SNAPTRADE,
 } from "@/config/connectors";
-import { DWOLLA_SANDBOX } from "@/config/money-movement";
-import { RETELL } from "@/config/retell";
 import { TEST_HOSTS, VENDOR_CHECKS, checkConnectorEnv, formatCheck } from "./env-check";
 
 // `npm run connectors:check` (section C3): names and yes or no only, test hosts only.
@@ -21,11 +19,9 @@ const keysOf = (vendor: string) => VENDOR_CHECKS.find((c) => c.vendor === vendor
 describe("connectors:check's key names", () => {
   it("are the names the adapters read", () => {
     expect(keysOf("Method")).toEqual([METHOD.apiKeyEnv, METHOD.webhookSecretEnv]);
-    expect(keysOf("Dwolla")).toEqual([DWOLLA_SANDBOX.keyEnv, DWOLLA_SANDBOX.secretEnv]);
     expect(keysOf("Pinwheel")).toEqual([PINWHEEL.apiSecretEnv]);
     expect(keysOf("PostGrid")).toEqual([POSTGRID.testApiKeyEnv, POSTGRID.webhookSecretEnv]);
     expect(keysOf("SnapTrade")).toEqual([SNAPTRADE.clientIdEnv, SNAPTRADE.consumerKeyEnv]);
-    expect(keysOf("Retell")).toEqual([RETELL.apiKeyEnv, RETELL.agentIdEnv, RETELL.fromNumberEnv]);
     expect(keysOf("Canopy")).toEqual([
       CANOPY.clientIdEnv,
       CANOPY.clientSecretEnv,
@@ -75,7 +71,7 @@ describe("connectors:check", () => {
     for (const host of hosts) expect(TEST_HOSTS).toContain(host);
     expect(hosts).toContain("https://dev.methodfi.com");
     expect(hosts.join(" ")).not.toMatch(
-      /production\.methodfi|api\.dwolla\.com|api\.getpinwheel|snaptrade|retell/,
+      /production\.methodfi|api\.dwolla\.com|api\.getpinwheel|snaptrade/,
     );
   });
 
