@@ -1,12 +1,14 @@
 import { PAY_APP_NAMES } from "@/config/costly-borrowing";
-import { BANK_FEE_CATEGORIES, FEE_REVERSAL_DAYS, PROCESSOR_FEE_PAYEE } from "@/config/detection";
+import { BANK_FEE_CATEGORIES, FEE_REFUND_WORDS, PROCESSOR_FEE_PAYEE } from "@/config/detection";
+import { netFeeCredits } from "./fee-credits";
 import { ANNUAL_FEE_WORDS, FEE_PACE_MIN_CHARGES } from "@/config/found-policies";
 
 // Bank fees in a year, the one definition (the brief's suggestion, the Today card's fees and
 // Jane's answer all use it): fees in the bank-fee categories over the last twelve months, not
 // a payment processor's. With under twelve months of data the figure is scaled up to a year and
 // said to be an estimate. A fee the bank gave back (the same amount, on the same account,
-// within FEE_REVERSAL_DAYS) doesn't count; other fee refunds come off the total. Pure.
+// within FEE_REVERSAL_DAYS, on or after it: src/planning/fee-credits.ts) doesn't count; a part credit
+// comes off the total. Pure.
 
 export type FeeTx = {
   date: string;
@@ -20,6 +22,17 @@ export type FeeTx = {
   // suggestion's to say. A card's own late fee is a fee on the card.
   onCash?: boolean;
 };
+
+// Money in that gives a fee back: in a bank-fee category or worded as a fee given back, and not a payment
+// processor's or a pay app's (their refunds are not this bank's).
+export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents">): boolean {
+  return (
+    t.amountCents < 0 &&
+    !PROCESSOR_FEE_PAYEE.test(t.description) &&
+    !PAY_APP_NAMES.test(t.description) &&
+    (BANK_FEE_CATEGORIES.includes(t.pfc as never) || FEE_REFUND_WORDS.test(t.description))
+  );
+}
 
 // A fee the bank itself charged, of the bank-fee categories.
 export function isBankFee(t: Pick<FeeTx, "description" | "pfc" | "onCash">): boolean {
@@ -82,42 +95,36 @@ export function bankFeesByAccount(
   transactions: readonly FeeTx[],
   monthsOfData: Months,
 ): AccountFees[] {
-  const inFees = transactions.filter(isBankFee);
-  const refunds = inFees.filter((t) => t.amountCents < 0);
-  const used = new Set<FeeTx>();
-  const reversed = (fee: FeeTx) => {
-    const back = refunds.find(
-      (r) =>
-        !used.has(r) &&
-        r.amountCents === -fee.amountCents &&
-        // On the same account, in any bank-fee category: a bank files its "FEE REVERSAL" line under
-        // its own category, not always the fee's, so pairing by category made one upload's $34 fee
-        // given back read $102 a year in one bank's layout and $34 in another (gate B).
-        r.accountId === fee.accountId &&
-        daysApart(fee.date, r.date) <= FEE_REVERSAL_DAYS,
-    );
-    if (back) used.add(back);
-    return Boolean(back);
-  };
-  const fees = inFees.filter((t) => t.amountCents > 0).filter((fee) => !reversed(fee));
-  // Other refunds of fees (part of one, or one we can't pair) still come off.
-  const unpaired = refunds.filter((r) => !used.has(r));
+  // A credit is set against the fee it was for: same account, on or after it, within FEE_REVERSAL_DAYS,
+  // in any bank-fee category or worded as a fee given back (a bank files its "FEE REVERSAL" line under its
+  // own category, not always the fee's: pairing by category made one upload's $34 fee given back read $102
+  // a year in one bank's layout and $34 in another, gate B). A fee given back whole is not paid; a part
+  // credit comes off the oldest fee still owing; a credit no fee can take is no fee's refund (walker
+  // 12-01: a February credit cancelled an unpaid November fee).
+  const net = netFeeCredits(
+    transactions.filter((t) => t.amountCents > 0 && isBankFee(t)),
+    transactions.filter(givesFeeBack),
+  ).filter((x) => x.leftCents > 0);
+  const fees = net.map((x) => x.fee);
+  const unpaired = net.flatMap((x) => x.credits);
   return [...new Set(fees.map((t) => t.accountId))].sort().flatMap((account) => {
     const months = Math.min(
       12,
       Math.max(1, typeof monthsOfData === "number" ? monthsOfData : monthsOfData(account)),
     );
-    const own = fees.filter((t) => t.accountId === account);
+    const rows = net.filter((x) => x.fee.accountId === account);
+    const own = rows.map((x) => x.fee);
     const given = unpaired.filter((r) => r.accountId === account);
     const back = given.reduce((s, r) => s - r.amountCents, 0);
     const seen = own.reduce((s, t) => s + t.amountCents, 0) - back;
     if (seen <= 0) return [];
     // A card's annual fee comes once a year, so it counts once, not scaled up with the rest.
+    // What is still owed of it, after a part credit.
     const yearly = Math.min(
       seen,
-      own
-        .filter((t) => ANNUAL_FEE_WORDS.test(t.description))
-        .reduce((s, t) => s + t.amountCents, 0),
+      rows
+        .filter((x) => ANNUAL_FEE_WORDS.test(x.fee.description))
+        .reduce((s, x) => s + x.leftCents, 0),
     );
     // One fee isn't a pace: it counts once (FEE_PACE_MIN_CHARGES).
     const paced =
@@ -153,9 +160,4 @@ export function bankFeesYear(
       .flatMap((a) => a.lines)
       .sort((a, b) => b.date.localeCompare(a.date) || b.amountCents - a.amountCents),
   };
-}
-
-// Whole days between two YYYY-MM-DD dates, either order.
-function daysApart(a: string, b: string): number {
-  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 }

@@ -34,6 +34,7 @@ import {
   PAUSE_GAP_MULTIPLE,
   PAUSE_MAX_SKIPPED,
   BIWEEKLY_GAP_DAYS,
+  BIWEEKLY_JITTER_DAYS,
   DAYS_PER_YEAR,
   PAUSE_MIN_REGULAR_GAPS,
   FIXED_PRICE_SUBSCRIPTION_MAX_STEP,
@@ -65,6 +66,8 @@ export type Stream = {
   priorCount: number;
   // Latest amount at the stream's frequency for a year; null if the frequency is unknown.
   annualCostCents: number | null;
+  // The charges a year that figure counts (chargesPerYear): the price-rise card's yearly figure uses it too.
+  chargesPerYear: number | null;
   pfcPrimary: string | null;
   pfcDetailed: string | null;
   active: boolean;
@@ -89,22 +92,35 @@ function priorStats(charges: DetectionTransaction[]) {
   };
 }
 
-// Every two weeks is gaps of 13 to 16 days; a plan that comes every 15 days comes 24.3 times a year,
-// not 26. For that cadence the year is the charges' own median gap (the page, the card and the
-// checker all read this one figure); every other cadence keeps its frequency's count.
-function pacedCost(
-  amountCents: number,
+// Charges a year, the one count the page, the finding, the card, the price-rise figure and the checker
+// all read, for a stream found here or reported by the bank. Every cadence keeps its frequency's count,
+// except every two weeks (gaps of 13 to 16 days): a plan that comes every 15 days comes 24.3 times a
+// year, not 26, so there it is the charges' own median gap, unless the gaps straddle 14 and none is more
+// than BIWEEKLY_JITTER_DAYS from it (gaps of 13 and 14 in turn are a two-week plan: 26).
+export function chargesPerYear(
   frequency: Frequency | null,
-  medianGapDays: number,
+  gapsDays: readonly number[],
 ): number | null {
-  if (frequency === "BIWEEKLY" && medianGapDays > 0 && medianGapDays !== BIWEEKLY_GAP_DAYS) {
-    return Math.round((amountCents * DAYS_PER_YEAR) / medianGapDays);
-  }
-  return annualCost(amountCents, frequency);
+  if (!frequency) return null;
+  if (frequency !== "BIWEEKLY" || gapsDays.length === 0) return CHARGES_PER_YEAR[frequency];
+  const [shortest, longest] = [Math.min(...gapsDays), Math.max(...gapsDays)];
+  const twoWeeks =
+    shortest <= BIWEEKLY_GAP_DAYS &&
+    longest >= BIWEEKLY_GAP_DAYS &&
+    BIWEEKLY_GAP_DAYS - shortest <= BIWEEKLY_JITTER_DAYS &&
+    longest - BIWEEKLY_GAP_DAYS <= BIWEEKLY_JITTER_DAYS;
+  const usual = median([...gapsDays]);
+  return twoWeeks || usual <= 0 ? CHARGES_PER_YEAR[frequency] : DAYS_PER_YEAR / usual;
 }
 
-function annualCost(amountCents: number, frequency: Frequency | null): number | null {
-  return frequency ? amountCents * CHARGES_PER_YEAR[frequency] : null;
+// The days between a stream's charge days, oldest first.
+function gapsOf(charges: readonly DetectionTransaction[]): number[] {
+  const days = [...new Set(charges.map((c) => c.date))].sort();
+  return days.slice(1).map((d, i) => daysBetween(days[i]!, d));
+}
+
+function yearOf(amountCents: number, perYear: number | null): number | null {
+  return perYear === null ? null : Math.round(amountCents * perYear);
 }
 
 // A box sold by subscription (SUBSCRIPTION_BOX_MERCHANTS), by its merchant or its charges' words:
@@ -218,6 +234,8 @@ export function fromPlaidStream(
   const frequency = isFrequency(stream.frequency) ? stream.frequency : null;
   const transfer = (stream.pfcPrimary ?? "").startsWith("TRANSFER_");
   const own = transfer ? chargesCategory(charges) : null;
+  // The bank's frequency, paced by the charges' own gaps as our own detection does (chargesPerYear).
+  const plaidPace = chargesPerYear(frequency, gapsOf(charges));
   return {
     key: `merchant:${merchantKey}`,
     merchant:
@@ -230,7 +248,8 @@ export function fromPlaidStream(
     charges,
     lastAmountCents: stream.lastAmountCents,
     ...priorStats(charges),
-    annualCostCents: annualCost(stream.lastAmountCents, frequency),
+    annualCostCents: yearOf(stream.lastAmountCents, plaidPace),
+    chargesPerYear: plaidPace,
     // Plaid's stream can call itself an account transfer while its charges are a phone bill, rent
     // or a loan payment (debug 2, sweep 8, Plaid sandbox + loans, 11-19: Bills said "Nothing
     // expected in the next month yet" while the same page's low point took T-Mobile, rent, Nelnet
@@ -402,6 +421,9 @@ function detectRun(charges: DetectionTransaction[], asOf: string): Stream | null
   const merchant = merchantOf(last);
   if (!merchant) return null;
   const usualGap = median(gaps);
+  const pace = fourWeekly(run, frequency)
+    ? FOUR_WEEKLY_CHARGES_PER_YEAR
+    : chargesPerYear(frequency, gapsOf(run));
   return {
     key: `merchant:${merchant.key}`,
     merchant: last.merchantName ?? merchant.name,
@@ -410,9 +432,8 @@ function detectRun(charges: DetectionTransaction[], asOf: string): Stream | null
     charges: run,
     lastAmountCents: last.amountCents,
     ...priorStats(run),
-    annualCostCents: fourWeekly(run, frequency)
-      ? last.amountCents * FOUR_WEEKLY_CHARGES_PER_YEAR
-      : pacedCost(last.amountCents, frequency, usualGap),
+    annualCostCents: yearOf(last.amountCents, pace),
+    chargesPerYear: pace,
     pfcPrimary: mostCommon(run.map((c) => c.pfcPrimary)),
     pfcDetailed: mostCommon(run.map((c) => c.pfcDetailed)),
     active: daysBetween(last.date, asOf) <= usualGap * ACTIVE_WITHIN_INTERVALS,
@@ -516,7 +537,8 @@ function yearlyStream(
     charges: [plan],
     lastAmountCents: plan.amountCents,
     ...priorStats([plan]),
-    annualCostCents: annualCost(plan.amountCents, "ANNUALLY"),
+    annualCostCents: plan.amountCents * CHARGES_PER_YEAR.ANNUALLY,
+    chargesPerYear: CHARGES_PER_YEAR.ANNUALLY,
     pfcPrimary: plan.pfcPrimary,
     pfcDetailed: plan.pfcDetailed,
     // Inside the lookback, so within a year: not due again yet.

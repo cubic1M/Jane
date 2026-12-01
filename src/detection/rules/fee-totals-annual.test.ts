@@ -39,7 +39,9 @@ describe("a fee finding with an annual fee and a refund", () => {
       ]),
     ).filter((c) => c.type === "bank_fees");
     expect(finding?.amountCents).toBe(4500);
-    expect(finding?.annualSavingsCents).toBe(4500);
+    // The $60 back comes off the annual fee (the oldest): $35 of it is still owed, once, and the two $5
+    // late fees are paced over the data's months (#2480: it was read as the whole refund off the pace).
+    expect(finding?.annualSavingsCents).toBe(3500 + 1000 * 6);
   });
 
   it("still paces the fees beyond the annual fee", () => {
