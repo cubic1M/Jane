@@ -197,9 +197,10 @@ async function merchantIsSensitive(
   client: PrismaClient,
 ): Promise<boolean> {
   if (!/\p{L}/u.test(key)) return true;
-  const listed = await systemDb("Merchants are shared reference data, no one's own", client)
-    .merchant.findUnique({ where: { key }, select: { name: true, aliases: true } })
-    .catch(() => null);
+  const listed = await systemDb(
+    "Merchants are shared reference data, no one's own",
+    client,
+  ).merchant.findUnique({ where: { key }, select: { name: true, aliases: true } });
   const text = [key, name ?? "", listed?.name ?? "", ...(listed?.aliases ?? [])].join(" ");
   const plain = text.normalize("NFKC").replace(/[^\p{L}\p{N}']+/gu, " ");
   return sensitiveCategory(text) !== null || sensitiveCategory(plain) !== null;
@@ -224,9 +225,10 @@ export async function writeRecordFact(
   // Nothing is stored about a merchant in a sensitive category (health, religion, politics, sexual
   // orientation, ethnicity, immigration): the sheet still fills and asks each time. Decided here for
   // every write about a merchant, whatever the caller passed.
+  const merchantKey = input.subject.kind === "merchant" ? input.subject.key : null;
   if (
-    input.subject.kind === "merchant" &&
-    (await merchantIsSensitive(input.subject.key, input.merchantName, client))
+    merchantKey !== null &&
+    (await guarded(() => merchantIsSensitive(merchantKey, input.merchantName, client)))
   ) {
     return refuse("sensitive");
   }
@@ -246,6 +248,17 @@ export async function writeRecordFact(
   const asOf = new Date(`${await todayOf(userId, { client, now })}T00:00:00Z`);
   const subjectKey = subjectKeyOf(input.subject);
   const origin = input.origin;
+  // The key and the area, never the subject or the value. Written INSIDE the person's transaction,
+  // after the write and before it commits: if the audit log cannot take the entry the whole save is
+  // rolled back, so a saved fact is never without its entry (an entry whose commit then fails is the
+  // harmless extra).
+  const audit = () =>
+    logAudit(
+      { type: "user", id: userId },
+      "record_fact_saved",
+      { type: "user", id: userId },
+      { key, area: spec.area },
+    );
   const result = await personTransaction(
     userId,
     async (tx) => {
@@ -262,6 +275,7 @@ export async function writeRecordFact(
       };
       if (held) {
         await tx.recordFact.update({ where: { id: held.id }, data });
+        await audit();
         return "replaced" as const;
       }
       const inArea = await tx.recordFact.count({ where: { userId, area: spec.area } });
@@ -277,18 +291,11 @@ export async function writeRecordFact(
           ...data,
         },
       });
+      await audit();
       return "created" as const;
     },
     client,
   ).catch(failed);
   if (result === "cap") return refuse("cap");
-  // The key and the area, never the subject or the value. A failure here reaches the caller; the
-  // value is saved, and saving it again replaces it and records it.
-  await logAudit(
-    { type: "user", id: userId },
-    "record_fact_saved",
-    { type: "user", id: userId },
-    { key, area: spec.area },
-  );
   return { ok: true, outcome: result };
 }

@@ -503,6 +503,30 @@ describe.runIf(url)("the record's store", () => {
     });
   });
 
+  it("stores nothing, and fails, when the merchant directory cannot be read", async () => {
+    const userId = await person();
+    const broken = new Proxy(client, {
+      get: (target, name, receiver) =>
+        // The directory is read through the system client, which is built with $extends.
+        name === "$extends"
+          ? () => ({ merchant: { findUnique: () => Promise.reject(new Error("directory down")) } })
+          : Reflect.get(target, name, receiver),
+    });
+    await expect(
+      writeRecordFact(
+        userId,
+        {
+          key: "merchant.account_email",
+          subject: merchant("streamflix"),
+          value: "priya@example.com",
+          origin: "told",
+        },
+        { client: broken, now: NOW },
+      ),
+    ).rejects.toThrow("record store failed");
+    expect(await rows(userId)).toEqual([]);
+  });
+
   it("fails with a plain error that holds neither the subject nor the value", async () => {
     const userId = await person();
     const itemId = await bank(userId);
@@ -568,7 +592,7 @@ describe.runIf(url)("the record's store", () => {
       expect(lines()).toEqual([]);
     });
 
-    it("fails the save when the entry cannot be written, and the retry records it", async () => {
+    it("saves nothing when the entry cannot be written, and the retry saves and records it", async () => {
       const userId = await person();
       vi.mocked(logAudit).mockRejectedValueOnce(new Error("audit log down"));
       const save = () =>
@@ -582,11 +606,44 @@ describe.runIf(url)("the record's store", () => {
           },
           { client, now: NOW },
         );
-      await expect(save()).rejects.toThrow("audit log down");
-      expect(await save()).toEqual({ ok: true, outcome: "replaced" });
+      await expect(save()).rejects.toThrow("record store failed");
+      // Rolled back with the entry: no saved fact without its line in the audit log.
+      expect(await rows(userId)).toEqual([]);
+      expect(await save()).toEqual({ ok: true, outcome: "created" });
+      expect(await rows(userId)).toHaveLength(1);
       // Tried twice (the first was refused by the log), each time with the key and area only.
       const entry = ["record_fact_saved", { key: "contact.full_name", area: "contact" }];
       expect(lines()).toEqual([entry, entry]);
+    });
+
+    it("writes no entry for a save refused at the cap", async () => {
+      const userId = await person();
+      await client.recordFact.createMany({
+        data: Array.from({ length: RECORD_LIMITS.rowsPerArea }, (_, i) => ({
+          userId,
+          area: "merchant",
+          subjectKind: "merchant",
+          subjectKey: `shop ${label(i)}`,
+          key: "merchant.support_email",
+          value: { v: "x@example.com" },
+          origin: "told",
+          asOf: new Date("2026-12-01T00:00:00Z"),
+          confidence: 100,
+        })),
+      });
+      expect(
+        await writeRecordFact(
+          userId,
+          {
+            key: "merchant.support_email",
+            subject: merchant("shop beyond"),
+            value: "y@example.com",
+            origin: "told",
+          },
+          { client, now: NOW },
+        ),
+      ).toEqual({ ok: false, reason: "cap" });
+      expect(lines()).toEqual([]);
     });
   });
 });
