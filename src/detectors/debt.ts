@@ -469,8 +469,8 @@ const collections: Detector = {
       data,
       (t) =>
         t.amountCents > 0 &&
-        D.collectorPayee.test(t.description) &&
-        !D.notCollectorPayee.test(t.description),
+        (D.collectorNamed.test(t.description) ||
+          (D.collectorPayee.test(t.description) && !D.notCollectorPayee.test(t.description))),
     );
     if (paid.length === 0) return null;
     const total = outCents(paid);

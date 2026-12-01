@@ -203,6 +203,9 @@ const RAW: Readonly<Record<string, MadeSet>> = {
       built("A payment to Midland Credit", "another named collector paid", () =>
         collector(8_000, "MIDLAND CREDIT MGMT"),
       ),
+      built("A named collector with a shop word", "a shop word never silences a named agency", () =>
+        collector(7_500, "PORTFOLIO RECOVERY ASSOC FURNITURE PMT"),
+      ),
       ...[
         "TRANSWORLD COLLECTION CO",
         "PROFESSIONAL COLLECTION CONSULTANTS",

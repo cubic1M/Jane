@@ -53,6 +53,9 @@ export const DEBT_DETECTOR_RATES = {
   // ("TRANSWORLD COLLECTION CO", "AMERICAN COLLECTION CORP", "ABC COLLECTION SVCS", "NATIONAL
   // COLLECTION SYSTEMS"), or debt / credit / account / medical before it. "collections" in the
   // plural, as before, always counts. Checked against the old pattern by src/traps/narrowing.test.ts.
+  // The agencies named outright: a shop word beside them never silences the payment.
+  collectorNamed:
+    /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance)\b/i,
   collectorPayee:
     /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance|collections|collection (?:agenc(?:y|ies)|bureau|services?|svcs?|co|corp|corporation|inc|llc|ltd|systems|consultants|associates|assoc|group|partners|solutions|recovery)|(?:debt|credit|account|medical) collection|recovery (?:assoc|services)|credit collection)\b/i,
   // A name that is a shop, museum or product line even if a business word follows "collection".
