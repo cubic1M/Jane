@@ -3,6 +3,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
+// The audit row is written through the app's own client, not the test's: its call is what is checked.
+vi.mock("@/lib/audit", async (original) => ({
+  ...(await original<typeof import("@/lib/audit")>()),
+  logAudit: vi.fn(),
+}));
+
+import { logAudit } from "@/lib/audit";
 
 import { runInactiveCleanup } from "./inactive";
 
@@ -61,14 +68,12 @@ describe.runIf(url)("inactive cleanup against a real database", () => {
     const weekLater = new Date(NOW.getTime() + 7 * DAY);
     await runInactiveCleanup({ client, now: weekLater, send, remove, userIds: [quiet] });
     expect(await client.robinhoodConnection.count({ where: { id: connection.id } })).toBe(0);
-    const audit = await client.auditLog.findFirst({
-      where: { event: "robinhood_disconnected", targetId: connection.id },
-    });
-    expect(audit?.metadata).toMatchObject({
-      user_id: quiet,
-      reason: "inactive",
-      ended_at_robinhood: false,
-    });
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      "robinhood_disconnected",
+      { type: "robinhood_connection", id: connection.id },
+      { user_id: quiet, reason: "inactive", ended_at_robinhood: false },
+    );
   });
 
   it("leaves alone someone who only chats, or only opens pages", async () => {
