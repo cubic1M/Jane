@@ -2,6 +2,7 @@ import { PERSON_IDS } from "@/config/people";
 import { MADE_DEBT } from "./debt-traps";
 import { MADE_SPENDING_BILLS } from "./spending-bills-traps";
 import { MADE_INSURANCE } from "./insurance-traps";
+import { MADE_UTILITY_AID } from "./utility-aid-traps";
 import { SAMPLE_REACH } from "./sample-reach";
 import { type DetectorPerson, type DetectorTrapSet, everyMonth, made, sample } from "./people-kit";
 
@@ -305,6 +306,7 @@ export const MADE_PEOPLE: Readonly<Record<string, MadeSet>> = {
   ...MADE_DEBT,
   ...MADE_SPENDING_BILLS,
   ...MADE_INSURANCE,
+  ...MADE_UTILITY_AID,
 };
 
 // The trap set for one detector: the sample people it fires for and the made-up ones that must

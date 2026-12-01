@@ -9,12 +9,8 @@ export const NO_TRAPS_YET: readonly string[] = [
   "books:data_problems",
   "close:month_close",
   "cost:clipper_start",
-  "cost:fee_waiver_met",
-  "cost:lifeline",
-  "cost:low_cost_internet",
   "cost:student_checking",
   "cost:transit_pass",
-  "cost:utility_discount",
   // Its page, /loans/family, is hidden in the beta (src/config/hidden-pages.ts), so no real person gets
   // the card and nobody can fire it: it comes off when the page does or the card goes.
   "debt:family_loans",
@@ -70,4 +66,4 @@ export const NO_TRAPS_YET: readonly string[] = [
 ];
 
 // Never raise this. Lower it as detectors get their traps.
-export const NO_TRAPS_YET_MAX = 57;
+export const NO_TRAPS_YET_MAX = 53;
