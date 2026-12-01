@@ -1,6 +1,6 @@
 import { REFUND_ACTION_TYPES, REFUND_MATCH_MIN_SHARE } from "@/config/agent";
 import { givesFeeBack } from "@/planning/bank-fees";
-import { isInterestCredit } from "@/planning/fee-credits";
+import { isInterestCredit, refundSubject } from "@/planning/fee-credits";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionStatus, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
@@ -45,6 +45,8 @@ export function isRefundFor(action: RefundAction, credit: Credit): boolean {
       // The one reading of a fee given back (src/planning/bank-fees.ts): not an interest or finance charge,
       // a school's or gym's refund, or a payment processor's or pay app's.
       !isInterestCredit(credit.description) &&
+      // A school's, gym's or shop's refund names what it refunds (no fee is known here to share it).
+      refundSubject(credit.description).length === 0 &&
       givesFeeBack({
         description: credit.description,
         amountCents: credit.amountCents,

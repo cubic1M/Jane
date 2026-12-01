@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bankFeesYear, givesFeeBack, type FeeTx } from "./bank-fees";
+import { refundSubject } from "./fee-credits";
 
 const fee = (date: string, amountCents: number, pfc = "BANK_FEES_OVERDRAFT_FEES"): FeeTx => ({
   date,
@@ -118,11 +119,12 @@ describe("bankFeesYear", () => {
     expect(back("CASH ADVANCE FEE REFUND", -300, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
     expect(back("ANNUAL CARD FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
     expect(back("FEE REVERSAL 06/20", -3_400, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
-    expect(back("GYM ANNUAL MEMBERSHIP FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(
-      false,
-    );
-    expect(back("FEE REFUND FOR TUITION", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(false);
-    expect(back("TUITION FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(false);
+    // A school's or gym's refund may be money in under a fee category, but it names what it refunds, so it
+    // cancels only a fee that names the same (src/planning/fee-matching3.test.ts).
+    expect(refundSubject("GYM ANNUAL MEMBERSHIP FEE REFUND")).toEqual(["gym"]);
+    expect(refundSubject("FEE REFUND FOR TUITION")).toEqual(["tuition"]);
+    expect(refundSubject("TUITION FEE REFUND")).toEqual(["tuition"]);
+    expect(back("ACH CREDIT SMITH CO CONSULTING FEE", -40_000)).toBe(false);
   });
 
   it("gives an ATM fee's refund to the ATM fee, not to a late fee of the same size", () => {
