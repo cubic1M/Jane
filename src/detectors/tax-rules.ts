@@ -51,9 +51,33 @@ export function getsCard(result: RuleResult): boolean {
   return result.amount.highCents >= 100 && result.missing.some((m) => taxFactSpec(m.key).askable);
 }
 
+// The verdict with its amount held to what the estimate counts for the credit: the rule's amount is the
+// credit's own size (the American opportunity credit is $2,500), the estimate's is what it does for this
+// person (a student who owes no tax gets only the refundable 40%). One source: the estimate's.
+function pricedLikeEstimate(result: RuleResult, worthCents: number | undefined): RuleResult {
+  if (worthCents === undefined || !result.amount || worthCents >= result.amount.highCents)
+    return result;
+  const worth = Math.max(0, worthCents);
+  return {
+    ...result,
+    amount: {
+      ...result.amount,
+      highCents: worth,
+      lowCents: Math.min(result.amount.lowCents, worth),
+    },
+  };
+}
+
 // The card for one verdict, or null. Exported for the store (src/lib/tax-findings.ts), which asks
 // whether a finding was shown, and for the tests.
-export function cardFor(rule: TaxRule, result: RuleResult, mode: FindingMode): Suggestion | null {
+export function cardFor(
+  rule: TaxRule,
+  rawResult: RuleResult,
+  mode: FindingMode,
+  // What the estimate counts for this credit (EvaluateOptions.creditWorthCents), when it has a number.
+  estimateWorthCents?: number,
+): Suggestion | null {
+  const result = pricedLikeEstimate(rawResult, estimateWorthCents);
   if (!rule.topic || !getsCard(result) || !result.amount) return null;
   const text = findingText(rule, result, mode);
   if (!text) return null;
@@ -103,7 +127,12 @@ export function taxRuleDetectors(options: TaxRuleDetectorOptions = {}): Detector
         if (!priced) return null;
         const result = evaluateOnce(household, rules, priced).find((r) => r.ruleId === rule.id);
         if (!result) return null;
-        return cardFor(rule, result, ctx.advice === true ? "demo" : "real");
+        return cardFor(
+          rule,
+          result,
+          ctx.advice === true ? "demo" : "real",
+          priced.creditWorthCents?.[rule.id],
+        );
       },
     }));
   });
