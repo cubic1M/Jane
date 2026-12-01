@@ -297,4 +297,11 @@ describe("kind words touch the noun, deposits stay deposits, 'for' reaches far, 
         `source ${i}`,
       ).toEqual([0]);
   });
+  it("an address word after 'for' is skipped, the item it leads to is the subject", () => {
+    for (const i of [0, 1, 2])
+      expect(
+        left([fee("OVERDRAFT FEE", 3_400), credit("FEE REFUND FOR STREET PARKING", 3_400, i)]),
+        `source ${i}`,
+      ).toEqual([3_400]);
+  });
 });

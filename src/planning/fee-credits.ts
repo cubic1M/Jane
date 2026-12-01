@@ -152,10 +152,9 @@ export function refundSubject(description: string | undefined): string[] {
     if (words[k] !== "for") continue;
     // Whatever "for" names that is no bank-fee kind or number is what was refunded ("FEE REFUND FOR SHIPPING",
     // "OVERDRAFT FEE REFUND ISSUED FOR TUITION").
-    const w = words.slice(k + 1).find((x) => !FEE_CONNECTORS.has(x));
-    // An account or street word after "for" is no subject ("FOR ACCT 1234").
-    if (w && !BANK_FEE_KIND_WORDS.has(w) && !SUBJECT_STOP_WORDS.has(w) && !/^[0-9]+$/.test(w))
-      found.add(w);
+    // An account or street word is skipped ("FOR ACCT 1234" names nothing; "FOR STREET PARKING" names parking).
+    const w = words.slice(k + 1).find((x) => !FEE_CONNECTORS.has(x) && !SUBJECT_STOP_WORDS.has(x));
+    if (w && !BANK_FEE_KIND_WORDS.has(w) && !/^[0-9]+$/.test(w)) found.add(w);
     break;
   }
   return [...found];
