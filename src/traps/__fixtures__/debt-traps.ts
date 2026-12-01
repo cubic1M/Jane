@@ -10,6 +10,7 @@ import { buildProfile } from "@/profile/build";
 import { monthlySpendCents } from "@/detectors/helpers";
 import type { ProfileLiability } from "@/profile/build";
 import { type Have, account, built, line, monthly, paychecks } from "./built";
+import { NOT_COLLECTORS, WASTE } from "./collector-names";
 import type { DetectorPerson } from "./people-kit";
 
 // Gate 1, round 2a: people for the loan and debt cards that read a loan, a co-signed debt or a
@@ -51,9 +52,9 @@ const dealer = (balance: number, daysAgo: number, cents: number, text: string): 
   transactions: [line("chk", daysAgo, cents, text)],
 });
 
-const collector = (cents: number, text: string): Have => ({
+const collector = (cents: number, text: string, pfc: string | null = null): Have => ({
   accounts: [CHECK],
-  transactions: [line("chk", 20, cents, text)],
+  transactions: [line("chk", 20, cents, text, pfc)],
 });
 
 // A mortgage with the cash beyond what is kept built exactly: the spend and the cash the detector
@@ -223,6 +224,21 @@ const RAW: Readonly<Record<string, MadeSet>> = {
       ),
       built("A museum collection membership", "the word collection, not a collector", () =>
         collector(9_500, "FRICK COLLECTION MEMBERSHIP"),
+      ),
+      ...NOT_COLLECTORS.flatMap(([n, pfc]) => [
+        built(`A payment to ${n}`, "a hauler, shop or toll road, filed as the bank files it", () =>
+          collector(3_800, n, pfc),
+        ),
+        built(
+          `A payment to ${n}, no category`,
+          "the thing-word before collection keeps it silent",
+          () => collector(3_800, n),
+        ),
+      ]),
+      built(
+        "A collector's name on a utilities line",
+        "words never beat the line's own category",
+        () => collector(3_800, "TRANSWORLD COLLECTION CO", WASTE),
       ),
       built("No collector at all", "an ordinary charge", () =>
         collector(15_000, "TRADER JOES 0114"),
