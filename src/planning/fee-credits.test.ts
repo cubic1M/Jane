@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FEE_REVERSAL_DAYS } from "@/config/detection";
 import { addDays } from "@/lib/dates";
-import { givesLateFeeBack, netFeeCredits } from "./fee-credits";
+import { netFeeCredits } from "./fee-credits";
 
 // Walker 12-01: a credit counts against a fee only on the same account, on or after the fee's day, and
 // within FEE_REVERSAL_DAYS. The days are the person's own YYYY-MM-DD, so the clock never decides.
@@ -56,17 +56,6 @@ describe("which credit gives which fee back", () => {
         [credit("2026-11-12", -3_900, "card", "BANK_FEES_OTHER_BANK_FEES")],
       ),
     ).toEqual([0]);
-  });
-
-  it("reads a fee refund by its words or by its late-fee category, and only money in", () => {
-    const words = (description: string, amountCents = -3_900, pfc: string | null = null) =>
-      givesLateFeeBack({ description, amountCents, pfc });
-    expect(words("LATE FEE REVERSAL")).toBe(true);
-    expect(words("REVERSAL OF LATE FEE")).toBe(true);
-    expect(words("LATE FEE WAIVED")).toBe(true);
-    expect(words("LATE PAYMENT", -3_900, "BANK_FEES_LATE_FEES")).toBe(true);
-    expect(words("LATE FEE REVERSAL", 3_900)).toBe(false);
-    expect(words("GROCERY REFUND")).toBe(false);
   });
 
   // The calendar sweep: fees on each day from Dec 28 to Jan 5 (a month end and the year end), a credit 0,

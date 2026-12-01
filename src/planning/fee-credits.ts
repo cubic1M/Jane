@@ -1,4 +1,4 @@
-import { FEE_REFUND_WORDS, FEE_REVERSAL_DAYS } from "@/config/detection";
+import { FEE_REVERSAL_DAYS } from "@/config/detection";
 
 // Money given back for a fee, set against the fee it was for: the one place the late-fee card, the
 // bank-fees card and the fee list decide what a credit cancels. A credit counts against a fee only on
@@ -19,19 +19,6 @@ export type FeeCreditLine = {
 // any.
 const kindOf = (pfc: string | null | undefined): string | null =>
   pfc?.startsWith("BANK_FEES_") && pfc !== "BANK_FEES_OTHER_BANK_FEES" ? pfc : null;
-
-// Money in that gives a late fee back: filed as a late fee, or worded as a fee given back (a linked bank
-// gives a reversal no category of its own, and Jane's own rule files "LATE FEE REVERSAL" under other
-// bank fees: FEE_REFUND_WORDS).
-export function givesLateFeeBack(t: {
-  amountCents: number;
-  description: string;
-  pfc: string | null;
-}): boolean {
-  return (
-    t.amountCents < 0 && (t.pfc === "BANK_FEES_LATE_FEES" || FEE_REFUND_WORDS.test(t.description))
-  );
-}
 
 // Whole days from `from` to `to` (YYYY-MM-DD, the person's own days, never a UTC instant).
 function daysAfter(from: string, to: string): number {

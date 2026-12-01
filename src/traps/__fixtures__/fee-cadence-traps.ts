@@ -165,6 +165,28 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
       ],
     ),
     person(
+      "An ATM fee refunded, and two late fees",
+      "the ATM fee's refund is the ATM fee's: both late fees stay owed",
+      source,
+      { cents: 7_800, count: 2 },
+      [
+        { description: "ATM FEE", pfc: "BANK_FEES_ATM_FEES", daysAgo: 40, cents: 3_500 },
+        { ...FEE, daysAgo: 38, cents: 3_900 },
+        { ...FEE, daysAgo: 36, cents: 3_900 },
+        { description: "ATM FEE REFUND", daysAgo: 30, cents: -3_500 },
+      ],
+    ),
+    person(
+      "A late fee and a payment processor's fee refund of the same amount",
+      "a processor's refund is not the bank's: the late fee stays owed",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "STRIPE PROCESSING FEE REFUND", daysAgo: 25, cents: -3_900 },
+      ],
+    ),
+    person(
       "A late fee and an overdraft reversal of the same amount",
       "a credit for another kind of fee is not this fee's refund",
       source,

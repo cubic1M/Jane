@@ -2,8 +2,8 @@ import { plural } from "@/lib/plural";
 import { DEBT_DETECTOR_RATES as D } from "@/config/detectors-debt";
 import { rateMonthsOf } from "@/profile/build";
 import { BANK_FEE_CATEGORIES, IDLE_CASH_MONTHS_OF_SPENDING } from "@/config/detection";
-import { isBankFee } from "@/planning/bank-fees";
-import { givesLateFeeBack, netFeeCredits } from "@/planning/fee-credits";
+import { givesFeeBack, isBankFee } from "@/planning/bank-fees";
+import { netFeeCredits } from "@/planning/fee-credits";
 import { bankFeesOf, FEE_LIST_PATH } from "./bank-fees-of";
 import { LOOKBACK_MONTHS } from "@/config/detection";
 import { paceOf } from "@/detection/rules/fee-totals";
@@ -252,14 +252,15 @@ const lateFees: Detector = {
   topic: "late_fees",
   needs: [],
   detect({ profile, data }) {
-    // Fees paid, net of the ones given back: a fee refunded is not a fee paid. A credit counts against a
-    // fee only on its own account, on or after it and within FEE_REVERSAL_DAYS (src/planning/fee-credits.ts),
-    // filed as a late fee or worded as a fee given back ("LATE FEE REVERSAL"), which Jane's category rule
-    // files under other bank fees.
+    // Fees paid, net of the ones given back: a fee refunded is not a fee paid. Credits are set against every
+    // fee first (an ATM fee's refund is the ATM fee's), then the late fees still owing are read. A credit
+    // counts against a fee only on its own account, on or after it and within FEE_REVERSAL_DAYS
+    // (src/planning/fee-credits.ts), filed under a bank-fee category or worded as a fee given back ("LATE
+    // FEE REVERSAL"), which Jane's category rule files under other bank fees.
     const owed = netFeeCredits(
-      tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES" && t.amountCents > 0),
-      tx(data, givesLateFeeBack),
-    ).filter((x) => x.leftCents > 0);
+      tx(data, (t) => t.amountCents > 0 && inList(t.pfc, BANK_FEE_CATEGORIES)),
+      tx(data, givesFeeBack),
+    ).filter((x) => x.leftCents > 0 && x.fee.pfc === "BANK_FEES_LATE_FEES");
     const fees = owed.map((x) => x.fee);
     if (fees.length < R.lateFeesMin) return null;
     const total = owed.reduce((n, x) => n + x.leftCents, 0);

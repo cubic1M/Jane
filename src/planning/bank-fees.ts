@@ -23,6 +23,17 @@ export type FeeTx = {
   onCash?: boolean;
 };
 
+// Money in that gives a fee back: in a bank-fee category or worded as a fee given back, and not a payment
+// processor's or a pay app's (their refunds are not this bank's).
+export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents">): boolean {
+  return (
+    t.amountCents < 0 &&
+    !PROCESSOR_FEE_PAYEE.test(t.description) &&
+    !PAY_APP_NAMES.test(t.description) &&
+    (BANK_FEE_CATEGORIES.includes(t.pfc as never) || FEE_REFUND_WORDS.test(t.description))
+  );
+}
+
 // A fee the bank itself charged, of the bank-fee categories.
 export function isBankFee(t: Pick<FeeTx, "description" | "pfc" | "onCash">): boolean {
   return (
@@ -92,9 +103,7 @@ export function bankFeesByAccount(
   // 12-01: a February credit cancelled an unpaid November fee).
   const net = netFeeCredits(
     transactions.filter((t) => t.amountCents > 0 && isBankFee(t)),
-    transactions.filter(
-      (t) => t.amountCents < 0 && (isBankFee(t) || FEE_REFUND_WORDS.test(t.description)),
-    ),
+    transactions.filter(givesFeeBack),
   ).filter((x) => x.leftCents > 0);
   const fees = net.map((x) => x.fee);
   const unpaired = net.flatMap((x) => x.credits);
@@ -103,17 +112,19 @@ export function bankFeesByAccount(
       12,
       Math.max(1, typeof monthsOfData === "number" ? monthsOfData : monthsOfData(account)),
     );
-    const own = fees.filter((t) => t.accountId === account);
+    const rows = net.filter((x) => x.fee.accountId === account);
+    const own = rows.map((x) => x.fee);
     const given = unpaired.filter((r) => r.accountId === account);
     const back = given.reduce((s, r) => s - r.amountCents, 0);
     const seen = own.reduce((s, t) => s + t.amountCents, 0) - back;
     if (seen <= 0) return [];
     // A card's annual fee comes once a year, so it counts once, not scaled up with the rest.
+    // What is still owed of it, after a part credit.
     const yearly = Math.min(
       seen,
-      own
-        .filter((t) => ANNUAL_FEE_WORDS.test(t.description))
-        .reduce((s, t) => s + t.amountCents, 0),
+      rows
+        .filter((x) => ANNUAL_FEE_WORDS.test(x.fee.description))
+        .reduce((s, x) => s + x.leftCents, 0),
     );
     // One fee isn't a pace: it counts once (FEE_PACE_MIN_CHARGES).
     const paced =

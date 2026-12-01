@@ -423,7 +423,7 @@ function detectRun(charges: DetectionTransaction[], asOf: string): Stream | null
   const usualGap = median(gaps);
   const pace = fourWeekly(run, frequency)
     ? FOUR_WEEKLY_CHARGES_PER_YEAR
-    : chargesPerYear(frequency, gaps);
+    : chargesPerYear(frequency, gapsOf(run));
   return {
     key: `merchant:${merchant.key}`,
     merchant: last.merchantName ?? merchant.name,

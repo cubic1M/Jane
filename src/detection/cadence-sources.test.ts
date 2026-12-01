@@ -149,3 +149,18 @@ describe("a 15-day plan has one year on every day across the year end", () => {
     });
   }
 });
+
+// CodeRabbit on #2480: the run's own gaps pace the plan, price rise included, so both sources agree.
+describe("a price rise does not change which gaps pace the plan", () => {
+  it("counts the same year from the lines and from the bank's stream", () => {
+    const gaps = [15, 15, 15, 15, 15, 15, 15, 15, 15, 14, 15];
+    const amounts = [...Array<number>(10).fill(1_425), 1_625, 1_625];
+    const days = daysOf(gaps.slice().reverse(), 12);
+    const year = (source: "found" | "bank") => {
+      const data = person(source, "BIWEEKLY", days, amounts);
+      return recurringCharges(data).find((r) => r.merchantKey === "adobe")?.annualCostCents;
+    };
+    expect(year("found")).toBe(year("bank"));
+    expect(year("found")).toBe(1_625 * 26);
+  });
+});

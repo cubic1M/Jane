@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankFeesYear, type FeeTx } from "./bank-fees";
+import { bankFeesYear, givesFeeBack, type FeeTx } from "./bank-fees";
 
 const fee = (date: string, amountCents: number, pfc = "BANK_FEES_OVERDRAFT_FEES"): FeeTx => ({
   date,
@@ -99,5 +99,46 @@ describe("bankFeesYear", () => {
       seenCents: 1700,
       count: 1,
     });
+  });
+
+  // CodeRabbit on #2480: credits are set against every fee, a processor's refund is not the bank's, and a
+  // part credit of an annual fee comes off what is still owed of it.
+  it("reads a fee given back by its category or its words, money in only, and not a processor's", () => {
+    const back = (description: string, amountCents = -3_400, pfc: string | null = null) =>
+      givesFeeBack({ description, amountCents, pfc });
+    expect(back("LATE FEE REVERSAL")).toBe(true);
+    expect(back("REVERSAL OF LATE FEE")).toBe(true);
+    expect(back("LATE FEE WAIVED")).toBe(true);
+    expect(back("ANYTHING", -3_400, "BANK_FEES_LATE_FEES")).toBe(true);
+    expect(back("LATE FEE REVERSAL", 3_400)).toBe(false);
+    expect(back("GROCERY REFUND")).toBe(false);
+    expect(back("STRIPE PROCESSING FEE REFUND")).toBe(false);
+  });
+
+  it("gives an ATM fee's refund to the ATM fee, not to a late fee of the same size", () => {
+    const f = (date: string, cents: number, pfc: string, description = "FEE") =>
+      ({ ...fee(date, cents, pfc), accountId: "card", description }) as FeeTx;
+    const lines = [
+      f("2026-09-01", 3_500, "BANK_FEES_ATM_FEES"),
+      f("2026-09-02", 3_900, "BANK_FEES_LATE_FEES"),
+      f("2026-09-03", 3_900, "BANK_FEES_LATE_FEES"),
+      f("2026-09-10", -3_500, "BANK_FEES_OTHER_BANK_FEES", "ATM FEE REFUND"),
+    ];
+    expect(bankFeesYear(lines, 12)).toMatchObject({ seenCents: 7_800, count: 2 });
+  });
+
+  it("takes a part refund of an annual fee off the annual fee, not off the pace", () => {
+    const annual = {
+      ...fee("2026-09-03", 10_000, "BANK_FEES_OTHER_BANK_FEES"),
+      description: "ANNUAL MEMBERSHIP FEE",
+    };
+    const lines = [
+      annual,
+      fee("2026-09-04", -5_000, "BANK_FEES_OTHER_BANK_FEES"),
+      fee("2026-09-10", 1_200),
+      fee("2026-09-20", 1_200),
+    ];
+    // $50.00 of the annual fee once, and $24.00 of other fees over two months paced to a year.
+    expect(bankFeesYear(lines, 2)?.yearCents).toBe(5_000 + 2_400 * 6);
   });
 });
