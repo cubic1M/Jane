@@ -81,17 +81,13 @@ describe.runIf(url)("a card whose claim fails its check", () => {
   });
 
   it("is not stored, the honest card is, and the scan counts it by type only", async () => {
-    const before = await client.opsEvent.count({ where: { kind: "card_check_failed" } });
+    const where = { kind: "card_check_failed", code: "TRIAL_CONVERSION" };
+    const before = await client.opsEvent.count({ where });
     await runDetection(userId, { client, now: NOW });
     const findings = await client.finding.findMany({ where: { userId } });
     expect(findings.map((f) => f.type)).toContain("subscription_review");
     expect(findings.map((f) => f.type)).not.toContain("trial_conversion");
-    const events = await client.opsEvent.findMany({
-      where: { kind: "card_check_failed" },
-      orderBy: { createdAt: "desc" },
-      take: 1,
-    });
-    expect(await client.opsEvent.count({ where: { kind: "card_check_failed" } })).toBe(before + 1);
-    expect(events[0]?.code).toBe("TRIAL_CONVERSION");
+    // Other tests on the same database write the same kind: count by this card's code.
+    expect(await client.opsEvent.count({ where })).toBe(before + 1);
   });
 });

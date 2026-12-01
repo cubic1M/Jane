@@ -1,5 +1,5 @@
 import {
-  CHARGES_PER_YEAR,
+  CHECK_DAYS_PER_YEAR,
   CHECK_MONTHS_PER_YEAR,
   CHECK_PAIR_CHARGES,
   CHECK_RECURRING_MAX_GAP_DAYS,
@@ -99,11 +99,16 @@ function savingWithin(saving: number | null, costCents: number | null): CardChec
     : fail(`saves ${saving} against a cost of ${costCents} a year`);
 }
 
-// What a year of these charges costs, from the charges themselves: the dearest one at the stream's
-// own pace. The card's own annualCostCents is not trusted as the ceiling (it moves with the saving).
-function yearOfCharges(charges: readonly Charge[], frequency: unknown): number | null {
-  const perYear = (CHARGES_PER_YEAR as Record<string, number>)[String(frequency)];
-  if (charges.length === 0 || perYear === undefined) return null;
+// What a year of these charges costs at most, from the charges themselves and not from the card's
+// own frequency: the dearest charge at the pace of the closest two (a monthly plan's closest gap is
+// 28 days, so 14 a year against its 12). One charge is a yearly one. The card's own annualCostCents
+// is not trusted as the ceiling either: it moves with the saving.
+function yearOfCharges(charges: readonly Charge[]): number | null {
+  if (charges.length === 0) return null;
+  const days = [...new Set(charges.map((c) => c.date))].sort();
+  const gaps = days.slice(1).map((d, i) => daysBetween(days[i]!, d));
+  const closest = gaps.length > 0 ? Math.max(Math.min(...gaps), 1) : null;
+  const perYear = closest === null ? 1 : Math.ceil(CHECK_DAYS_PER_YEAR / closest);
   return Math.max(...charges.map((c) => c.amountCents)) * perYear;
 }
 
@@ -119,9 +124,7 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
     case "covered_by_card":
     case "bill_negotiation": {
       const r = recurs(charges, e.frequency);
-      return r.ok
-        ? savingWithin(saving, yearOfCharges(charges, e.frequency) ?? num(e.annualCostCents))
-        : r;
+      return r.ok ? savingWithin(saving, yearOfCharges(charges) ?? num(e.annualCostCents)) : r;
     }
     case "duplicate_subscription": {
       const services = Array.isArray(e.services) ? (e.services as Candidate["evidence"][]) : [];
@@ -130,17 +133,30 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
         if (!r.ok) return r;
       }
       const costs = services
-        .map((s) => yearOfCharges(chargesIn(s.charges), s.frequency) ?? num(s.annualCostCents))
+        .map((s) => yearOfCharges(chargesIn(s.charges)) ?? num(s.annualCostCents))
         .filter((n) => n !== null);
       return savingWithin(saving, costs.length > 0 ? Math.min(...costs) : null);
     }
     case "price_increase": {
       const r = recurs(charges, e.frequency);
       if (!r.ok) return r;
-      const [last, prior] = [num(e.lastAmountCents), num(e.priorAverageCents)];
-      if (last === null || prior === null || last <= prior)
-        return fail("the last charge is not higher");
-      return savingWithin(saving, yearOfCharges(charges, e.frequency) ?? num(e.annualCostCents));
+      // Both figures re-read from the ordered charges: the last charge is the one the card names, and
+      // the steady price before it lies among the earlier charges and is below it.
+      const ordered = [...charges].sort((a, b) => a.date.localeCompare(b.date));
+      const last = ordered[ordered.length - 1];
+      const earlier = ordered.slice(0, -1).map((x) => x.amountCents);
+      const [claimedLast, prior] = [num(e.lastAmountCents), num(e.priorAverageCents)];
+      if (!last || earlier.length === 0 || claimedLast !== last.amountCents || prior === null) {
+        return fail("the last charge is not the one named");
+      }
+      if (
+        prior >= last.amountCents ||
+        prior < Math.min(...earlier) ||
+        prior > Math.max(...earlier)
+      ) {
+        return fail("the last charge is not higher than the ones before");
+      }
+      return savingWithin(saving, yearOfCharges(charges) ?? num(e.annualCostCents));
     }
     case "trial_conversion": {
       const [start, full] = charges;
@@ -162,7 +178,13 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
     }
     case "duplicate_charge": {
       const [a, b] = charges;
-      if (charges.length !== CHECK_PAIR_CHARGES || !a || !b || a.amountCents !== b.amountCents) {
+      if (
+        charges.length !== CHECK_PAIR_CHARGES ||
+        !a ||
+        !b ||
+        a.id === b.id ||
+        a.amountCents !== b.amountCents
+      ) {
         return fail("two charges of one amount");
       }
       return saving === b.amountCents ? ok : fail("the refund is not the second charge");
@@ -170,7 +192,8 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
     case "bank_fees":
     case "card_interest": {
       if (charges.length === 0) return fail("no fee or interest line");
-      if (Math.abs(sum(charges) - (num(e.totalCents) ?? NaN)) > CHECK_ROUNDING_CENTS) {
+      const total = num(e.totalCents);
+      if (total === null || Math.abs(sum(charges) - total) > CHECK_ROUNDING_CENTS) {
         return fail("the total is not the lines' sum");
       }
       // A year's pace of the total: at most twelve times it (a month's data).

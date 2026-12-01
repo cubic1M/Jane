@@ -96,6 +96,35 @@ describe("the checker drops what the data does not support", () => {
     }));
   });
 
+  it("a monthly card that claims a weekly pace to inflate its saving", () => {
+    dropsWhen("subscription_review", (c) => ({
+      ...c,
+      evidence: { ...c.evidence, frequency: "WEEKLY" },
+      annualSavingsCents: Number(c.evidence.lastAmountCents) * 52,
+    }));
+  });
+
+  it("a price rise whose last charge is not the one the charges end on", () => {
+    dropsWhen("price_increase", (c) => ({
+      ...c,
+      evidence: { ...c.evidence, lastAmountCents: Number(c.evidence.lastAmountCents) + 500 },
+    }));
+  });
+
+  it("a double charge that names one transaction twice", () => {
+    dropsWhen("duplicate_charge", (c) => {
+      const [first] = c.evidence.charges as Candidate["evidence"][];
+      return { ...c, evidence: { ...c.evidence, charges: [first!, first!] } };
+    });
+  });
+
+  it("fees with no total at all", () => {
+    dropsWhen("bank_fees", (c) => {
+      const { totalCents: _total, ...rest } = c.evidence;
+      return { ...c, evidence: rest };
+    });
+  });
+
   it("fees whose total is not the lines' sum", () => {
     dropsWhen("bank_fees", (c) => ({ ...c, evidence: { ...c.evidence, totalCents: 1 } }));
   });

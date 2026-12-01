@@ -5,7 +5,7 @@ import { promisesHiddenPage } from "@/config/hidden-pages";
 import { ADVICE_TOPICS, rankValue } from "@/config/suggestions";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import { runDetectors } from "@/detectors";
-import { checkCodeOf, checkSuggestions } from "@/detectors/check";
+import { checkCodeOf, checkSuggestion, checkSuggestions } from "@/detectors/check";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
@@ -461,7 +461,11 @@ async function scanSuggestionsWork(
       blocked.add(e.key);
     }
   }
-  const ideas = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now);
+  // A strategist idea's worth is the sum of its parts', so it is held to the same re-check as a card
+  // (src/detectors/check.ts): two parts that each pass can add up to more than the person pays out.
+  const ideas = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now).filter(
+    (idea) => checkSuggestion(idea, input).ok,
+  );
   const ranked = mergeOverlaps(
     rankSuggestions([...found, ...ideas], {
       history: history as TopicHistory,

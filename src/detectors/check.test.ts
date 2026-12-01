@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CHECK_SAVING_MAX_SHARE_OF_OUTFLOW } from "@/config/detection";
 import { PEOPLE } from "@/config/people";
 import { buildProfile } from "@/profile/build";
 import { inputFor } from "@/profile/sample";
@@ -36,9 +37,9 @@ describe("the suggestion checker drops what the data does not support", () => {
   });
 
   it("a saving larger than a year of what the person pays out", () => {
-    const outflow = yearlyOutflowCents(data)!;
-    expect(checkSuggestion({ ...saver, worthCents: outflow + 1 }, data).ok).toBe(false);
-    expect(checkSuggestion({ ...saver, worthCents: outflow }, data).ok).toBe(true);
+    const ceiling = yearlyOutflowCents(data)! * CHECK_SAVING_MAX_SHARE_OF_OUTFLOW;
+    expect(checkSuggestion({ ...saver, worthCents: ceiling + 1 }, data).ok).toBe(false);
+    expect(checkSuggestion({ ...saver, worthCents: ceiling }, data).ok).toBe(true);
   });
 
   it("a negative or fractional worth", () => {
