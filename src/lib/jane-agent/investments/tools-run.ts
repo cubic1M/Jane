@@ -46,10 +46,6 @@ import { loadRetirement } from "@/lib/investments/retirement";
 import { loadReview } from "@/lib/investments/review";
 import { profileOf } from "@/lib/investments/profile";
 import { profileSummary } from "@/planning/investor-profile";
-import { INTRADAY_AGENT_EVIDENCE } from "@/config/intraday-agent-evidence";
-import { AGENT_INTERVALS, AGENT_MARKETS } from "@/config/trading-agent";
-import { loadAgentView } from "@/lib/trading-agent/agent";
-import { VERDICT_WORDS, type EvidenceRow } from "@/planning/trading-agent/report";
 import { PRACTICE_LOG_DAYS } from "@/config/practice-cards";
 import { STAGE_AGES } from "@/config/retirement";
 import {
@@ -85,7 +81,6 @@ import { loadPractice } from "@/lib/practice/portfolio";
 import { practiceIdeasFor } from "./practice-ideas";
 import { PRACTICE_ONLY_NOTE, RULE_LABELS } from "./practice-copy";
 import { formatExpenseRatio } from "@/lib/percent";
-import { scopedFor } from "@/lib/db-scoped";
 import { chatToday } from "@/lib/today";
 import { toolAnswer } from "@/lib/ask/tools";
 import { loadProfile } from "@/lib/profile";
@@ -1171,54 +1166,6 @@ export async function runInvestmentTool(
         text: e.paragraphs,
         sources: e.sources,
         review: REVIEW_NOTE,
-      });
-    }
-    case "trading_agent": {
-      if (!(await adviceMode(userId, { client }))) return out({ note: PRACTICE_ONLY_NOTE });
-      const [agent, paper] = await Promise.all([
-        loadAgentView(userId, { client }),
-        scopedFor(userId, client).paperAccounts.findUnique({
-          where: { userId },
-          select: { id: true },
-        }),
-      ]);
-      const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
-      const row = (r: EvidenceRow) => ({
-        strategy: r.label,
-        key: r.key,
-        yearlyGrowth: pct(r.cagr),
-        justHolding: pct(r.holdCagr),
-        worstDrop: pct(r.maxDrawdown),
-        verdict: VERDICT_WORDS[r.verdict],
-      });
-      return out({
-        simulatedOnly: "Simulated money: nothing real is ever bought or sold.",
-        paperAccount: paper ? "started" : "not started (the investments page starts one)",
-        agent: agent
-          ? {
-              strategy: agent.label,
-              every: agent.intervalLabel,
-              market: agent.marketLabel,
-              caughtUpTo: agent.lastBarAt,
-              prices: agent.prices === "sample" ? "sample prices (not real)" : "real prices",
-              replay: agent.evidence ? row(agent.evidence) : null,
-              latestTrades: agent.trades.slice(0, 10).map((t) => ({
-                at: t.at,
-                trade: `${t.side} ${t.ticker}`,
-                amount: money(t.amountCents),
-                price: money(t.priceCents),
-                fees: money(t.feeCents + t.spreadCents),
-                why: t.reason,
-              })),
-            }
-          : null,
-        replay: INTRADAY_AGENT_EVIDENCE.map((g) => ({
-          market: AGENT_MARKETS[g.market].label,
-          every: AGENT_INTERVALS[g.interval].label,
-          scored: `${g.from} to ${g.to}`,
-          strategies: g.rows.map(row),
-        })),
-        note: "A replay of past bars, not a forecast. See docs/backtests/intraday.md.",
       });
     }
     default:

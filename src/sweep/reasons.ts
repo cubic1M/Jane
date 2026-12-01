@@ -125,7 +125,7 @@ export const DATED: readonly Reason[] = [
     name: "a goal's date nearing",
     paths: /^suggestions\.tradeoffs:goal_tradeoffs\.(headline|short|why|worthCents)$/,
   },
-  // The practice account (src/lib/paper/): simulated money at each day's real prices.
+  // The practice account (src/lib/practice/): simulated money at each day's real prices.
   { name: "a day's prices", paths: /^tiles\.investments\.(value|caption|chart\.)/ },
   // A policy's renewal coming within RENEWAL_SOON_DAYS or passing (config/insurance.ts).
   {

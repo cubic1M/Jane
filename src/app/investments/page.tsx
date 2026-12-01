@@ -20,14 +20,7 @@ import { PAGES, itemId } from "@/lib/area-pages/investing";
 import { linksHere } from "@/lib/area-pages/landing";
 import { RETURNS_NOTE } from "@/config/returns";
 import { strategyTreeFor } from "@/lib/investments/strategy-board-load";
-import { loadPaperView, strategyLabel, strategyOf } from "@/lib/paper/account";
-import { PaperAccount } from "@/components/paper-account";
 import { RobinhoodPanel } from "@/components/robinhood-panel";
-import { TradingAgent } from "@/components/trading-agent";
-import { AGENT_INTERVAL_IDS, AGENT_MARKET_IDS } from "@/config/trading-agent";
-import { agentChoices, loadAgentView } from "@/lib/trading-agent/agent";
-import { EventsBox } from "@/components/events-box";
-import { loadEventsView } from "@/lib/events/view";
 import { formatReturn } from "@/insights/returns";
 import { ruleReplaysFor } from "@/lib/investments/rule-replay";
 import { latestStrategies } from "@/lib/investments/strategy-eval";
@@ -46,14 +39,11 @@ import { EMBEDDED_PAGES } from "@/config/embedded-pages";
 import { LazyPage } from "./lazy-page";
 import { brokerageAsks } from "@/lib/investing/brokerage-balance";
 import { BrokerageAskForm } from "./brokerage-ask";
-import { INTRADAY_AGENT_EVIDENCE } from "@/config/intraday-agent-evidence";
-import { honestLine } from "@/planning/trading-agent/honest-line";
 import { ownedFacts } from "@/planning/owned-facts";
 import { loadInvestingArea } from "@/lib/area-pages/investing-load";
 import { LoadingBar } from "@/components/loading-bar";
 import { formatExpenseRatio } from "@/lib/percent";
 import { monthLabel } from "@/lib/day-label";
-import { timezoneOf } from "@/lib/today";
 import { PageShell } from "@/components/page-shell";
 
 // What the person owns (spec step 128): every investment and retirement account, what's in
@@ -125,31 +115,8 @@ async function LevelStrategies({ userId }: { userId: string }) {
 // The page's top, like Home: the practice portfolio's hero graph, three tiles and the strategy
 // tree, from the stored research (src/lib/investments/strategy-tree.ts).
 async function Strategies({ userId, ideas }: { userId: string; ideas: number }) {
-  const [{ tiles, board }, paper, chosen, agent, events, timezone] = await Promise.all([
-    strategyTreeFor(userId),
-    loadPaperView(userId),
-    strategyOf(userId),
-    loadAgentView(userId),
-    loadEventsView(userId),
-    timezoneOf(userId),
-  ]);
-  // The 24-hour agent's choices: every strategy the intraday replay ran, by market and interval.
-  const choices = Object.fromEntries(
-    AGENT_MARKET_IDS.flatMap((m) =>
-      AGENT_INTERVAL_IDS.map((i) => [`${m}:${i}`, agentChoices(m, i)]),
-    ),
-  );
-  return (
-    <>
-      <PaperAccount view={paper} strategy={strategyLabel(chosen.key, chosen.level)} />
-      {paper && (
-        <TradingAgent view={agent} choices={choices} honest={honestLine(INTRADAY_AGENT_EVIDENCE)} />
-      )}
-      {/* The events overlay: its own box, apart from the suggestion dock (advice mode only). */}
-      {events && <EventsBox view={events} timezone={timezone} />}
-      <StrategyTree tiles={tiles} board={board} ideas={ideas} />
-    </>
-  );
+  const { tiles, board } = await strategyTreeFor(userId);
+  return <StrategyTree tiles={tiles} board={board} ideas={ideas} />;
 }
 
 async function RuleReplays({ userId }: { userId: string }) {
@@ -464,7 +431,7 @@ async function InvestmentsContent({
   const pageLinks = investingPageLinks(backtests.advice);
   return (
     <>
-      {/* Opening it sets off the practice scan, the paper account and the events. */}
+      {/* Opening it sets off the practice scan. */}
       <AppHeader user={user} opened={{ page: "investments" }} />
       <ViewTracker event="investments_viewed" />
       {simulated > 0 && <SimulatedBanner />}

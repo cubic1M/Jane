@@ -227,13 +227,6 @@ export const INVESTMENT_TOOLS: Anthropic.Tool[] = [
       'The news themes Jane watches for the practice portfolio (demo advice mode only): each kind of event (a Middle East supply shock, a war, a market scare, a Fed rate cut, a chip boom), the fund it points to, and how that fund did on the theme\'s past events against the whole US market over about a month, with the confidence and whether Jane offers it (only the ones that held up are). Also the slice by level and when the idea gets out. For "what do you do when there\'s a war", "should I buy oil" or "what news do you watch". Always call the numbers a replay of the past, never a forecast, and say when a theme didn\'t hold up.',
     input_schema: noInput,
   },
-  // The 24-hour agent on the paper account (src/lib/trading-agent/).
-  {
-    name: "trading_agent",
-    description:
-      'The 24-hour agent on the paper account (demo advice mode only, simulated money): whether it runs, the strategy, how often (every 15 minutes or every hour) and the market (bitcoin and ether around the clock, or US funds in market hours), the last bar it caught up to, its latest trades each with the time, price, fees and the reason, and how its strategy did in the replay of past bars against just holding. Also every strategy the replay ran for each market and interval, with its yearly growth, worst drop and verdict (beat holding after the haircut, made less than holding, or lost money). For "what is the agent doing", "what did it trade overnight", "which strategy should the agent run" or "do any of these beat holding bitcoin". Always call the figures a replay of the past, never a forecast; say plainly that most of them lost money after costs, and that nothing real is ever bought or sold.',
-    input_schema: noInput,
-  },
   {
     name: "explainer",
     description:
@@ -250,7 +243,6 @@ export const INVESTMENT_TOOLS: Anthropic.Tool[] = [
 // What the person sees while Jane looks it up.
 export const INVESTMENT_TOOL_STATUS: Readonly<Record<string, string>> = {
   holdings: "Looking at what you own…",
-  trading_agent: "Looking at the 24-hour agent…",
   investor_profile: "Checking your investor profile…",
   investment_fees: "Adding up your investment fees…",
   portfolio_review: "Reviewing your investments…",

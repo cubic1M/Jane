@@ -579,8 +579,8 @@ until `HUMAN_REVIEW_READY`; crypto is refused at the plan and at the order by th
 code only) is false. Alpaca's client (`alpacaBrokerHttp`: a buy with Jane's `client_order_id`, and a
 cancel) only ever points at the sandbox host. Not built: opening an account for real (Alpaca's request
 carries the person's government id, date of birth and identity documents: counsel and a design of its
-own) and the sweep enrollment call (described in Alpaca's blog, not its reference). The paper account
-(`src/lib/paper/`) stays simulated money with its own pop-up and never reaches these.
+own) and the sweep enrollment call (described in Alpaca's blog, not its reference). The practice portfolio
+stays simulated money and never reaches these.
 
 ## Money between a person's own accounts (Dwolla's Sandbox), sandbox only
 

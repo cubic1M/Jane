@@ -22,7 +22,7 @@ a change in one breaks the test until the pages say it too.
 | CSV uploads parsed in memory, never stored as a file | `src/app/import/` |
 | What Anthropic receives (chat, card text, check-in, weekly review, uploaded documents, merchant names) and never (passwords, bank sign-in, Plaid connection, account numbers, raw descriptions) | `src/lib/jane-agent/claude.ts`, `src/lib/ask/tools.ts`, `src/lib/explain.ts`, `src/lib/check-in.ts`, `src/lib/strategist.ts`, `src/lib/documents/extract.ts`, `src/lib/tax-notices/read.ts`, `src/lib/prior-return/read.ts`, `src/lib/draft-return/read.ts`, `src/lib/subscription-check.ts` |
 | No financial advice for real accounts; demo advice on sample data, labelled | `REAL_ACCOUNT_ADVICE = false` (`src/config/advice.ts`), `src/lib/advice-mode.ts`, `src/lib/guardrails.ts` |
-| Practice portfolio and paper account: simulated money only, sample data only for now; prices from Alpaca or Yahoo by ticker | `src/lib/paper/` (`adviceMode` gate), `src/app/investments/practice/page.tsx`, `src/lib/paper/prices.ts` |
+| Practice portfolio: simulated money only, sample data only for now; prices from Alpaca or Yahoo by ticker | `src/lib/practice/` (`adviceMode` gate), `src/app/investments/practice/page.tsx` |
 | Retention periods | `src/config/retention.ts` (the privacy page reads it directly) |
 | Banks disconnected after 60 days unused, with an email 7 days before | `INACTIVE_ITEM_DAYS`, `REMOVAL_WARNING_DAYS` (`src/config/retention.ts`) |
 | Delete everything in one step; Plaid first, nothing deleted if Plaid can't be reached; ids-only audit record; /goodbye | `deleteAllData` (`src/lib/account-deletion.ts`), `src/app/goodbye/page.tsx` |
@@ -50,8 +50,8 @@ a change in one breaks the test until the pages say it too.
 5. **"No financial advice for your real accounts" / "general information".** Is that enough for a
    service that explains people's own money with AI? Do the labelled demo recommendations on
    sample data raise investment-adviser questions?
-6. **Practice and paper accounts.** "Simulated money only, … not a forecast". Is that enough
-   disclaimer for strategy replays and trade alerts with a confidence percentage, even on sample
+6. **Practice portfolio.** "Simulated money only, … not a forecast". Is that enough
+   disclaimer for strategy replays and practice ideas with a confidence percentage, even on sample
    data, and would offering them to real accounts later need registration?
 7. **Anthropic.** The list of what Claude receives, and the absolute "never receives …". Should
    the policy describe Anthropic's API retention and no-training terms, and is consent needed

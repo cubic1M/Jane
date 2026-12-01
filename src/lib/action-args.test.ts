@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   requireUser: vi.fn(async () => ({ id: "me", role: "user" })),
   dismissImportRun: vi.fn(),
-  skipSignal: vi.fn(async () => ({ ok: true })),
-  takeSignal: vi.fn(async () => ({ ok: true, tradeId: "t" })),
-  revertTrade: vi.fn(async () => ({ ok: true })),
-  markEventSeen: vi.fn(async () => ({ ok: true })),
-  revertEventAction: vi.fn(async () => ({ ok: true })),
   findFirst: vi.fn(async () => null),
 }));
 
@@ -18,12 +13,6 @@ vi.mock("@/lib/import/background", async (original) => ({
   ...(await original<object>()),
   dismissImportRun: db.dismissImportRun,
 }));
-vi.mock("@/lib/paper/account", async (original) => ({
-  ...(await original<object>()),
-  skipSignal: db.skipSignal,
-  takeSignal: db.takeSignal,
-  revertTrade: db.revertTrade,
-}));
 vi.mock("@/lib/db-scoped", async (original) => ({
   ...(await original<object>()),
   scopedFor: () => ({ janeMessages: { findFirst: db.findFirst } }),
@@ -31,11 +20,6 @@ vi.mock("@/lib/db-scoped", async (original) => ({
 
 import { noteDetailsOpened } from "@/app/chat/actions";
 import { dismissImport } from "@/app/import/actions";
-import {
-  paperRevertAction,
-  paperSkipAction,
-  paperTakeAction,
-} from "@/app/investments/paper-actions";
 import { isId } from "./action-args";
 
 // TypeScript doesn't run in a server action: the browser can send anything.
@@ -55,12 +39,6 @@ describe("ids from the browser", () => {
     async (_name, value) => {
       await dismissImport(value as never);
       expect(db.dismissImportRun).not.toHaveBeenCalled();
-      expect((await paperSkipAction(value as never)).ok).toBe(false);
-      expect(db.skipSignal).not.toHaveBeenCalled();
-      expect((await paperTakeAction(value as never)).ok).toBe(false);
-      expect(db.takeSignal).not.toHaveBeenCalled();
-      expect((await paperRevertAction(value as never)).ok).toBe(false);
-      expect(db.revertTrade).not.toHaveBeenCalled();
       await noteDetailsOpened(value as never);
       expect(db.findFirst).not.toHaveBeenCalled();
     },

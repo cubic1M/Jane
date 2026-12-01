@@ -1,7 +1,4 @@
 import { firstWeekChecklist, recordChecklistProgress } from "@/lib/checklist";
-import { refreshEventsIfStale } from "@/lib/events/refresh";
-import { runEventsIfStale } from "@/lib/events/run";
-import { runPaperIfStale } from "@/lib/paper/account";
 import { startOpenTurn } from "@/lib/jane-agent/open-run";
 import { markPlanShown } from "@/lib/plan";
 import { scanOnOpenQuietly } from "@/lib/practice/scan";
@@ -35,14 +32,4 @@ export async function pageOpened(
     if (checklist?.newlyDone.length) await recordChecklistProgress(userId, checklist);
     return;
   }
-  // The paper account valued at the latest closes, when its last run is stale. Then the events:
-  // read again when the last check is over an hour old (one shared refresh, locked), then the
-  // overlay on top of the paper account, when its run was missed or there's news.
-  const events = async () => {
-    const refreshed = await refreshEventsIfStale();
-    await runEventsIfStale(userId, { news: Boolean(refreshed?.ran && refreshed.report.stored) });
-  };
-  // Apart: one failing never stops the other.
-  const [paper, news] = await Promise.allSettled([runPaperIfStale(userId), events()]);
-  for (const result of [paper, news]) if (result.status === "rejected") throw result.reason;
 }

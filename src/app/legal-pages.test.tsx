@@ -122,8 +122,6 @@ describe("the legal pages", () => {
   });
 
   it("say the paper account is simulated money, sample data only", () => {
-    const account = readFileSync("src/lib/paper/account.ts", "utf8");
-    expect(account).toMatch(/adviceMode\(userId/);
     for (const page of [text(TermsPage), text(PrivacyPage)]) {
       expect(page).toMatch(/simulated money only/);
       expect(page).toMatch(/only with sample data/);

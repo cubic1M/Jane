@@ -5,11 +5,6 @@ import { PrismaClient } from "@/generated/prisma/client";
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(), SYSTEM_ACTOR: { type: "system", id: null } }));
-// The trading agent is demo advice's; this person stands in for one.
-vi.mock("@/lib/advice-mode", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/advice-mode")>()),
-  adviceMode: vi.fn(async () => true),
-}));
 
 import { scopedFor } from "./db-scoped";
 import { FamilyCreditError, addFamilyCredit } from "./family-credit";
@@ -18,7 +13,6 @@ import { setBrokerageBalance } from "./investing/brokerage-balance";
 import { CostlyProductError, saveProduct } from "./investments/costly-products";
 import { FamilyFileError, saveBeneficiaries } from "./investments/family-file";
 import { TaxProfileError, savePayStub } from "./tax-profile";
-import { AgentError, startTradingAgent } from "./trading-agent/agent";
 
 // Amounts past what a column keeps (32 bits of cents) failed their save with a server error, and a
 // typed balance left its account made with nothing in it. Each is now refused in words. Against a
@@ -106,17 +100,5 @@ describe.runIf(url)("what a form takes", { timeout: 60_000 }, () => {
       ),
     ).rejects.toBeInstanceOf(FamilyFileError);
     expect(await client.accountBeneficiary.count({ where: { accountId: account.id } })).toBe(0);
-  });
-
-  it("takes only the trading agent's own intervals", async () => {
-    for (const interval of ["toString", "constructor"]) {
-      await expect(
-        startTradingAgent(
-          userId,
-          { policy: "catalog:vol_target@BTC/USD", interval: interval as never },
-          { client },
-        ),
-      ).rejects.toThrow(new AgentError("Pick a strategy and how often it runs."));
-    }
   });
 });
