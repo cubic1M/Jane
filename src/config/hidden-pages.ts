@@ -134,5 +134,9 @@ export const shownHref = (href: string) => hiddenPage(href)?.to ?? href;
 // For next.config.ts: each hidden page redirects to its area page (not permanent, so a page
 // that comes back isn't stuck in browsers' caches).
 export function hiddenRedirects() {
-  return [...HIDDEN_PAGES, ...REMOVED_PAGES].map((p) => ({ source: p.path, destination: p.to, permanent: false }));
+  return [...HIDDEN_PAGES, ...REMOVED_PAGES].map((p) => ({
+    source: p.path,
+    destination: p.to,
+    permanent: false,
+  }));
 }

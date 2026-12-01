@@ -19,39 +19,38 @@ import { BEST_FIRST, SAID_YES } from "./tree";
 export async function loadInvestingArea(userId: string) {
   const db = scopedFor(userId);
   const data = await loadInvestments(userId);
-  const [answers, simulated, level, investing, returns, crypto, suggestions] =
-    await Promise.all([
-      profileOf(userId),
-      // Spec step 133: holdings shaped by simulated orders say so.
-      db.brokerageOrders.count({ where: { partner: SIMULATED_PARTNER } }),
-      // Spec step 137: what Jane does on its own at the person's autopilot level.
-      autopilotOf(userId),
-      // Spec step 141: what the Investing area may do by itself.
-      autopilotFor(userId, "investing"),
-      // Spec step 156: how they've done.
-      loadReturns(userId, { investments: data }),
-      // Spec step 161: crypto, read-only, counted in the mix.
-      cryptoTotal(userId),
-      // Jane's open ideas on real money in this area.
-      db.suggestions.findMany({
-        where: { status: { in: [...SAID_YES] } },
-        select: {
-          status: true,
-          key: true,
-          capability: true,
-          topic: true,
-          headline: true,
-          short: true,
-          why: true,
-          worthCents: true,
-          worthKind: true,
-          urgency: true,
-          actionLabel: true,
-          actionHref: true,
-        },
-        orderBy: [...BEST_FIRST],
-      }),
-    ]);
+  const [answers, simulated, level, investing, returns, crypto, suggestions] = await Promise.all([
+    profileOf(userId),
+    // Spec step 133: holdings shaped by simulated orders say so.
+    db.brokerageOrders.count({ where: { partner: SIMULATED_PARTNER } }),
+    // Spec step 137: what Jane does on its own at the person's autopilot level.
+    autopilotOf(userId),
+    // Spec step 141: what the Investing area may do by itself.
+    autopilotFor(userId, "investing"),
+    // Spec step 156: how they've done.
+    loadReturns(userId, { investments: data }),
+    // Spec step 161: crypto, read-only, counted in the mix.
+    cryptoTotal(userId),
+    // Jane's open ideas on real money in this area.
+    db.suggestions.findMany({
+      where: { status: { in: [...SAID_YES] } },
+      select: {
+        status: true,
+        key: true,
+        capability: true,
+        topic: true,
+        headline: true,
+        short: true,
+        why: true,
+        worthCents: true,
+        worthKind: true,
+        urgency: true,
+        actionLabel: true,
+        actionHref: true,
+      },
+      orderBy: [...BEST_FIRST],
+    }),
+  ]);
   const mine = suggestions.filter((s) => areaOfCapability(s.capability) === "investments");
   const byHerself = investmentsByHerself(level, investing);
   const profile = profileSummary(answers, data.asOf);

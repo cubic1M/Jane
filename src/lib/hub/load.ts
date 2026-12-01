@@ -78,36 +78,35 @@ export async function loadHubAreas(
 ): Promise<AreasInput> {
   const db = scopedFor(userId, client);
   const asOf = await todayOf(userId, { client, now });
-  const [health, suggestions, months, insurance, loans, taxes, goals] =
-    await Promise.all([
-      quietly("the health score", () => healthFor(userId, { client, now })),
-      quietly("suggestions", () =>
-        db.suggestions.findMany({
-          where: { status: { in: ["waiting", "selected"] } },
-          select: { capability: true, urgency: true },
-        }),
-      ),
-      quietly("spending", async () => {
-        const rows = await loadInsightTransactions(db, asOf, SPENDING_MONTHS);
-        return spendingInsights(rows, { asOf, monthCount: SPENDING_MONTHS }).months;
+  const [health, suggestions, months, insurance, loans, taxes, goals] = await Promise.all([
+    quietly("the health score", () => healthFor(userId, { client, now })),
+    quietly("suggestions", () =>
+      db.suggestions.findMany({
+        where: { status: { in: ["waiting", "selected"] } },
+        select: { capability: true, urgency: true },
       }),
-      quietly("insurance", () => loadInsurance(userId, { client, now })),
-      // What's owed, from the one book the loans page and the chat read (gate B: this tile summed
-      // the linked accounts and loans seen in payments, and left out pay-later plans the loans page
-      // counts: $16,140.20 here, $16,215.20 there).
-      quietly("loans", () => loadDebts(userId, { client, now })),
-      // A year without IRS figures is a state, not an error: the tile says so (W-N), no figure.
-      quietly("taxes", () =>
-        loadTaxEstimate(userId, { client, now }).catch((error) => {
-          if (error instanceof NoTaxParamsError) return { noParams: error.year } as const;
-          throw error;
-        }),
-      ),
-      quietly("goals", async () => {
-        const goals = await listGoals(userId, { client, now });
-        return { goals, late: await goalsLate(userId, goals, { client, now }) };
+    ),
+    quietly("spending", async () => {
+      const rows = await loadInsightTransactions(db, asOf, SPENDING_MONTHS);
+      return spendingInsights(rows, { asOf, monthCount: SPENDING_MONTHS }).months;
+    }),
+    quietly("insurance", () => loadInsurance(userId, { client, now })),
+    // What's owed, from the one book the loans page and the chat read (gate B: this tile summed
+    // the linked accounts and loans seen in payments, and left out pay-later plans the loans page
+    // counts: $16,140.20 here, $16,215.20 there).
+    quietly("loans", () => loadDebts(userId, { client, now })),
+    // A year without IRS figures is a state, not an error: the tile says so (W-N), no figure.
+    quietly("taxes", () =>
+      loadTaxEstimate(userId, { client, now }).catch((error) => {
+        if (error instanceof NoTaxParamsError) return { noParams: error.year } as const;
+        throw error;
       }),
-    ]);
+    ),
+    quietly("goals", async () => {
+      const goals = await listGoals(userId, { client, now });
+      return { goals, late: await goalsLate(userId, goals, { client, now }) };
+    }),
+  ]);
 
   return {
     parts: health?.parts.map((p) => ({ part: p.part, points: p.points, max: p.max })) ?? [],
