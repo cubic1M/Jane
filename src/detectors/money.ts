@@ -251,7 +251,7 @@ const lateFees: Detector = {
   topic: "late_fees",
   needs: [],
   detect({ profile, data }) {
-    const fees = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES");
+    const fees = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES" && t.amountCents > 0);
     if (fees.length < R.lateFeesMin) return null;
     const total = outCents(fees);
     return suggestion("cost", "late_fees", {
