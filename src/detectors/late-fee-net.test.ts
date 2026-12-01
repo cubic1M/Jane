@@ -52,6 +52,13 @@ describe("the late-fee card nets what was given back", () => {
     expect(card?.short).toBe("You paid $68.00 in 2 late fees.");
   });
 
+  it("spreads a part credit over the oldest fee first and keeps both fees", () => {
+    // An older $39 fee, a newer $10 fee and $20 back: $19 and $10 are still paid.
+    const card = lateFeeCard([fee(30, 3_900), fee(20, 1_000), fee(10, -2_000)]);
+    expect(card?.worthCents).toBe(2_900);
+    expect(card?.short).toBe("You paid $29.00 in 2 late fees.");
+  });
+
   it("says nothing when everything came back", () => {
     expect(lateFeeCard([fee(25, 3_900), fee(20, -3_900)])).toBeNull();
     expect(lateFeeCard([fee(25, 3_900), fee(20, -1_900), fee(19, -2_000)])).toBeNull();

@@ -264,19 +264,20 @@ const lateFees: Detector = {
         refunds.splice(back, 1);
         return false;
       });
-    // Credits that matched no fee exactly (a fee given back in two) are spread over the fees, the
-    // oldest first: a fee they cover whole is not paid, and what is left over comes off the total.
+    // Credits that matched no fee exactly (a fee given back in two, or in part) are spread over the fees,
+    // the oldest first: each fee keeps what the credits did not cover; a fee left with nothing is not paid.
     let credit = refunds.reduce((n, c) => n + c, 0);
-    const fees = [...exact]
+    const owed = [...exact]
       .sort((a, b) => a.date.localeCompare(b.date))
-      .filter((t) => {
-        if (credit < t.amountCents) return true;
-        credit -= t.amountCents;
-        return false;
-      });
+      .map((t) => {
+        const take = Math.min(credit, t.amountCents);
+        credit -= take;
+        return { t, left: t.amountCents - take };
+      })
+      .filter((x) => x.left > 0);
+    const fees = owed.map((x) => x.t);
     if (fees.length < R.lateFeesMin) return null;
-    const total = outCents(fees) - credit;
-    if (total <= 0) return null;
+    const total = owed.reduce((n, x) => n + x.left, 0);
     return suggestion("cost", "late_fees", {
       title: "Set up automatic minimum payments so nothing is late",
       headline: headlineOf("Pay at least the minimum automatically", total, "saves"),
