@@ -21,8 +21,6 @@ const sample: MarketData = {
     { date: "2026-10-20", closeCents: 12_000 },
   ],
   latest: async () => null,
-  news: async () => [],
-  filings: async () => [],
 };
 
 describe.runIf(url)("the sample market's prices", () => {

@@ -16,7 +16,6 @@ vi.mock("@/lib/jobs", () => ({
 }));
 vi.mock("@/lib/jane-agent/run", () => ({ runJaneAgentForAll: vi.fn(async () => ({ people: 0 })) }));
 vi.mock("@/lib/monthly-report", () => ({ runMonthlyReports: vi.fn(async () => ({ sent: 0 })) }));
-vi.mock("@/lib/news/store", () => ({ runNews: vi.fn(async () => ({ batches: 0 })) }));
 
 import { CONTROLLER_RUN_RESERVE_MS } from "@/config/controller";
 import { runDigests } from "@/lib/digest/send";

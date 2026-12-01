@@ -5,8 +5,6 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 import { anthropic, resetAnthropicForTests } from "@/lib/anthropic";
 import { sendEmail } from "@/lib/email";
 import { AlpacaMarketData } from "@/lib/market/alpaca";
-import { EdgarMarketData } from "@/lib/market/edgar";
-import { fetchYahooDaily } from "@/lib/market/yahoo";
 import { createCheckoutSession } from "@/lib/membership/stripe";
 
 // An independent read of what Jane calls: none of these had a limit, so one vendor hanging could
@@ -30,24 +28,14 @@ describe("a call to a vendor", () => {
   });
 
   it("to Alpaca has a limit and follows no redirect", async () => {
-    const { fetcher, inits } = asked({ bars: {}, news: [], next_page_token: null });
+    const { fetcher, inits } = asked({ bars: {}, next_page_token: null });
     const market = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher as never);
     await market.prices("AAPL", "2026-01-01", "2026-01-02");
-    await market.news(["AAPL"], "2026-01-01", "2026-01-02");
-    expect(inits).toHaveLength(2);
+    expect(inits).toHaveLength(1);
     for (const init of inits) {
       expect(init.signal).toBeInstanceOf(AbortSignal);
       expect(init.redirect).toBe("error");
     }
-  });
-
-  it("to EDGAR and Yahoo has a limit", async () => {
-    const { fetcher, inits } = asked({ filings: { recent: {} } });
-    const edgar = new EdgarMarketData("test agent", { AAPL: "1" }, fetcher as never);
-    await edgar.filings("AAPL", "2026-01-01", "2026-01-02").catch(() => []);
-    await fetchYahooDaily("AAPL", "2026-01-01", "2026-01-02", fetcher as never).catch(() => []);
-    expect(inits).toHaveLength(2);
-    for (const init of inits) expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("to Resend and Stripe has a limit and follows no redirect", async () => {

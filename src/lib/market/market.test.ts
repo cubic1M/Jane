@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { AlpacaMarketData, barsUrl, newsUrl, parseBars, parseNews } from "./alpaca";
-import { EdgarMarketData, parseSubmissions, submissionsUrl } from "./edgar";
-import { marketData, WATCH_CIKS } from "./index";
+import { AlpacaMarketData, barsUrl, parseBars } from "./alpaca";
+import { marketData } from "./index";
 import { PRACTICE_TICKERS, SampleMarketData } from "./sample";
 import { MarketDataError, MarketDataNotConfigured } from "./types";
 
@@ -50,16 +49,6 @@ describe("the sample market", () => {
     const low = (await sample.latest("VTI", "2026-10-14"))!.closeCents;
     expect(low).toBeLessThan(before * 0.97);
   });
-
-  it("returns recorded headlines and filings for the watchlist", async () => {
-    const news = await sample.news(["NVDA", "TSLA"], "2026-10-01", "2026-10-31");
-    expect(news.map((n) => n.ticker)).toContain("TSLA");
-    expect(news.some((n) => n.ticker === "AAPL")).toBe(false);
-    expect(news.every((n) => n.id && n.source)).toBe(true);
-    const filings = await sample.filings("tsla", "2026-10-01", "2026-10-31");
-    expect(filings).toHaveLength(1);
-    expect(filings[0].form).toBe("8-K");
-  });
 });
 
 describe("choosing the market data", () => {
@@ -80,41 +69,19 @@ describe("the Alpaca adapter, on recorded responses", () => {
       ],
     },
   };
-  const news = {
-    news: [
-      {
-        id: 42,
-        headline: "Tesla recalls vehicles",
-        created_at: "2026-10-09T13:00:00Z",
-        source: "Benzinga",
-        url: "https://x.test/1",
-        symbols: ["TSLA"],
-      },
-    ],
-  };
   it("builds its request URLs and parses its responses", () => {
     expect(barsUrl(["VTI"], "2026-10-01", "2026-10-15")).toContain(
       "/v2/stocks/bars?symbols=VTI&timeframe=1Day",
     );
-    expect(newsUrl(["TSLA", "AAPL"], "2026-10-01", "2026-10-15")).toContain("symbols=TSLA%2CAAPL");
     expect(parseBars(bars, "VTI")).toEqual([
       { date: "2026-10-14", closeCents: 30125 },
       { date: "2026-10-15", closeCents: 30410 },
     ]);
-    expect(parseNews(news)[0]).toMatchObject({
-      id: "alpaca-42",
-      ticker: "TSLA",
-      date: "2026-10-09",
-      source: "Benzinga",
-    });
   });
   it("makes no call without keys", async () => {
     const fetcher = vi.fn();
     const a = new AlpacaMarketData(null, fetcher);
     await expect(a.prices("VTI", "2026-10-01", "2026-10-15")).rejects.toThrow(
-      MarketDataNotConfigured,
-    );
-    await expect(a.news(["TSLA"], "2026-10-01", "2026-10-15")).rejects.toThrow(
       MarketDataNotConfigured,
     );
     expect(fetcher).not.toHaveBeenCalled();
@@ -143,7 +110,7 @@ describe("the Alpaca adapter's history, page by page", () => {
       urls.push(url);
       return { json: async () => pages[urls.length - 1] };
     });
-    const a = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, undefined, "iex");
+    const a = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, "iex");
     const bars = await a.prices("VTI", "2016-01-04", "2016-01-05");
     expect(bars.map((b) => b.date)).toEqual(["2016-01-04", "2016-01-05"]);
     expect(urls[1]).toContain("page_token=p2");
@@ -152,7 +119,7 @@ describe("the Alpaca adapter's history, page by page", () => {
     const fetcher = vi.fn(async (_u: string, _i: { headers: Record<string, string> }) => ({
       json: async () => ({ bars: {} }),
     }));
-    await new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, undefined, "sip").prices(
+    await new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, "sip").prices(
       "VTI",
       "2026-10-01",
       "2026-10-02",
@@ -163,7 +130,7 @@ describe("the Alpaca adapter's history, page by page", () => {
     const fetcher = vi.fn(async (_u: string, _i: { headers: Record<string, string> }) => ({
       json: async () => ({ bars: { "BTC/USD": [{ t: "2026-10-01T00:00:00Z", c: 61234.56 }] } }),
     }));
-    const a = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, undefined, "iex");
+    const a = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher, "iex");
     const bars = await a.prices("BTCUSD", "2026-10-01", "2026-10-02");
     expect(bars).toEqual([{ date: "2026-10-01", closeCents: 6_123_456 }]);
     expect(fetcher.mock.calls[0][0]).toContain("/v1beta3/crypto/us/bars?symbols=BTC%2FUSD");
@@ -189,53 +156,12 @@ describe("the Alpaca adapter when Alpaca refuses", () => {
       status: 403,
       json: async () => ({ message: "subscription does not permit querying recent SIP data" }),
     }));
-    const a = new AlpacaMarketData(
-      { id: "key-id", secret: "key-secret" },
-      fetcher,
-      undefined,
-      "sip",
-    );
+    const a = new AlpacaMarketData({ id: "key-id", secret: "key-secret" }, fetcher, "sip");
     const error = await a.prices("VTI", "2016-01-04", "2026-10-22").catch((e: Error) => e);
     expect(error).toBeInstanceOf(MarketDataError);
     expect((error as Error).message).toBe(
       "Alpaca answered 403: subscription does not permit querying recent SIP data.",
     );
     expect((error as Error).message).not.toMatch(/key-id|key-secret/);
-    await expect(a.news(["AAPL"], "2026-10-01", "2026-10-02")).rejects.toThrow(MarketDataError);
-  });
-});
-
-describe("the EDGAR adapter, on a recorded response", () => {
-  const submissions = {
-    filings: {
-      recent: {
-        accessionNumber: ["0001318605-26-000100", "0001318605-26-000101"],
-        filingDate: ["2026-10-09", "2026-10-10"],
-        form: ["8-K", "4"],
-        primaryDocument: ["tsla-8k.htm", "form4.xml"],
-        primaryDocDescription: ["Current report", "Statement of changes"],
-      },
-    },
-  };
-  it("keeps only 8-K, 10-Q and 10-K, with a link", () => {
-    const f = parseSubmissions(submissions, "TSLA", WATCH_CIKS.TSLA);
-    expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ form: "8-K", date: "2026-10-09", ticker: "TSLA" });
-    expect(f[0].url).toBe(
-      "https://www.sec.gov/Archives/edgar/data/1318605/000131860526000100/tsla-8k.htm",
-    );
-    expect(submissionsUrl("1318605")).toBe("https://data.sec.gov/submissions/CIK0001318605.json");
-  });
-  it("makes no call without a User-Agent, and asks with one", async () => {
-    const fetcher = vi.fn(async (_url: string, _init: { headers: Record<string, string> }) => ({
-      json: async () => submissions,
-    }));
-    await expect(
-      new EdgarMarketData(null, WATCH_CIKS, fetcher).filings("TSLA", "2026-10-01", "2026-10-31"),
-    ).rejects.toThrow(MarketDataNotConfigured);
-    expect(fetcher).not.toHaveBeenCalled();
-    const e = new EdgarMarketData("Jane test@example.com", WATCH_CIKS, fetcher);
-    expect(await e.filings("TSLA", "2026-10-01", "2026-10-31")).toHaveLength(1);
-    expect(fetcher.mock.calls[0][1].headers["User-Agent"]).toBe("Jane test@example.com");
   });
 });

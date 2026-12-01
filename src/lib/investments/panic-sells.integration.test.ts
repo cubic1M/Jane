@@ -28,8 +28,6 @@ const feed: MarketData = {
     return all.filter((b) => b.date >= from && b.date <= to);
   },
   latest: async () => null,
-  news: async () => [],
-  filings: async () => [],
 };
 
 describe.runIf(url)("selling after a drop, against a real database", () => {

@@ -43,7 +43,6 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/api/cron/digest/route.ts": "cron",
   "src/app/api/cron/invariants/route.ts": "cron",
   "src/app/api/cron/accuracy/route.ts": "cron",
-  "src/app/api/cron/market-history/route.ts": "cron",
   "src/app/api/cron/plaid-sync/route.ts": "cron",
   "src/app/api/cron/offers/route.ts": "cron",
   "src/app/api/cron/probe/route.ts": "cron",
