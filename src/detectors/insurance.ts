@@ -1,6 +1,10 @@
 import { plural } from "@/lib/plural";
 import { DETECTOR_RATES as R } from "@/config/detectors";
-import { PRIVATE_COVER_INSURERS, PRIVATE_COVER_WORDS } from "@/config/insurance";
+import {
+  PRIVATE_COVER_INSURERS,
+  PRIVATE_COVER_VENUE,
+  PRIVATE_COVER_WORDS,
+} from "@/config/insurance";
 import { RISK_ANNUAL_PROBABILITY as CHANCE } from "@/config/suggestions";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput } from "@/profile/build";
@@ -513,7 +517,8 @@ const employerBenefits: Detector = {
         ((t.pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN.test(t.description)) ||
           // A bill from a doctor or hospital is care, not a premium, even at Kaiser or Aetna.
           (!t.pfc?.startsWith("MEDICAL_") &&
-            (PRIVATE_COVER_INSURERS.test(t.description) ||
+            ((PRIVATE_COVER_INSURERS.test(t.description) &&
+              !PRIVATE_COVER_VENUE.test(t.description)) ||
               PRIVATE_COVER_WORDS.test(t.description)))),
     );
     const yearly = premiumYear(data, profile, paid);

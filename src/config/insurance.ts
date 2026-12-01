@@ -976,7 +976,7 @@ const LIFE_INSURERS =
 const HEALTH_INSURERS =
   "aetna|cigna|humana|oscar health|anthem (?:blue|bc|ins|health|premium)|blue cross|blue shield|bcbs";
 const UNREAD_INSURERS =
-  "metlife(?! stadium)|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)(?! field| stadium| center| arena)|massmutual|mass mutual|transamerica";
+  "metlife|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)|massmutual|mass mutual|transamerica|sun life";
 export const PRIVATE_COVER_INSURERS = new RegExp(
   `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
   "i",
@@ -987,3 +987,8 @@ export const PRIVATE_COVER_INSURERS = new RegExp(
 // "LIFE STORAGE" or "WHOLE HEALTH YOGA".
 export const PRIVATE_COVER_WORDS =
   /\b(?:life|health(?:[\s-]?care)?)\b[\s/-]+(?:insurance|assurance|ins|plan|mutual)\b/i;
+
+// A venue or a car park beside an insurer's name ("METLIFE-STADIUM PARKING", "MET LIFE STADIUM",
+// "LINCOLN FINANCIAL FIELD", "PRUDENTIAL CENTER"): not cover, whatever the separator.
+export const PRIVATE_COVER_VENUE =
+  /\b(?:stadium|field|arena|center|centre|theat(?:er|re)|parking|garage|tickets?)\b/i;

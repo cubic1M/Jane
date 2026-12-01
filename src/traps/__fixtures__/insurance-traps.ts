@@ -229,6 +229,7 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         "PACIFIC LIFE",
         "ACME HEALTH CARE INSURANCE",
         "KAISER FOUNDATION HEALTH PLAN",
+        "SUN LIFE FINANCIAL",
         "ACME LIFE MUTUAL",
       ].map((n) =>
         built(
@@ -251,6 +252,8 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         "ANTHEM THEATRE",
         "METLIFE STADIUM",
         "LINCOLN FINANCIAL FIELD PARKING",
+        "METLIFE-STADIUM PARKING",
+        "MET LIFE STADIUM",
       ].map((n) =>
         built(`A salaried worker paying ${n}`, "a gym, shop or venue, not private cover", () => ({
           accounts: [CHECK],
