@@ -49,10 +49,13 @@ export async function saveContactFact(
   const which = String(formData.get("fact") ?? "");
   if (which !== "name" && which !== "email") return { ok: false, message: SAVE_FAILED };
   const fact = CONTACT[which];
-  if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY, fact: which };
-  if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE, fact: which };
   let result: RecordWriteResult;
   try {
+    // The guards are inside the try: a database failure in them is said in a sentence too.
+    if (!(await hit("recordEdits", user.id)).ok) {
+      return { ok: false, message: TOO_MANY, fact: which };
+    }
+    if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE, fact: which };
     result = await writeRecordFact(user.id, {
       key: fact.key,
       subject: { kind: "self" },
@@ -76,18 +79,21 @@ export async function forgetRecordFactAction(
 ): Promise<RecordActionResult> {
   const user = await requireUser();
   const id = String(formData.get("factId") ?? "");
-  if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY };
-  if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE };
   try {
+    if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY };
+    if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE };
     const row = id.length > 0 && id.length <= 64 ? await findRecordFactRow(user.id, id) : null;
     if (!row || !isRecordFactKey(row.key)) return { ok: false, message: "That is already gone." };
     const isSelf = row.subjectKind === "self";
-    await forgetRecordFacts(user.id, {
+    const removed = await forgetRecordFacts(user.id, {
       keys: [row.key],
       subject: isSelf
         ? { kind: "self" }
         : { kind: row.subjectKind as "merchant" | "bank", key: row.subjectKey },
     });
+    // Nothing removed means the fact moved (a bank link was replaced) between the read and the
+    // delete: it is still there, so this is not "forgotten".
+    if (removed === 0) return { ok: false, message: FORGET_FAILED };
   } catch (error) {
     logFailure("Forgetting a record fact failed", error);
     return { ok: false, message: FORGET_FAILED };

@@ -48,7 +48,7 @@ export function stillThereSentence(left: StillThere | null): string {
       ),
   ].filter((p): p is string => typeof p === "string");
   if (parts.length === 0) {
-    return "Everything is deleted, but the last step didn't finish. Try again.";
+    return "The last step didn't finish, so some of it may still be there. Try again.";
   }
   return `Not everything was deleted. Still there: ${parts.join(", ")}. Try again.`;
 }
