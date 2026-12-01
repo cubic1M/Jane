@@ -82,7 +82,7 @@ export type DropReaction = keyof typeof DROP_REACTIONS;
 export type Goal = keyof typeof GOALS;
 
 // How big a drop the "how would it feel" question describes.
-export const DROP_QUESTION_PERCENT = 20;
+const DROP_QUESTION_PERCENT = 20;
 
 // The questions in the order Jane asks them in the chat (at most five answers each, the
 // chat's answer buttons).
@@ -207,8 +207,6 @@ export const GLIDE_PATH: readonly {
   { fromYears: 3, stocks: 0.3, bonds: 0.6, cash: 0.1 },
   { fromYears: 0, stocks: 0, bonds: 0, cash: 1 },
 ];
-export const GLIDE_PATH_SOURCE =
-  "Like target-date funds' glide paths; money needed within 3 years kept in cash (SEC Investor.gov, FINRA)";
 // Of the stocks, this share goes outside the US (as in TARGET_MIXES).
 export const INTL_SHARE_OF_STOCKS = 1 / 3;
 // Goals this close count as near-term: never in stocks. A goal due exactly this many calendar

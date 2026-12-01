@@ -35,7 +35,6 @@ const SHIMS = [
 ];
 
 const KNOWN: readonly string[] = [
-  "app/taxes/self-employed/page.tsx: HOME_OFFICE_SIMPLIFIED",
   "config/learn.ts: CONTRIBUTION_LIMITS, STANDARD_DEDUCTION",
   "detectors/savers-credit.ts: SAVERS_MATCH",
   "detectors/student-credits.ts: EDUCATION_CREDITS",

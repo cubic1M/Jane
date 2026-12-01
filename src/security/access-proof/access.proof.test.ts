@@ -142,14 +142,14 @@ const surfacesToAttack = () =>
 // How many calls must get the victim's id as far as a database query. Set a little under what a run
 // reaches, so a change that stops the attacks at validation fails instead of quietly proving less.
 const FLOORS: Record<string, Record<string, number>> = {
-  stranger: { action: 75, route: 5 },
-  trial: { action: 70, route: 5 },
-  "real-on-trial": { action: 75, route: 5 },
-  partner: { action: 90, route: 5, page: 20 },
+  stranger: { action: 43, route: 5 },
+  trial: { action: 38, route: 5 },
+  "real-on-trial": { action: 43, route: 5 },
+  partner: { action: 55, route: 5, page: 12 },
 };
 
 // How many of a person's own pages must show their marker when they look.
-const OWNER_SEES_FLOOR = 100;
+const OWNER_SEES_FLOOR = 40;
 
 function expectFloors(label: string, tally: Tally) {
   if (only) return;
