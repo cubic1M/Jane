@@ -75,7 +75,6 @@ const FIXED: Record<AreaRoot, ReadonlySet<string>> = {
       PAGES[b].filter((p) => !isHiddenPage(p.href)).map((p) => `${b}:${p.key}`),
     ),
     ...(isHiddenPage(PROFILE_HREF) ? [] : ["plan:profile"]),
-    "practice:portfolio",
   ]),
   "/ahead": new Set([
     ...DECISIONS.filter((d) => !isHiddenPage(d.href)).map((d) => `decide:${d.key}`),
@@ -128,7 +127,6 @@ function suggestionItems(root: AreaRoot, s: Suggestion): string[] {
       profile: { complete: true, label: "Growth" },
       returns: { periods: 0 },
       months: false,
-      practice: null,
     }).tree.branches.flatMap((b) => b.items.map((i) => i.id));
   if (root === "/taxes")
     return taxesTree({
@@ -202,9 +200,7 @@ function problem(href: string, s?: Suggestion): string | null {
 describe("landing", () => {
   it("turns an old anchor into its node, and keeps everything else", () => {
     expect(landing("/taxes#withholding")).toBe("/taxes?focus=estimate:withholding");
-    expect(landing("/investments#backtests-heading")).toBe(
-      "/investments?focus=strategies:backtests",
-    );
+    expect(landing("/investments#returns-heading")).toBe("/investments?focus=done:returns");
     expect(landing("/taxes?focus=soon#plan")).toBe("/taxes?focus=soon#plan");
     expect(landing("/taxes/tags#checks")).toBe("/taxes/tags#checks");
     expect(landing("/insurance?need=life#options")).toBe("/insurance?need=life#options");

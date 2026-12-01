@@ -375,9 +375,6 @@ async function loadProfileInputFrom(
     extras: {
       householdMembers,
       ...(await sectorFigures(userId, client, now, today)),
-      practiceIdeas: await import("@/lib/practice/ideas").then((m) =>
-        m.openPracticeIdeas(userId, { client, now }),
-      ),
     },
     healthPlan: healthPlanOf(healthPolicy),
     taxHouseholds,
@@ -400,8 +397,6 @@ async function sectorFigures(userId: string, client: PrismaClient, now: Date, to
   const hasStock =
     (await db.accounts.count({ where: { subtype: "stock plan" } })) > 0 ||
     (await db.equityEvents.count()) > 0;
-  // Spec step 296: whether the practice-portfolio suggestion still applies.
-  const practice = await db.practicePortfolios.count();
   const [
     matchPace,
     equity,
@@ -487,7 +482,6 @@ async function sectorFigures(userId: string, client: PrismaClient, now: Date, to
     draftReturn: draft,
     // Taxes QA: what an HSA's bank reports going into it this year.
     hsaContributions: await hsaContributionsOf(db, today),
-    hasPracticePortfolio: practice > 0,
   };
 }
 

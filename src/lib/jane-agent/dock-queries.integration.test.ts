@@ -12,7 +12,6 @@ import { stubTestKeys } from "@/lib/__fixtures__/env";
 import { loadComingUp } from "@/lib/coming-up";
 import { linkDemoBank } from "@/lib/plaid/demo";
 import { syncItem } from "@/lib/plaid/sync";
-import { practiceCards } from "@/lib/practice/cards";
 import { withRequestMemo } from "@/lib/read-memo";
 import { openChat } from "./open";
 import { runJaneAgent } from "./run";
@@ -114,7 +113,7 @@ describe.runIf(url)(
       expect(used).toBeLessThanOrEqual(BUDGET.dock);
     });
 
-    // The side chat's page loads these four together (src/app/chat/page.tsx).
+    // The side chat's page loads these three together (src/app/chat/page.tsx).
     it("opens the chat inside the budget", async () => {
       const { used } = await count(() =>
         withRequestMemo(() =>
@@ -122,7 +121,6 @@ describe.runIf(url)(
             openChat(userId, { client: client, now: NOW, pages: 1 }),
             pinnedMessages(userId, { client: client }),
             loadPopupStack(userId, { client: client, now: NOW }),
-            practiceCards(userId, { client: client, now: NOW }),
           ]),
         ),
       );

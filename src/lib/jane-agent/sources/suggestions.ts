@@ -42,7 +42,6 @@ export const suggestionsSource: MessageSource = {
           ...(s.people ? { suggestionPeople: s.people } : {}),
           ...(s.advice ? { advice: true as const } : {}),
           ...(byClaude(s.key) ? { aiWritten: true as const } : {}),
-          ...(s.cardDetails ? { cardDetails: s.cardDetails } : {}),
         },
         actions: [
           { id: "suggestion.yes" as const, label: s.actionLabel, kind: "primary" as const },

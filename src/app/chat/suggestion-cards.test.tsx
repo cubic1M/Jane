@@ -183,10 +183,8 @@ describe("the step a Yes opens", () => {
         ]),
       ),
     ).toBe("/subscriptions?focus=review&from=m1");
-    // A practice idea's Yes: where its trades are.
-    expect(stepAfterYes(answered([{ label: "See it", href: "/investments/practice" }]))).toBe(
-      "/investments/practice",
-    );
+    // Only the step's own label counts as the step.
+    expect(stepAfterYes(answered([{ label: "See it", href: "/investments/fees" }]))).toBeNull();
   });
 
   it("is nothing when the tap failed or came back without a step", () => {

@@ -44,29 +44,6 @@ test("the demo bank's holdings show with their sources, and Jane answers about t
   await expect(
     account.getByText(/Source: Demo Bank \(fake data\), Demo 401\(k\), price as of/).first(),
   ).toBeVisible();
-  // Step 295: each risk level replayed over sample history, as demo advice, never a forecast.
-  await pickItem(page, "Investing", "Strategies", "Each level, replayed");
-  const backtests = page.getByRole("region", { name: "How each risk level would have done" });
-  await expect(backtests.getByText(/Replay of sample history since Jan 2, 2018/)).toBeVisible();
-  await expect(backtests.getByText(/not a forecast/)).toBeVisible();
-  await expect(backtests.getByText("Demo advice: sample data, not financial advice")).toBeVisible();
-  // The autopilot's own rules replayed against plain rebalancing and buy and hold, per level.
-  await pickItem(page, "Investing", "Strategies", "Did the extra rules help?");
-  const rules = page.getByRole("region", { name: "Did the extra rules help?" });
-  await expect(rules.getByText(/Replay of sample history since Jan 2, 2018/)).toBeVisible({
-    timeout: 60_000,
-  });
-  await expect(rules.getByText(/not a forecast/)).toBeVisible();
-  await expect(rules.getByText("Plain rebalancing").first()).toBeVisible();
-  await expect(rules.getByText("Demo advice: sample data, not financial advice")).toBeVisible();
-  // The strategy each level follows (the research choice until the daily replay has run).
-  await pickItem(page, "Investing", "Strategies", "The strategy each level follows");
-  const strategies = page.getByRole("region", { name: "The strategy each level follows" });
-  await expect(strategies.getByText(/Alpaca's real prices from Jan 4, 2016/)).toBeVisible();
-  await expect(strategies.getByText(/not a forecast/)).toBeVisible();
-  await expect(
-    strategies.getByText("Demo advice: sample data, not financial advice"),
-  ).toBeVisible();
   // The filled-in page has no serious accessibility problems (e2e/accessibility.spec.ts
   // checks it empty). Once the detail has finished fading in: mid-fade its grey text reads
   // lighter than it is.

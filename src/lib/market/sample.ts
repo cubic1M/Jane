@@ -7,13 +7,13 @@ import { dayNumber, fromDayNumber } from "@/detection/units";
 // for the same date, with planted events (a 2022-style crash and recovery, a dip this autumn and
 // next spring) so every scan and backtest has something to find. Nothing here is a real price.
 
-export const SAMPLE_START = "2018-01-02";
+const SAMPLE_START = "2018-01-02";
 const SAMPLE_END = "2028-12-29";
 
 // Per ticker: the first close in dollars, the yearly drift, how much it moves a day (as a share),
 // how much of its move is the whole market's, and how hard the planted events hit it.
 type Profile = { base: number; drift: number; vol: number; beta: number; hit: number };
-export const SAMPLE_PROFILES: Readonly<Record<string, Profile>> = {
+const SAMPLE_PROFILES: Readonly<Record<string, Profile>> = {
   VTI: { base: 130, drift: 0.09, vol: 0.011, beta: 1, hit: 1 },
   VXUS: { base: 55, drift: 0.05, vol: 0.011, beta: 0.85, hit: 0.9 },
   BND: { base: 80, drift: 0.025, vol: 0.003, beta: 0.1, hit: 0.35 },
@@ -89,7 +89,7 @@ export const PRACTICE_TICKERS = Object.values(PRACTICE_ETFS).map((e) => e.ticker
 // Planted events as a tent in log price: it falls by `drop` linearly from `from` to `low`, and
 // climbs back linearly to `to`. `hit` scales it per ticker.
 type Event = { from: string; low: string; to: string; drop: number; label: string };
-export const SAMPLE_EVENTS: readonly Event[] = [
+const SAMPLE_EVENTS: readonly Event[] = [
   { from: "2020-02-19", low: "2020-03-23", to: "2020-08-31", drop: 0.3, label: "the 2020 shock" },
   { from: "2022-01-03", low: "2022-10-12", to: "2023-12-29", drop: 0.32, label: "the 2022 slide" },
   {
@@ -128,7 +128,7 @@ function unit(key: string): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-export const normal = (key: string) =>
+const normal = (key: string) =>
   (unit(`${key}:a`) + unit(`${key}:b`) + unit(`${key}:c`) + unit(`${key}:d`) - 2) * Math.sqrt(3);
 
 const isWeekday = (n: number) => {
@@ -249,11 +249,11 @@ const inRange = (d: string, from: string, to: string) => d >= from && d <= to;
 
 // The sample market read without waiting, for pure replays (the detector harness's sample
 // people, src/profile/sample-practice.ts): the same closes and headlines the class gives.
-export function sampleBars(ticker: string, from: string, to: string): Bar[] {
+function sampleBars(ticker: string, from: string, to: string): Bar[] {
   return barsFor(ticker.toUpperCase()).filter((b) => inRange(b.date, from, to));
 }
 
-export function sampleNews(tickers: readonly string[], from: string, to: string): Headline[] {
+function sampleNews(tickers: readonly string[], from: string, to: string): Headline[] {
   const wanted = new Set(tickers.map((t) => t.toUpperCase()));
   return HEADLINES.filter(
     (h) => inRange(h.date, from, to) && (h.ticker === null || wanted.has(h.ticker)),

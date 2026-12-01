@@ -14,7 +14,6 @@ import { goalProgress } from "@/planning/goals";
 import { tradeGoalOf } from "@/planning/goal-tradeoffs";
 import type { NeedPolicy } from "@/lib/insurance/need/types";
 import type { ProfileInput } from "./build";
-import { samplePracticeIdeas } from "./sample-practice";
 
 // A sample person's data in the shape the profile builder takes, straight from the demo bank
 // (spec step 252), so the profile and the detector harness (steps 253 and 254) can be tried
@@ -232,15 +231,5 @@ export function inputFor(person: string, told: ProfileInput["told"] = {}): Profi
       loanStatus: l.loanStatus,
     })),
   };
-  // Phase AW: their practice portfolio starts by itself at the first scan
-  // (src/lib/practice/demo-start.ts), with the ideas it has waiting.
-  if (isPersonId(person)) {
-    input.extras = {
-      householdMembers: 0,
-      ...input.extras,
-      hasPracticePortfolio: true,
-      practiceIdeas: samplePracticeIdeas(person, input),
-    };
-  }
   return input;
 }

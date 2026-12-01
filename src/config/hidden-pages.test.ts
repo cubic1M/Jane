@@ -56,8 +56,6 @@ describe("the hidden pages", () => {
   it("are the founder's list: the pages kept stay, and investing keeps three", () => {
     for (const kept of [
       "/investments",
-      "/investments/practice",
-      "/investments/practice/settings",
       "/loans",
       "/loans/cards",
       "/loans/student",
@@ -83,10 +81,17 @@ describe("the hidden pages", () => {
     ])
       expect(isHiddenPage(kept), kept).toBe(false);
     const investing = pages().filter((p) => p.startsWith("/investments/"));
-    expect(investing.filter((p) => !isHiddenPage(p)).sort()).toEqual([
-      "/investments/practice",
-      "/investments/practice/settings",
-    ]);
+    expect(investing.filter((p) => !isHiddenPage(p)).sort()).toEqual([]);
+  });
+
+  it("send a removed page's old link to its area page, not a 404", () => {
+    expect(hiddenPage("/investments/practice")?.to).toBe("/investments");
+    expect(hiddenPage("/investments/practice/settings?x=1")?.to).toBe("/investments");
+    expect(hiddenRedirects()).toContainEqual({
+      source: "/investments/practice",
+      destination: "/investments",
+      permanent: false,
+    });
   });
 
   it("match their own path, with a token or id, a query or an anchor, and nothing longer", () => {
@@ -139,7 +144,8 @@ describe("the hidden pages", () => {
       destination: "/loans",
       permanent: false,
     });
-    expect(hiddenRedirects()).toHaveLength(HIDDEN_PAGES.length);
+    // The hidden pages, and the two removed practice pages.
+    expect(hiddenRedirects()).toHaveLength(HIDDEN_PAGES.length + 2);
     // next.config.ts serves them.
     expect(await nextConfig.redirects?.()).toEqual(hiddenRedirects());
   });

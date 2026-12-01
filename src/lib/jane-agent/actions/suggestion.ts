@@ -1,6 +1,4 @@
-import { parsePracticeIdeaId } from "@/config/practice-suggestions";
-import { PRACTICE_STEP_LABEL, STEP_LINK_LABEL } from "@/config/suggestion-step";
-import { answerIdeaHere } from "@/lib/practice/ideas-view";
+import { STEP_LINK_LABEL } from "@/config/suggestion-step";
 import { SuggestionError, answerSuggestion, explainSuggestion } from "@/lib/suggestions";
 import { snapshotBeforeNo } from "@/lib/suggestion-take-back";
 import { UNDO_NEVER } from "@/config/put-away";
@@ -14,9 +12,7 @@ import {
 import { openLink } from "../types";
 
 // "Yes" and "Not for me" on one of Jane's suggestions (spec step 255), through
-// answerSuggestion. A no is for good: the nightly scan never offers it again. A practice idea
-// (Phase AW) also gets its answer: Yes places its trades in the practice ledger, within the
-// caps, or opens the practice settings; No puts it away.
+// answerSuggestion. A no is for good: the nightly scan never offers it again.
 
 function keyOf({ message }: ActionContext) {
   const key = message.refs.suggestion;
@@ -32,33 +28,13 @@ function handler(id: "suggestion.yes" | "suggestion.no", answer: "yes" | "no"): 
       try {
         const key = keyOf(context);
         const options = { client: context.client, now: context.now };
-        // A practice idea is answered even before the nightly scan made its suggestion (a news
-        // theme's alert posts at once): answerIdeaHere makes it first.
-        const practice = parsePracticeIdeaId(key)
-          ? await answerIdeaHere(context.userId, key, answer, options)
-          : null;
-        if (parsePracticeIdeaId(key) && !practice)
-          throw answeredElsewhere("That practice idea has already moved on.");
         // A no can be taken back from the line left where its card was: what it changes is
         // read first (src/lib/suggestion-take-back.ts).
         const before =
-          !practice && answer === "no"
+          answer === "no"
             ? await snapshotBeforeNo(context.userId, key, { client: context.client })
             : null;
-        const out = practice
-          ? { actionHref: practice.href }
-          : await answerSuggestion(context.userId, key, answer, options);
-        if (practice) {
-          return {
-            answeredWith: context.action.label,
-            note: practice.note,
-            ...(answer === "yes"
-              ? {
-                  actions: [openLink(PRACTICE_STEP_LABEL, practice.href)],
-                }
-              : {}),
-          };
-        }
+        const out = await answerSuggestion(context.userId, key, answer, options);
         return answer === "yes"
           ? {
               answeredWith: context.action.label,

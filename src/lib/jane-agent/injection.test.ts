@@ -159,8 +159,6 @@ describe("what a tool call can reach", () => {
       "goal.start",
       "invest.rebalance",
       "plan.approve_safe",
-      "practice.pause",
-      "practice.resume",
     ]);
   });
 

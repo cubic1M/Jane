@@ -18,9 +18,7 @@ import { MONEY_DETECTORS } from "./money";
 import { FAMILY_CREDIT_DETECTORS } from "./family-credit";
 import { RENTING_DETECTORS } from "./renting";
 import { RETIREMENT_DETECTORS } from "./retirement";
-import { PRACTICE_DETECTORS } from "./practice";
 import { BORROWING_POWER_DETECTORS } from "./borrowing-power";
-import { PRACTICE_IDEA_DETECTORS } from "./practice-ideas";
 import { SPENDING_DETECTORS } from "./spending";
 import { UTILITY_DETECTORS } from "./utilities";
 import { STUDENT_AID_DETECTORS } from "./student-aid";
@@ -95,11 +93,9 @@ export const DETECTORS: readonly Detector[] = [
   ...PRICE_RISE_DETECTORS,
   ...FIGURES_DETECTORS,
   ...CONTROLLER_DETECTORS,
-  ...PRACTICE_DETECTORS,
   ...PLANNING_DETECTORS,
   ...TWO_DETECTORS,
   ...TRADEOFF_DETECTORS,
-  ...PRACTICE_IDEA_DETECTORS,
   // Detector coverage: the run-up to retirement.
   ...RETIREMENT_DETECTORS,
 ];

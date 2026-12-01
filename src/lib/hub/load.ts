@@ -14,9 +14,6 @@ import { loadNetWorthHistory } from "@/lib/net-worth-history";
 import { healthFor } from "@/lib/health-score";
 import { homeSummary, type HomeSummary } from "@/lib/home";
 import { loadInsurance } from "@/lib/insurance/profile";
-import { practicePaidIn } from "@/lib/investments/practice-paid-in";
-import { loadPractice } from "@/lib/practice/portfolio";
-import { adviceMode } from "@/lib/advice-mode";
 import { NoTaxParamsError } from "@/config/tax-params";
 import { loadTaxEstimate } from "@/lib/tax-estimate";
 import type { AreasInput, CashFlowInput, HeroInput } from "./view";
@@ -81,48 +78,40 @@ export async function loadHubAreas(
 ): Promise<AreasInput> {
   const db = scopedFor(userId, client);
   const asOf = await todayOf(userId, { client, now });
-  const [health, suggestions, months, insurance, loans, taxes, practice, goals, practiceOpen] =
-    await Promise.all([
-      quietly("the health score", () => healthFor(userId, { client, now })),
-      quietly("suggestions", () =>
-        db.suggestions.findMany({
-          where: { status: { in: ["waiting", "selected"] } },
-          select: { capability: true, urgency: true },
-        }),
-      ),
-      quietly("spending", async () => {
-        const rows = await loadInsightTransactions(db, asOf, SPENDING_MONTHS);
-        return spendingInsights(rows, { asOf, monthCount: SPENDING_MONTHS }).months;
+  const [health, suggestions, months, insurance, loans, taxes, goals] = await Promise.all([
+    quietly("the health score", () => healthFor(userId, { client, now })),
+    quietly("suggestions", () =>
+      db.suggestions.findMany({
+        where: { status: { in: ["waiting", "selected"] } },
+        select: { capability: true, urgency: true },
       }),
-      quietly("insurance", () => loadInsurance(userId, { client, now })),
-      // What's owed, from the one book the loans page and the chat read (gate B: this tile summed
-      // the linked accounts and loans seen in payments, and left out pay-later plans the loans page
-      // counts: $16,140.20 here, $16,215.20 there).
-      quietly("loans", () => loadDebts(userId, { client, now })),
-      // A year without IRS figures is a state, not an error: the tile says so (W-N), no figure.
-      quietly("taxes", () =>
-        loadTaxEstimate(userId, { client, now }).catch((error) => {
-          if (error instanceof NoTaxParamsError) return { noParams: error.year } as const;
-          throw error;
-        }),
-      ),
-      quietly("practice", async () => {
-        const view = await loadPractice(userId, { client, now });
-        return view && { ...view, paidInCents: await practicePaidIn(userId, { client }) };
+    ),
+    quietly("spending", async () => {
+      const rows = await loadInsightTransactions(db, asOf, SPENDING_MONTHS);
+      return spendingInsights(rows, { asOf, monthCount: SPENDING_MONTHS }).months;
+    }),
+    quietly("insurance", () => loadInsurance(userId, { client, now })),
+    // What's owed, from the one book the loans page and the chat read (gate B: this tile summed
+    // the linked accounts and loans seen in payments, and left out pay-later plans the loans page
+    // counts: $16,140.20 here, $16,215.20 there).
+    quietly("loans", () => loadDebts(userId, { client, now })),
+    // A year without IRS figures is a state, not an error: the tile says so (W-N), no figure.
+    quietly("taxes", () =>
+      loadTaxEstimate(userId, { client, now }).catch((error) => {
+        if (error instanceof NoTaxParamsError) return { noParams: error.year } as const;
+        throw error;
       }),
-      quietly("goals", async () => {
-        const goals = await listGoals(userId, { client, now });
-        return { goals, late: await goalsLate(userId, goals, { client, now }) };
-      }),
-      // The practice portfolio runs in demo advice mode only.
-      quietly("advice mode", () => adviceMode(userId, { client })),
-    ]);
+    ),
+    quietly("goals", async () => {
+      const goals = await listGoals(userId, { client, now });
+      return { goals, late: await goalsLate(userId, goals, { client, now }) };
+    }),
+  ]);
 
   return {
     parts: health?.parts.map((p) => ({ part: p.part, points: p.points, max: p.max })) ?? [],
     suggestions: suggestions ?? [],
     safeShort,
-    practiceOpen: practiceOpen ?? true,
     money: months
       ? {
           months: months.map((m) => ({ month: m.month, spendingCents: m.spendingCents })),
@@ -153,16 +142,6 @@ export async function loadHubAreas(
             incomeCents: taxes.estimate.totalIncomeCents,
           }
         : null,
-    investments: practice
-      ? {
-          totalCents: practice.totalCents,
-          paidInCents: practice.paidInCents,
-          parts: [
-            ...practice.holdings.map((h) => ({ label: h.ticker, valueCents: h.valueCents })),
-            { label: "Cash", valueCents: practice.state.cashCents },
-          ].filter((p) => p.valueCents > 0),
-        }
-      : null,
     ahead: goals
       ? {
           goals: goals.goals.map((g) => ({

@@ -4,7 +4,6 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 
 import { anthropic, resetAnthropicForTests } from "@/lib/anthropic";
 import { sendEmail } from "@/lib/email";
-import { fetchIntraday } from "@/lib/market/alpaca-intraday";
 import { AlpacaMarketData } from "@/lib/market/alpaca";
 import { EdgarMarketData } from "@/lib/market/edgar";
 import { fetchYahooDaily } from "@/lib/market/yahoo";
@@ -35,10 +34,7 @@ describe("a call to a vendor", () => {
     const market = new AlpacaMarketData({ id: "k", secret: "s" }, fetcher as never);
     await market.prices("AAPL", "2026-01-01", "2026-01-02");
     await market.news(["AAPL"], "2026-01-01", "2026-01-02");
-    await fetchIntraday({ id: "k", secret: "s" }, "AAPL", "2026-01-01", "2026-01-02", {
-      fetcher: fetcher as never,
-    });
-    expect(inits).toHaveLength(3);
+    expect(inits).toHaveLength(2);
     for (const init of inits) {
       expect(init.signal).toBeInstanceOf(AbortSignal);
       expect(init.redirect).toBe("error");

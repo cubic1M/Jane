@@ -188,8 +188,6 @@ export const SUGGESTION_TOPICS = [
   "figure_check",
   // Phase AP (spec steps 238–244): Jane runs the money.
   "data_problems",
-  // Spec step 296: practice money first.
-  "practice_portfolio",
   "s_corp_election",
   "home_office_deduction",
   "vehicle_deduction",
@@ -752,7 +750,6 @@ export const PEOPLE: readonly Person[] = [
       "ptc_repayment",
       "hsa_over_limit",
       "roth_conversion",
-      "practice_portfolio",
     ],
     firstQuestion: null,
     // 71 and drawing from an IRA: income to live on, and a fall would be a worry.
@@ -832,7 +829,6 @@ export const PEOPLE: readonly Person[] = [
       "medical_deduction",
       "social_security_tax",
       "irmaa_watch",
-      "practice_portfolio",
       // Spec step 250: a new loan is the wrong thing to bring someone in debt trouble.
       "borrowing_power",
       "invested_cash",

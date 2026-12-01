@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./actions", () => ({ tapButton: vi.fn() }));
 vi.mock("@/lib/compare-actions", () => ({ pickCompared: vi.fn() }));
-vi.mock("./practice-actions", () => ({ putAwayPracticeCard: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-import type { FloatingCardData } from "@/lib/floating-cards";
 import type { MessageView } from "@/lib/jane-agent/view";
 import { ChatCards, optionAction } from "./chat-cards";
 
@@ -75,17 +73,6 @@ describe("ChatCards", () => {
 
   it("is nothing at all with no cards of any kind", () => {
     expect(renderToStaticMarkup(<ChatCards options={null} />)).toBe("");
-  });
-
-  it("shows the practice portfolio's cards only once the options are done", () => {
-    const practice: FloatingCardData[] = [
-      { id: "p1", headline: "Your practice portfolio is down 6%", details: {}, yesLabel: "Pause" },
-    ];
-    const last = renderToStaticMarkup(<ChatCards options={null} practice={practice} />);
-    expect(last).toContain('aria-label="Your practice portfolio"');
-    expect(last).toContain("Your practice portfolio is down 6%");
-    const html = renderToStaticMarkup(<ChatCards options={withOptions} practice={practice} />);
-    expect(html).not.toContain("Your practice portfolio is down 6%");
   });
 
   it("sends a pick as option.pick and anything else as option.later", () => {

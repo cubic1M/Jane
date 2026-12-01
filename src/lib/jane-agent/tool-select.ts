@@ -85,12 +85,6 @@ const SECTORS = {
       "cash_plan",
       "crypto",
       "market_news",
-      "backtest_by_level",
-      "practice_portfolio",
-      "news_themes",
-      "strategy_menu",
-      "practice_settings",
-      "change_practice_settings",
     ]),
     words:
       /\b(?:invest\w*|stocks?|etfs?|funds?|401\s?k|ira|retire\w*|portfolio|crypto\w*|bitcoin|ether\w*|bonds?|dividends?|brokerage|news|events? overlay|overlay|current events|headlines?|filings?|8-?k|10-?q|529|college|annuit\w*|rebalanc\w*|pension|rmd|savings account|high.?yield|money market|index|shares?|equity|risk\w*|what is a|profile|about me|goals?|buckets?|split|practice|paper money|extra moves?|avoid\w*|harvest\w*|cash buffer|suggest only|need (?:this|the|that|my) money|extra rules|dip.?buys?|news themes?|wars?|oil (?:stocks?|prices?|etfs?|funds?)|energy (?:stocks?|etfs?|funds?)|defen[cs]e (?:stocks?|etfs?|funds?)|gold (?:etfs?|funds?|prices?)|chip (?:stocks?|makers?)|semiconductors?|rate cuts?|strateg\w*|momentum|value tilt|quality tilt|dividend growth|equal.?weight|sector rotation|all.?weather|risk parity|day.?trad\w*|intraday|vwap|opening.?range|fair value gaps?|liquidity sweeps?|dual momentum|gtaa|tactical|permanent portfolio|golden butterfly|minimum variance|max(?:imum)? diversification|hierarchical risk parity|hrp|cppi|sell in may|rsi\s?\(?2\)?|bollinger|backtest\w*)\b/,
@@ -158,26 +152,6 @@ const SPECIFIC_LOOKUPS: readonly { when: RegExp; tools: readonly string[] }[] = 
     tools: ["retirement_accounts"],
   },
   { when: /\b(?:diversif\w*|allocation|portfolio|rebalanc\w*)\b/i, tools: ["portfolio_review"] },
-  // Phase AW: the practice portfolio's settings ("make it less risky", "avoid oil companies").
-  {
-    when: /\b(?:practice|paper money|less risky|more risky|riskier|safer|extra moves?|avoid\w*|suggest only|cash buffer|need (?:this|the|that|my) money)\b/i,
-    tools: ["practice_settings"],
-  },
-  // Spec step 295: "how would a High portfolio have done in 2022".
-  {
-    when: /\b(?:backtest\w*|replay\w*|would\b[^.?!]{0,40}\bhave (?:done|gone|fared|performed|lost|dropped|fallen))\b/i,
-    tools: ["backtest_by_level"],
-  },
-  // The strategy each level follows: "which strategy does my level use?".
-  {
-    when: /\b(?:which|what) (?:investing |investment )?strateg(?:y|ies)\b|\b(?:investing|investment|autopilot'?s?|level'?s?) strateg(?:y|ies)\b|\bmy strategy\b/i,
-    tools: ["backtest_by_level"],
-  },
-  // The rule replay: "did the extra rules help?", "do the dip buys work?".
-  {
-    when: /\b(?:extra rules|autopilot'?s? rules|rules? (?:help|hurt|work)\w*|dip.?buy\w*)\b|\bautopilot\b[^.?!]{0,20}\bbacktest\w*|\b(?:turn|switch)\w* off\b[^.?!]{0,30}\b(?:tax.?loss|harvest\w*|swaps?|rules?)\b/i,
-    tools: ["backtest_by_level"],
-  },
 ];
 
 // The lookups to run up front for a question: the specific ones when it names one, otherwise

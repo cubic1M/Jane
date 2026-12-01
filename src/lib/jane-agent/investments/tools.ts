@@ -206,27 +206,6 @@ export const INVESTMENT_TOOLS: Anthropic.Tool[] = [
       "The person's crypto, read-only from their exchanges and wallets: each connection with its source and when it was read, each asset's amount, price and value, the total and its share of everything invested. In demo advice mode, two flags: a share above about 5%, and exchange fees well above low-cost exchanges'. Jane never buys, sells or moves crypto, at any level: there's no way to, so never offer to.",
     input_schema: noInput,
   },
-  // Spec step 297: the practice portfolio, for "what did you buy this week and why".
-  {
-    name: "practice_portfolio",
-    description:
-      "The person's practice portfolio (demo advice mode only): a paper portfolio Jane runs on practice money, never real money, at a risk level (Very low to Very high). Gives the level, what it's worth and started with, cash, each position, whether Jane is paused (all trading, or opportunities only), this week's trades with the rule and the reason for each, the ideas Jane is waiting on the person for (each with how sure Jane is, as a percent, and why), the strategy the autopilot follows today and whether the person's settings let it, and what their yes and no to past ideas changed (which kinds now come sooner or later). For \"what are you thinking of doing\", \"what strategy is mine on\" or \"have you learned what I like\". Say plainly that it's practice money and nothing real was bought or sold. To pause or resume it, offer practice.pause or practice.resume with propose_action; you can't change it yourself.",
-    input_schema: noInput,
-  },
-  // Phase AW: the strategy menu, each replayed at the person's level against their mix.
-  {
-    name: "strategy_menu",
-    description:
-      'The strategy menu for the practice portfolio (demo advice mode only): well-known ways to run it besides Jane\'s pick for the person\'s level (value, momentum and quality tilts, dividend growth, equal weight, sector rotation, all-weather risk parity), and at Very high a small crypto sleeve (bitcoin and ether held, or run by a trend or momentum rule, against holding since 2022, with its warning, which the practice portfolio can run as a sleeve at Very high) and day-trading rules on SPY\'s 5-minute bars (an opening-range break, a liquidity sweep of the prior day\'s low, a fair value gap, VWAP reversion, a volume imbalance; each after slippage against holding since 2024, with the warning that most day traders lose money, tested and not offered because every rule lost money after costs), each replayed on real prices after costs at the person\'s level, with how it works, its yearly return and worst drop against the level\'s own mix over the same days (the whole replay and the years since 2022), whether it gave more or less return for its risk, and the levels it fits. For "what other strategies are there", "is momentum better", "how does all-weather work" or "can I day trade", "which strategies did you test" or "is dual momentum any good". Always call it a replay of the past, never a forecast, and say plainly when a strategy did worse than the mix.',
-    input_schema: noInput,
-  },
-  // Phase AW: the news themes the practice portfolio watches, and how each did before.
-  {
-    name: "news_themes",
-    description:
-      'The news themes Jane watches for the practice portfolio (demo advice mode only): each kind of event (a Middle East supply shock, a war, a market scare, a Fed rate cut, a chip boom), the fund it points to, and how that fund did on the theme\'s past events against the whole US market over about a month, with the confidence and whether Jane offers it (only the ones that held up are). Also the slice by level and when the idea gets out. For "what do you do when there\'s a war", "should I buy oil" or "what news do you watch". Always call the numbers a replay of the past, never a forecast, and say when a theme didn\'t hold up.',
-    input_schema: noInput,
-  },
   {
     name: "explainer",
     description:

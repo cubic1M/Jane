@@ -7,7 +7,7 @@
 export type HiddenPage = { path: string; to: string };
 
 export const HIDDEN_PAGES: readonly HiddenPage[] = [
-  // Investing: /investments, the practice portfolio and its settings stay.
+  // Investing: /investments stays.
   { path: "/investments/accounts", to: "/investments" },
   { path: "/investments/auto", to: "/investments" },
   { path: "/investments/cash", to: "/investments" },
@@ -95,7 +95,16 @@ export const HIDDEN_PAGES: readonly HiddenPage[] = [
 
 const pattern = (path: string) =>
   new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:[a-z]+/gi, "[^/]+")}/?$`);
-const MATCHERS = HIDDEN_PAGES.map((p) => ({ ...p, re: pattern(p.path) }));
+// Pages removed from the app altogether (their code is gone, unlike the hidden pages above): an old
+// link, email or bookmark still lands on the area page instead of a 404, and links to them are
+// landed there too.
+const REMOVED_PAGES: readonly HiddenPage[] = [
+  // The practice portfolio and its settings (lean cut, 2026-11-30).
+  { path: "/investments/practice", to: "/investments" },
+  { path: "/investments/practice/settings", to: "/investments" },
+];
+
+const MATCHERS = [...HIDDEN_PAGES, ...REMOVED_PAGES].map((p) => ({ ...p, re: pattern(p.path) }));
 
 // The hidden page a link goes to (its path, before any ?query or #anchor), or null.
 export function hiddenPage(href: string): HiddenPage | null {
@@ -125,5 +134,9 @@ export const shownHref = (href: string) => hiddenPage(href)?.to ?? href;
 // For next.config.ts: each hidden page redirects to its area page (not permanent, so a page
 // that comes back isn't stuck in browsers' caches).
 export function hiddenRedirects() {
-  return HIDDEN_PAGES.map((p) => ({ source: p.path, destination: p.to, permanent: false }));
+  return [...HIDDEN_PAGES, ...REMOVED_PAGES].map((p) => ({
+    source: p.path,
+    destination: p.to,
+    permanent: false,
+  }));
 }

@@ -63,14 +63,6 @@ const areas = (over: Partial<AreasInput> = {}): AreasInput => ({
     refundCents: -200_000,
     withholdingKnown: true,
   },
-  investments: {
-    totalCents: 1_020_000,
-    paidInCents: 1_000_000,
-    parts: [
-      { label: "VTI", valueCents: 700_000 },
-      { label: "Cash", valueCents: 320_000 },
-    ],
-  },
   ahead: {
     goals: [
       { name: "Trip", percent: 40, onTrack: true },
@@ -380,7 +372,7 @@ describe("the area tiles", () => {
       "2 policies",
       "$8.4k",
       "$2k",
-      "$10k",
+      null,
       "1 of 2",
     ]);
     expect(tileOf(areas(), "taxes").caption).toBe("To pay, estimated");
@@ -411,23 +403,18 @@ describe("the area tiles", () => {
     expect(tileOf(none, "taxes").caption).toBe("Not enough to estimate yet");
   });
 
-  // Overnight upload QA: a real account was invited to "Start with practice money", which only
-  // opens in demo advice mode.
-  it("don't invite a real account to start practice money", () => {
-    expect(tileOf(areas({ investments: null }), "investments").caption).toBe(
-      "Start with practice money",
-    );
-    // Nor told it's demo only (gate A crawl, 11-15): what the area holds for them.
-    expect(tileOf(areas({ investments: null, practiceOpen: false }), "investments").caption).toBe(
-      "Holdings and fees",
-    );
+  // Gate A crawl, 11-15: the Investing tile says what the area holds, never "demo only" or an
+  // invitation to a practice portfolio (removed in the lean cut, 2026-11-30).
+  it("says what the investing area holds", () => {
+    expect(tileOf(areas({}), "investments").caption).toBe("Holdings and fees");
   });
 
   it("are good with nothing to look at", () => {
     const tiles = tilesView(
       areas({ ahead: { goals: [{ name: "Trip", percent: 40, onTrack: true }] } }),
     );
-    expect(tiles.map((t) => t.health)).toEqual(["good", "good", "good", "good", "good", "good"]);
+    // The investing tile has no figure of its own, so it has no health either.
+    expect(tiles.map((t) => t.health)).toEqual(["good", "good", "good", "good", null, "good"]);
   });
 
   it("ask for a look when a suggestion waits in the area, or a part of the score is weak", () => {
@@ -493,7 +480,6 @@ describe("the area tiles", () => {
         insurance: null,
         loans: null,
         taxes: null,
-        investments: null,
         ahead: null,
       }),
     );

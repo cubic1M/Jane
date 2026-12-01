@@ -109,9 +109,6 @@ export type AreasInput = {
   // Suggestions waiting for the person (the day's and the rest), by capability.
   suggestions: { capability: string; urgency: string }[];
   safeShort: boolean;
-  // False when the practice portfolio is closed to this person: it runs in demo advice mode only
-  // (CLAUDE.md), so real accounts aren't invited to start one. Absent: open.
-  practiceOpen?: boolean;
   money: {
     months: { month: string; spendingCents: number }[];
     budgetsOver: number;
@@ -131,12 +128,6 @@ export type AreasInput = {
   } | null;
   // The year Jane has no IRS figures for (tax engine W-N): the tile says so and shows no figure.
   taxesNoParamsYear?: number;
-  investments: {
-    totalCents: number;
-    // All the practice money put in (start and monthly adds): up or down is against this.
-    paidInCents: number;
-    parts: { label: string; valueCents: number }[];
-  } | null;
   ahead: {
     goals: { name: string; percent: number; onTrack: boolean; reached?: boolean }[];
   } | null;
@@ -763,30 +754,12 @@ export function tilesView(input: AreasInput): AreaTile[] {
           : { kind: "none" },
       });
     })(),
-    investments: (() => {
-      const p = input.investments;
-      const total = p?.parts.reduce((sum, x) => sum + x.valueCents, 0) ?? 0;
-      return tile("investments", input, p !== null, {
-        value: p ? shortMoney(p.totalCents) : null,
-        caption: p
-          ? p.totalCents >= p.paidInCents
-            ? "Practice money, up"
-            : "Practice money, down"
-          : input.practiceOpen === false
-            ? // What the area is for them: no "demo only" (gate A, the dead-end crawl, 11-15).
-              "Holdings and fees"
-            : "Start with practice money",
-        chart:
-          p && total > 0
-            ? {
-                kind: "split",
-                parts: [...p.parts]
-                  .sort((a, b) => b.valueCents - a.valueCents)
-                  .map((x) => ({ label: x.label, share: x.valueCents / total })),
-              }
-            : { kind: "none" },
-      });
-    })(),
+    // What the area is for them: no "demo only" (gate A, the dead-end crawl, 11-15).
+    investments: tile("investments", input, false, {
+      value: null,
+      caption: "Holdings and fees",
+      chart: { kind: "none" },
+    }),
     ahead: (() => {
       const g = input.ahead?.goals ?? [];
       // Of the goals not reached yet, as the Plans tree counts them (goalsOnTrack, gate B).

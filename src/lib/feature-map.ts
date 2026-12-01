@@ -39,8 +39,6 @@ import { LIFE_DETECTORS } from "@/detectors/life";
 import { LIFE_FACT_DETECTORS } from "@/detectors/life-facts";
 import { MONEY_DETECTORS } from "@/detectors/money";
 import { PLANNING_DETECTORS } from "@/detectors/planning";
-import { PRACTICE_DETECTORS } from "@/detectors/practice";
-import { PRACTICE_IDEA_DETECTORS } from "@/detectors/practice-ideas";
 import { PRICE_RISE_DETECTORS } from "@/detectors/price-rises";
 import { RENTING_DETECTORS } from "@/detectors/renting";
 import { RETIREMENT_DETECTORS } from "@/detectors/retirement";
@@ -110,11 +108,9 @@ export const DETECTOR_FAMILIES: readonly { key: FamilyKey; detectors: readonly D
   { key: "priceRises", detectors: PRICE_RISE_DETECTORS },
   { key: "figures", detectors: FIGURES_DETECTORS },
   { key: "controller", detectors: CONTROLLER_DETECTORS },
-  { key: "practice", detectors: PRACTICE_DETECTORS },
   { key: "planning", detectors: PLANNING_DETECTORS },
   { key: "two", detectors: TWO_DETECTORS },
   { key: "tradeoffs", detectors: TRADEOFF_DETECTORS },
-  { key: "practiceIdeas", detectors: PRACTICE_IDEA_DETECTORS },
   { key: "retirement", detectors: RETIREMENT_DETECTORS },
   {
     key: "student",

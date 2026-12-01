@@ -11,7 +11,9 @@ import {
   vitestArgs,
 } from "./test-scope-core.mjs";
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+// A change that deletes a big feature has a diff past the 1 MB default (ENOBUFS, lean cut 3).
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).trim();
 const event = process.env.GITHUB_EVENT_NAME ?? "";
 const onMain = process.env.GITHUB_REF === "refs/heads/main";
 const labels = JSON.parse(process.env.PR_LABELS || "[]") ?? [];
