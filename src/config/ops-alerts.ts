@@ -36,6 +36,11 @@ export const OPS_EVENT_KINDS = {
   // A card whose claim failed its own check (src/detection/check.ts, src/detectors/check.ts) was held
   // back, not shown. The code is the card type. A count that grows means a detector is wrong.
   card_check_failed: { label: "cards held back by their own check", urgent: false },
+  // A card type that is registered as silent (src/config/card-status.ts) was computed for someone and
+  // not shown. The code is the card type; the count is how many would have seen it.
+  card_silent: { label: "silent cards computed, not shown", urgent: false },
+  // A card type people kept answering "no" to switched itself off (src/lib/card-switch.ts).
+  card_switched_off: { label: "card types switched off by their answers", urgent: true },
 } as const;
 
 export type OpsEventKind = keyof typeof OPS_EVENT_KINDS;

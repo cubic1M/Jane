@@ -11,6 +11,8 @@ import {
   checkSuggestions,
   savesMoreThanTheyPay,
 } from "@/detectors/check";
+import { suggestionCardId } from "@/config/card-status";
+import { cardsOff, holdBack } from "@/lib/card-switch";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
@@ -135,7 +137,14 @@ async function detectForWork(
       now,
     });
   }
-  return { suggestions: forTheBeta(kept), advice, today: input.today, profile, input };
+  // Silent first, and auto-off (gate 4): a card type registered as silent, or switched off by its
+  // people's answers, is computed and counted but not offered.
+  const live = await holdBack(kept, suggestionCardId, await cardsOff(client), {
+    client,
+    now,
+    userId,
+  });
+  return { suggestions: forTheBeta(live), advice, today: input.today, profile, input };
 }
 
 // A suggestion the report has one finding for says the report's % for it: its own, kept inside

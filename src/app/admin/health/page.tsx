@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { JOB_STALE_HOURS } from "@/config/health";
 import { healthReport } from "@/lib/health";
 import { chatModelLine } from "@/lib/chat-model-health";
+import { cardsOffLine } from "@/lib/card-switch";
 import { opsCounts } from "@/lib/ops-alerts";
 import { requireAdmin } from "@/lib/session";
 import { AdminNav } from "../admin-nav";
@@ -16,8 +17,9 @@ async function Health() {
   const report = await healthReport(admin);
   const now = new Date();
   // Counts only, no one's data (src/lib/ops-alerts.ts); viewing the page is audit-logged above.
-  const [chatDown, opsDay, opsWeek] = await Promise.all([
+  const [chatDown, cardsOff, opsDay, opsWeek] = await Promise.all([
     chatModelLine({ now }),
+    cardsOffLine(),
     opsCounts(new Date(now.getTime() - 24 * 3_600_000), { now }),
     opsCounts(new Date(now.getTime() - 7 * 24 * 3_600_000), { now }),
   ]);
@@ -36,6 +38,16 @@ async function Health() {
           className="rounded-xl border-2 border-zinc-900 bg-zinc-100 px-4 py-3 font-semibold dark:border-zinc-100 dark:bg-zinc-900"
         >
           {chatDown}
+        </p>
+      )}
+
+      {cardsOff && (
+        <p
+          role="alert"
+          data-cards-off=""
+          className="rounded-xl border-2 border-zinc-900 bg-zinc-100 px-4 py-3 font-semibold dark:border-zinc-100 dark:bg-zinc-900"
+        >
+          {cardsOff}
         </p>
       )}
 

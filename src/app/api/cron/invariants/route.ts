@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { alertError } from "@/lib/error-alerts";
 import { recordRun } from "@/lib/health";
 import { runInvariants } from "@/lib/invariants/nightly";
+import { evaluateCardSwitches } from "@/lib/card-switch";
 import { log } from "@/lib/log";
 
 export const maxDuration = 120;
@@ -22,5 +23,8 @@ export async function GET(request: Request) {
       { client: db },
     );
   }
-  return NextResponse.json(summary);
+  // Gate 4 of the findings gates: a card type its people keep answering "no" to switches itself off.
+  const cards = await evaluateCardSwitches();
+  if (cards.switchedOff.length > 0) log.warn("Card types switched off", { ids: cards.switchedOff });
+  return NextResponse.json({ ...summary, cardsSwitchedOff: cards.switchedOff.length });
 }

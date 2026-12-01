@@ -23,6 +23,8 @@ import { BUDGET_SUGGESTION_MONTHS } from "@/config/budgets";
 import { budgetSummary, overBudgetAlerts } from "@/insights/budgets";
 import { loadInsightTransactions } from "@/insights/load";
 import { detectAlerts, dueReportedCategories } from "./alerts";
+import { findingCardId } from "@/config/card-status";
+import { cardsOff, holdBack } from "@/lib/card-switch";
 import { checkCandidates } from "./check";
 import { detect } from "./detect";
 import { atLeast } from "./helpers";
@@ -279,7 +281,7 @@ export async function runDetection(
   // Gate 2 (findings gates): each card's claim is re-read from the raw transactions just before it is
   // stored; one that fails is not stored (an undecided one already stored goes, as when a scan stops
   // finding it) and the scan counts it: the type, nothing else.
-  const { kept: candidates, dropped } = checkCandidates(input, detected);
+  const { kept: checked, dropped } = checkCandidates(input, detected);
   for (const d of dropped) {
     await recordOpsEvent("card_check_failed", {
       code: d.candidate.type.toUpperCase(),
@@ -288,6 +290,14 @@ export async function runDetection(
       now,
     });
   }
+
+  // Silent first, and auto-off (gate 4): a card type registered as silent, or switched off by its
+  // people's answers, is computed and counted but not stored.
+  const candidates = await holdBack(checked, (c) => findingCardId(c.type), await cardsOff(client), {
+    client,
+    now,
+    userId,
+  });
 
   const existing = await db.findings.findMany({
     select: {
