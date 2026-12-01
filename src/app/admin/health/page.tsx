@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { JOB_STALE_HOURS } from "@/config/health";
 import { healthReport } from "@/lib/health";
 import { chatModelLine } from "@/lib/chat-model-health";
+import { checkerLine } from "@/lib/card-check-report";
 import { cardsFlagLine } from "@/lib/card-switch";
 import { opsCounts } from "@/lib/ops-alerts";
 import { requireAdmin } from "@/lib/session";
@@ -17,9 +18,10 @@ async function Health() {
   const report = await healthReport(admin);
   const now = new Date();
   // Counts only, no one's data (src/lib/ops-alerts.ts); viewing the page is audit-logged above.
-  const [chatDown, cardsFlag, opsDay, opsWeek] = await Promise.all([
+  const [chatDown, cardsFlag, checker, opsDay, opsWeek] = await Promise.all([
     chatModelLine({ now }),
     cardsFlagLine(),
+    checkerLine({ now }),
     opsCounts(new Date(now.getTime() - 24 * 3_600_000), { now }),
     opsCounts(new Date(now.getTime() - 7 * 24 * 3_600_000), { now }),
   ]);
@@ -50,6 +52,10 @@ async function Health() {
           {cardsFlag}
         </p>
       )}
+
+      <p data-card-checker="" className="text-sm text-zinc-600 dark:text-zinc-400">
+        {checker}
+      </p>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-semibold">Daily jobs</h2>
