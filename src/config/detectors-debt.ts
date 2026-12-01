@@ -70,7 +70,7 @@ export const DEBT_DETECTOR_RATES = {
   // show a government body, not a 501(c)(3): "public radio" is left out, and the card stays a
   // hedged "may". "public" alone is not enough ("PUBLIC STORAGE"); a public office is.
   publicEmployer:
-    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation|advocates?|attorneys?|prosecutors?|administrators?|guardians?|counsel|employees|authority|agency|assistance|affairs)|dfas|mil pay)\b/i,
+    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation|advocates?|attorneys?|prosecutors?|administrators?|guardians?|counsel|authority|agency|assistance|affairs)|dfas|mil pay)\b/i,
   pslfPayments: 120,
   // Money sent through a payment app that might be a loan to family or friends: this much or more.
   familyLoanMinCents: 20_000,

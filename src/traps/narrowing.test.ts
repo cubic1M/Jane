@@ -44,6 +44,7 @@ const EMPLOYERS = [
 ];
 const EMPLOYER_LOST: Record<string, string> = {
   "PUBLIC STORAGE PAYROLL": "a private company",
+  "PUBLIC EMPLOYEES RETIREMENT": "a name cannot tell a state pension system from a union (PEF)",
   "NATIONAL PUBLIC RADIO":
     "a 501(c)(3) may qualify, but a name cannot show it; the card stays a hedged may",
 };
