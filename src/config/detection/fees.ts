@@ -14,32 +14,168 @@ export const FEE_REVERSAL_DAYS = 45;
 // bank-fee category (Jane's own rule files every "FEE REFUND" / "FEE REVERSAL" under other bank fees; a
 // linked bank files a reversal by no category of its own: Plaid's category list, plaid.com/documents/
 // transactions-personal-finance-category-taxonomy.csv read 2026-12-01, has none for a fee given back) or
-// (b) its words say a fee was given back, UNLESS it is clearly about something that is not a bank or card
-// fee (NOT_A_BANK_FEE). Then the KIND says which fee it goes to (FEE_WORD_KINDS).
-// (b): a fee (or a named kind of charge) and a word for giving it back, in either order.
-const FEE_WORD =
-  "fees?|(?:service|finance|interest|maintenance|late|overdraft|nsf|returned item) charges?";
-const GIVEN_BACK =
-  "refund(?:ed)?|revers(?:al|ed)|credit(?:ed)?|rebate|waived|waiver|adjust(?:ment|ed)|courtesy";
-export const FEE_REFUND_WORDS = new RegExp(
-  `\\b(?:${FEE_WORD})\\b.*\\b(?:${GIVEN_BACK})\\b|\\b(?:${GIVEN_BACK})\\b.*\\b(?:${FEE_WORD})\\b`,
-  "i",
-);
-// Clearly not a bank or card fee, whatever it is filed under (walker 12-01: "TUITION FEE REFUND" removed a
-// late-fee card): a school's, a merchant's, a booking's, a gym's or club's, and a membership that is not a
-// card's annual membership fee. A payment processor's fees are PROCESSOR_FEE_PAYEE.
-export const NOT_A_BANK_FEE =
-  /\b(?:tuition|school|university|college|registration|application|enrol+ment|booking|ticket|delivery|gym|fitness|club|stripe|square|paypal)\b|\bmembership\b(?!\s+fees?)|(?<!annual\s)\bmembership\s+fees?\b/i;
-// The name of a bank or card issuer: "UNIVERSITY CREDIT UNION", "STANFORD FCU". Its words do not make a fee
-// refund something else (a credit union named for a school still gives overdraft fees back).
-export const ISSUER_NAME =
-  /\b(?:(?!(?:fees?|refunds?|refunded|reversal|reversed|credited|rebate|waived|adjustment|tuition)\b)\w+\s+){0,3}(?:credit union|bank|fcu|savings and loan)\b/gi;
+// (b) its words say a BANK fee was given back, and then (c) what it gives back FITS (its amount is at most
+// the fee it is set against, or at most the open fees of that kind when one line gives several back:
+// src/planning/fee-credits.ts) and (d) what it says it refunds is not something else (SUBJECT below).
+// The words, (b): a word for giving back (GIVEN_BACK_*) and a fee or charge (FEE_NOUN) that is a bank's: a
+// BANK_FEE_KIND_WORD in the two words before the noun ("overdraft fee", "monthly service fee", "ATM fee"),
+// or the noun alone ("FEE REVERSAL", "REVERSAL OF FEE": nothing before it that names another thing, and
+// only a strong word). "credit" and "adjustment" are weak: they count only beside a bank-fee kind, never
+// in a deposit's own text (INCOME_CREDIT_PHRASES) or after a noun that is not a bank-fee kind ("CONSULTING
+// FEE ADJUSTMENT", "SPEAKING FEE", "DIRECTOR FEES": money earned, not a refund). Words are matched as
+// whole tokens, so "creditor" or "feeling" is never a hit.
+export const FEE_NOUNS: ReadonlySet<string> = new Set(["fee", "fees", "charge", "charges"]);
+export const GIVEN_BACK_STRONG: ReadonlySet<string> = new Set([
+  "refund",
+  "refunded",
+  "reversal",
+  "reversed",
+  "reverse",
+  "rebate",
+  "waived",
+  "waiver",
+  "courtesy",
+  "reimbursement",
+]);
+export const GIVEN_BACK_WEAK: ReadonlySet<string> = new Set([
+  "credit",
+  "credited",
+  "adjust",
+  "adjusted",
+  "adjustment",
+]);
+// What makes a "fee" a bank's: the kind of fee, or the account or card it is on.
+export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
+  "late",
+  "overdraft",
+  "od",
+  "nsf",
+  "insufficient",
+  "returned",
+  "item",
+  "atm",
+  "foreign",
+  "transaction",
+  "cash",
+  "advance",
+  "maintenance",
+  "service",
+  "monthly",
+  "annual",
+  "membership",
+  "statement",
+  "paper",
+  "bank",
+  "courtesy",
+  "account",
+  "checking",
+  "savings",
+  "card",
+  "wire",
+  "stop",
+  "protection",
+  "inactivity",
+  "dormant",
+  "minimum",
+  "balance",
+  "excess",
+  "withdrawal",
+  "transfer",
+  "replacement",
+  "research",
+  "copy",
+  "cashier",
+  "cashiers",
+  "money",
+  "order",
+  "extended",
+  "sustained",
+  "negative",
+]);
+// A line a bank filed under OTHER bank fees (Jane's own rule files every money-in "FEE REFUND" there, and a
+// linked bank may file anything fee-like) still counts as a fee given back unless its fee noun belongs to
+// something else: "SHIPPING FEE REFUND", "DOCTOR VISIT FEE REFUND", "ACH CREDIT ... CONSULTING FEE". Its
+// fee noun is then preceded by a word that is no bank-fee kind (see namesOtherFee in fee-credits.ts); a
+// hard bank-fee category (late, overdraft, ATM...) is not asked at all.
+// A deposit's own words, which are never a refund: "ACH CREDIT", "WIRE CREDIT", "MOBILE DEPOSIT CREDIT".
+export const INCOME_CREDIT_PHRASES =
+  /\b(?:ach|wire|mobile|remote|direct|check)\s+(?:deposit\s+)?(?:credit|deposit)\b|\bdeposit\s+credit\b|\bcredit\s+(?:from|memo)\b/gi;
+// SUBJECT: what a line says it refunds. The words in front of the fee noun (up to SUBJECT_WINDOW of them,
+// stopping at a word that names an account, street, branch or card, which is where the bank's own name
+// begins: "COLLEGE CHECKING MONTHLY FEE REFUND", "UNIVERSITY AVE ATM FEE REBATE", "UNITED CLUB CARD ANNUAL
+// FEE REFUND"), and the word after "for" ("FEE REFUND FOR TUITION"). A word here from NOT_A_BANK_SUBJECT
+// says the refund is of a school's, a shop's, a booking's, a gym's or a club's fee; it can then cancel only
+// a fee whose own text carries the same word (a "MEMBERSHIP FEE CREDIT" cancels an "ANNUAL MEMBERSHIP FEE"
+// and not a late fee). Words after the noun that are no "for" (a ticket number, a street, "DELIVERY OF
+// STATEMENT") are never the subject; a hard bank-fee category on the credit is not overridden by them.
+// "membership" after "annual" is the card's own annual membership fee.
+export const SUBJECT_WINDOW = 3;
+// How many words before the fee noun may name a bank-fee kind.
+export const KIND_WINDOW = 2;
+// A word in front of the noun that carries no meaning of its own ("REVERSAL OF FEE").
+export const FEE_CONNECTORS: ReadonlySet<string> = new Set([
+  "of",
+  "for",
+  "the",
+  "a",
+  "your",
+  "any",
+]);
+export const NOT_A_BANK_SUBJECT: ReadonlySet<string> = new Set([
+  "tuition",
+  "school",
+  "schools",
+  "university",
+  "college",
+  "registration",
+  "application",
+  "enrollment",
+  "enrolment",
+  "booking",
+  "ticket",
+  "tickets",
+  "delivery",
+  "gym",
+  "fitness",
+  "club",
+  "dues",
+  "lunch",
+  "stripe",
+  "square",
+  "paypal",
+  "membership",
+]);
+export const SUBJECT_STOP_WORDS: ReadonlySet<string> = new Set([
+  "checking",
+  "savings",
+  "account",
+  "accounts",
+  "acct",
+  "card",
+  "cards",
+  "st",
+  "street",
+  "ave",
+  "avenue",
+  "blvd",
+  "rd",
+  "road",
+  "branch",
+  "union",
+  "fcu",
+  "bank",
+  "ref",
+  "no",
+]);
 // The kind of fee a line is, by its words: a credit goes to a fee of its own kind first, and a hard kind
 // (late, overdraft, NSF, ATM, foreign, cash advance, interest) never to another. Interest and finance
-// charges are no bank fee, so a credit for one cancels none. Soft kinds (service, annual, paper statement)
-// are only a preference.
+// charges are no bank fee, so a credit for one cancels none ("INTEREST CHECKING" is an account, not a
+// charge). Soft kinds (service, annual, paper statement) are only a preference.
 export const FEE_WORD_KINDS: readonly (readonly [RegExp, string])[] = [
-  [/\b(?:interest|finance[\s-]+charges?)\b/i, "BANK_FEES_INTEREST_CHARGE"],
+  [
+    /\b(?:interest\b(?!\s+(?:checking|savings|bearing|rewards?|account))|finance[\s-]+charges?)/i,
+    "BANK_FEES_INTEREST_CHARGE",
+  ],
   [/\blate\b/i, "BANK_FEES_LATE_FEES"],
   [/\b(?:overdraft|od fee)/i, "BANK_FEES_OVERDRAFT_FEES"],
   [/\b(?:nsf|insufficient|returned item)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],

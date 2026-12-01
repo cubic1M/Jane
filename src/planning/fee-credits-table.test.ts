@@ -154,7 +154,7 @@ it("a grocery refund filed under no fee category cancels nothing", () => {
 });
 
 // CodeRabbit on #2491: a $39 service-fee refund is not a late fee's when a service fee is there to take it.
-it("a service fee's refund goes to the service fee, not to a late fee of the refund's exact size", () => {
+it("a service fee's refund is not a late fee's, even when it is the late fee's exact size", () => {
   const rows = allocateFeeCredits([
     {
       date: "2026-09-01",
@@ -178,5 +178,6 @@ it("a service fee's refund goes to the service fee, not to a late fee of the ref
       accountId: "card",
     },
   ]);
-  expect(rows.map((r) => r.leftCents)).toEqual([3_900, 0]);
+  // A $39 credit is more than the $12 service fee it names: it is not that fee's refund, and not the late fee's.
+  expect(rows.map((r) => r.leftCents)).toEqual([3_900, 1_200]);
 });

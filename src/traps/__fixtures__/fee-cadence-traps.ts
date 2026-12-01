@@ -326,5 +326,64 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         },
       ],
     ),
+    // Walker 12-01 on 20a850350 (items 2a and 2b), matching fix 3.
+    ...[
+      "ACH CREDIT SMITH CO CONSULTING FEE",
+      "WIRE CREDIT SPEAKING FEE",
+      "ACH CREDIT DIRECTOR FEES",
+      "MOBILE DEPOSIT CREDIT TUTORING FEE",
+      "CONSULTING FEE ADJUSTMENT",
+    ].flatMap((w) =>
+      [3_900, 40_000].map((cents) =>
+        person(
+          `A late fee and $${cents / 100} income worded "${w}"`,
+          "money earned with 'credit' or 'fee' in its words is no refund, at the fee's size or any other",
+          source,
+          { cents: 3_900, count: 1 },
+          [
+            { ...FEE, daysAgo: 30, cents: 3_900 },
+            { description: w, daysAgo: 25, cents: -cents },
+          ],
+        ),
+      ),
+    ),
+    person(
+      "One $78 credit for two $39 late fees",
+      "one line gives several fees back: at most their sum, both cancel",
+      source,
+      null,
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "LATE FEE REFUND", daysAgo: 25, cents: -7_800 },
+      ],
+    ),
+    person(
+      "A $39 late fee and a $78 late fee refund",
+      "more than the fee: it is not this fee's refund, the fee stays owed",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "LATE FEE REFUND", daysAgo: 25, cents: -7_800 },
+      ],
+    ),
+    ...[
+      "LATE FEE REVERSAL - DELIVERY OF STATEMENT",
+      "LATE FEE REFUND UNIVERSITY AVE BRANCH",
+      "CHASE UNIVERSITY CARD LATE FEE REFUND",
+      "LATE FEE WAIVED CLUB ST",
+    ].map((w) =>
+      person(
+        `A late fee and the bank's own "${w}"`,
+        "a school, club or delivery word in an account, street or card name does not undo the bank's refund",
+        source,
+        null,
+        [
+          { ...FEE, daysAgo: 30, cents: 3_900 },
+          { description: w, daysAgo: 25, cents: -3_900 },
+        ],
+      ),
+    ),
   ]),
 ];
