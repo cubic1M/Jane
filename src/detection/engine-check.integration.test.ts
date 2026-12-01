@@ -49,6 +49,13 @@ describe.runIf(url)("a card whose claim fails its check, in hold mode", () => {
   let userId: string;
 
   beforeAll(async () => {
+    // recordOpsEvent caps a kind per hour by the clock, not by code: clear this card's earlier rows so a
+    // rerun against the same database counts only its own.
+    const first = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+    await first.opsEvent.deleteMany({
+      where: { kind: "card_check_failed", code: "TRIAL_CONVERSION" },
+    });
+    await first.$disconnect();
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
     const user = await client.user.create({
       data: { email: `check-${crypto.randomUUID()}@example.com` },
@@ -81,6 +88,9 @@ describe.runIf(url)("a card whose claim fails its check, in hold mode", () => {
     });
   });
   afterAll(async () => {
+    await client.opsEvent.deleteMany({
+      where: { kind: "card_check_failed", code: "TRIAL_CONVERSION" },
+    });
     await client.user.deleteMany({ where: { id: userId } });
     await client.$disconnect();
   });
