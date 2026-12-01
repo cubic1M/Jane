@@ -35,7 +35,6 @@ export const GIVEN_BACK_STRONG: ReadonlySet<string> = new Set([
   "waived",
   "waiver",
   "courtesy",
-  "reimbursement",
 ]);
 export const GIVEN_BACK_WEAK: ReadonlySet<string> = new Set([
   "credit",

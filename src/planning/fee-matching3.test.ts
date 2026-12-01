@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { categorizeByRules } from "@/categorize/rules";
+import { INCOME, MUST_NET, OTHER_REFUNDS } from "@/traps/__fixtures__/fee-credit-names";
 import { allocateFeeCredits, bankFeesYear, type FeeTx } from "./bank-fees";
 
 // Walker 12-01 on 20a850350 (HOLD, item 2) and the "matching fix 3" red team. A credit cancels a fee only
@@ -43,107 +44,8 @@ const left = (txs: FeeTx[]) => allocateFeeCredits(txs).map((r) => r.leftCents);
 
 // --- Must net: a bank's own refund, whatever its text holds ---------------------------------------
 
-// [fee, cents, credit wordings]. Walker "b": a hard category, or a kind named in front of "fee", wins over
-// words that only sit in an account, street, branch, ticket or card name.
-const MUST_NET: readonly (readonly [fee: string, cents: number, credits: readonly string[]])[] = [
-  [
-    "MONTHLY SERVICE FEE",
-    1_200,
-    [
-      "COLLEGE CHECKING MONTHLY FEE REFUND",
-      "INTEREST CHECKING SERVICE FEE REVERSAL",
-      "UNIVERSITY CHECKING ACCOUNT SERVICE FEE REFUND",
-      "COLLEGE SAVINGS ACCOUNT MAINTENANCE FEE REVERSAL",
-      "STUDENT CHECKING MONTHLY SERVICE FEE REFUND",
-      "SCHOOL ST BRANCH MONTHLY SERVICE FEE REFUND",
-      "CLUB CARD SERVICE FEE REFUND",
-      "SERVICE FEE REFUND UNIVERSITY AVE",
-      "MONTHLY FEE REFUND TICKET 55120",
-      "SERVICE FEE REVERSAL - DELIVERY OF STATEMENT",
-    ],
-  ],
-  [
-    "NON-CHASE ATM FEE",
-    300,
-    [
-      "ATM FEE REBATE UNIVERSITY AVE PALO ALTO",
-      "ATM FEE REFUND COLLEGE AVE BRANCH",
-      "ATM FEE REVERSAL SCHOOL ST",
-      "ATM FEE REFUND GYM ROAD",
-      "ATM FEE REIMBURSEMENT CLUB 880",
-    ],
-  ],
-  [
-    "OVERDRAFT FEE",
-    3_400,
-    [
-      "OVERDRAFT FEE REFUND TICKET 44719",
-      "REVERSAL OVERDRAFT FEE SCHOOL ST BRANCH",
-      "OVERDRAFT FEE REFUND DELIVERY BRANCH",
-      "OVERDRAFT FEE CREDIT UNIVERSITY BLVD",
-      "COLLEGE CHECKING OVERDRAFT FEE REFUND",
-      "UNIVERSITY FCU OVERDRAFT FEE REVERSAL",
-      "SCHOOLS FIRST FCU OVERDRAFT FEE REFUND",
-      "OD FEE CREDIT CLUB ST BRANCH",
-      "OVERDRAFT FEE REFUND BOOKING REF 91811",
-    ],
-  ],
-  [
-    "LATE PAYMENT FEE",
-    3_900,
-    [
-      "LATE FEE REVERSAL - DELIVERY OF STATEMENT",
-      "LATE FEE REFUND UNIVERSITY AVE BRANCH",
-      "LATE FEE REVERSAL ONLINE BOOKING CENTER",
-      "CHASE UNIVERSITY CARD LATE FEE REFUND",
-      "LATE FEE WAIVED CLUB ST",
-    ],
-  ],
-  [
-    "ANNUAL FEE",
-    9_500,
-    [
-      "ANNUAL FEE REFUND UNITED CLUB CARD",
-      "CLUB CARD ANNUAL FEE REFUND",
-      "UNIVERSITY CARD ANNUAL FEE REVERSAL",
-      "ANNUAL FEE REVERSAL COLLEGE AVE",
-    ],
-  ],
-  [
-    "ANNUAL MEMBERSHIP FEE",
-    9_500,
-    [
-      "MEMBERSHIP FEE CREDIT",
-      "MEMBERSHIP FEE REFUND",
-      "ANNUAL MEMBERSHIP FEE REVERSAL",
-      "ANNUAL MEMBERSHIP FEE CREDIT UNIVERSITY CARD",
-    ],
-  ],
-  [
-    "SERVICE CHARGE",
-    800,
-    [
-      "SERVICE CHARGE REFUND",
-      "MONTHLY MAINTENANCE FEE WAIVER",
-      "CREDIT FOR SERVICE CHARGE",
-      "FEE WAIVED",
-    ],
-  ],
-  [
-    "OVERDRAFT PROTECTION TRANSFER FEE",
-    1_200,
-    [
-      "OVERDRAFT PROTECTION TRANSFER FEE REFUND",
-      "OVERDRAFT PROTECTION FEE CREDIT",
-      "NSF/OD FEE REFUND",
-    ],
-  ],
-  ["WIRE FEE", 2_500, ["WIRE FEE REFUND", "REFUND OF WIRE FEE", "BANK FEE ADJUSTMENT"]],
-  ["NSF FEE", 3_400, ["NSF FEE REVERSAL SCHOOL ST", "RETURNED ITEM FEE REFUND CLUB ST BRANCH"]],
-  ["FOREIGN TRANSACTION FEE", 300, ["FOREIGN TRANSACTION FEE REFUND UNIVERSITY CARD"]],
-  ["CASH ADVANCE FEE", 1_000, ["CASH ADVANCE FEE REVERSAL COLLEGE AVE"]],
-];
-
+// [fee, cents, credit wordings] (src/traps/__fixtures__/fee-credit-names.ts). Walker "b": the kind named in front of
+// "fee" wins over words that only sit in an account, street, branch, ticket or card name.
 describe("a bank's refund nets even when its text holds a school, club, ticket or delivery word", () => {
   for (const [feeText, cents, credits] of MUST_NET) {
     for (const text of credits) {
@@ -161,61 +63,6 @@ describe("a bank's refund nets even when its text holds a school, club, ticket o
 // --- Must not net: income, and refunds of something that is not a bank fee ---------------------------
 
 // A $34 overdraft fee is owed. None of these, at their own amount or at the fee's, gives it back.
-const INCOME: readonly string[] = [
-  "ACH CREDIT SMITH CO CONSULTING FEE",
-  "WIRE CREDIT SPEAKING FEE",
-  "ACH CREDIT DIRECTOR FEES",
-  "MOBILE DEPOSIT CREDIT TUTORING FEE",
-  "CONSULTING FEE ADJUSTMENT",
-  "ACH CREDIT ACME SERVICE FEE",
-  "WIRE CREDIT LEGAL FEE REIMBURSEMENT",
-  "ACH CREDIT ARTIST BOOKING FEE",
-  "DIRECT DEPOSIT CREDIT PIANO LESSON FEE",
-  "ZELLE FROM J SMITH TUTORING FEE CREDIT",
-  "REMOTE DEPOSIT CREDIT HONORARIUM FEE",
-  "ACH CREDIT FINDERS FEE ADJUSTMENT",
-  "WIRE CREDIT CONSULTING FEES",
-  "ACH CREDIT PAYROLL ADJUSTMENT",
-  "SPEAKING FEE ADJUSTMENT",
-  "BOARD FEES CREDIT",
-  "CREDIT CARD PAYMENT REFUND",
-  "ADJUSTMENT",
-  "CREDIT",
-  "PAYMENT ADJUSTMENT",
-  "SALARY CREDIT FEE BONUS",
-];
-
-// Refunds of something that is not a bank fee: also when a bank files them under other bank fees.
-const OTHER_REFUNDS: readonly string[] = [
-  "TUITION FEE REFUND",
-  "STANFORD TUITION FEE REFUND",
-  "REGISTRATION FEE REFUND",
-  "APPLICATION FEE REFUND",
-  "BOOKING FEE REFUNDED",
-  "ENROLLMENT FEE REFUND",
-  "GYM MEMBERSHIP FEE REFUND",
-  "PLANET FITNESS ANNUAL MEMBERSHIP FEE REFUND",
-  "DELIVERY FEE REFUND DOORDASH",
-  "TICKET FEE REFUND TICKETMASTER",
-  "UNIVERSITY CLUB DUES FEE REFUND",
-  "SCHOOL LUNCH FEE REFUND",
-  "COLLEGE APPLICATION FEE CREDIT",
-  "STRIPE PROCESSING FEE REFUND",
-  "PAYPAL FEE REFUND",
-  "SQUARE FEE ADJUSTMENT",
-  "FEE REFUND FOR TUITION",
-  "TUITION OVERDRAFT FEE REFUND",
-  "INTEREST CHARGE REVERSAL",
-  "FINANCE CHARGE ADJUSTMENT",
-  "INTEREST FEE CREDIT",
-  "MEMBERSHIP REFUND",
-  "SHIPPING FEE REFUND",
-  "RESTOCKING FEE CREDIT",
-  "CHANGE FEE REFUND AIRLINE",
-  "DOCTOR VISIT FEE REFUND",
-  "PROCESSING FEE REFUND AMAZON",
-  "LEGAL FEES REFUND",
-];
 
 describe("income and other refunds leave a $34 overdraft fee owed, at any amount", () => {
   const cases = [

@@ -347,6 +347,41 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         ),
       ),
     ),
+    // Other fees given back by a bank whose refund line holds a school, club, ticket or street word.
+    ...(
+      [
+        ["MONTHLY SERVICE FEE", 1_200, "COLLEGE CHECKING MONTHLY FEE REFUND"],
+        ["NON-CHASE ATM FEE", 300, "ATM FEE REBATE UNIVERSITY AVE PALO ALTO"],
+        ["OVERDRAFT FEE", 3_400, "OVERDRAFT FEE REFUND TICKET 44719"],
+        ["OVERDRAFT FEE", 3_400, "REVERSAL OVERDRAFT FEE SCHOOL ST BRANCH"],
+        ["ANNUAL FEE", 9_500, "ANNUAL FEE REFUND UNITED CLUB CARD"],
+        ["ANNUAL MEMBERSHIP FEE", 9_500, "MEMBERSHIP FEE CREDIT"],
+        ["MONTHLY SERVICE FEE", 1_200, "INTEREST CHECKING SERVICE FEE REVERSAL"],
+      ] as const
+    ).map(([feeText, cents, w]) =>
+      person(
+        `A $${cents / 100} "${feeText}" and the bank's own "${w}"`,
+        "the fee is given back whatever school, club, ticket or street word its refund line holds: no fee paid",
+        source,
+        null,
+        [
+          { description: feeText, daysAgo: 30, cents },
+          { description: w, daysAgo: 25, cents: -cents },
+        ],
+      ),
+    ),
+    person(
+      "Two $34 overdraft fees and two $400 consulting-fee deposits",
+      "income worded 'credit ... fee' cancels no overdraft fee: both stay paid",
+      source,
+      null,
+      [
+        { description: "OVERDRAFT FEE", daysAgo: 40, cents: 3_400 },
+        { description: "OVERDRAFT FEE", daysAgo: 30, cents: 3_400 },
+        { description: "ACH CREDIT SMITH CO CONSULTING FEE", daysAgo: 38, cents: -40_000 },
+        { description: "ACH CREDIT SMITH CO CONSULTING FEE", daysAgo: 28, cents: -40_000 },
+      ],
+    ),
     person(
       "One $78 credit for two $39 late fees",
       "one line gives several fees back: at most their sum, both cancel",
