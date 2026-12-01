@@ -3,6 +3,7 @@ import {
   BANK_FEE_KIND_WORDS,
   FEE_CONNECTORS,
   FEE_NOUNS,
+  FEE_REFUND_MAX_MULTIPLE,
   FEE_REVERSAL_DAYS,
   FEE_WORD_KINDS,
   GIVEN_BACK_STRONG,
@@ -246,6 +247,26 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
     for (const row of pool) {
       const cents = Math.min(rest, row.leftCents);
       if (cents <= 0) break;
+      give(row, credit, cents);
+      rest -= cents;
+    }
+    used(credit);
+  }
+  // A credit that NAMES the kind of fees it gives back (a hard category, or words: "LATE FEE REFUND") and has
+  // fees of that kind on the account inside the window cancels the open ones even when it is larger than they
+  // are (the rest was a fee from before the data starts; the excess is not used), up to
+  // FEE_REFUND_MAX_MULTIPLE times the largest fee of that kind: past that it is not a fee refund. A credit of
+  // no kind, or of another kind than the fees there, never gets this (it must fit above).
+  for (const credit of [...free]) {
+    if (kindOfLine(credit) === null) continue;
+    const own = rows.filter(
+      (r) => canCredit(r.fee, credit) && kindOfLine(r.fee) === kindOfLine(credit),
+    );
+    const largest = Math.max(0, ...own.map((r) => r.fee.amountCents));
+    let rest = -credit.amountCents;
+    if (own.length === 0 || rest > FEE_REFUND_MAX_MULTIPLE * largest) continue;
+    for (const row of own.filter((r) => r.leftCents > 0)) {
+      const cents = Math.min(rest, row.leftCents);
       give(row, credit, cents);
       rest -= cents;
     }

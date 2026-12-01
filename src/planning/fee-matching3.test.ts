@@ -83,15 +83,50 @@ describe("income and other refunds leave a $34 overdraft fee owed, at any amount
 // --- Amount fits ------------------------------------------------------------------------------------
 
 describe("the amount decides: no more than the fee, or than the open fees of its kind", () => {
-  it("a credit larger than the fee cancels nothing, even worded as a refund of it", () => {
+  it("a credit that names the fee's kind cancels it even when larger, up to a few times the biggest fee", () => {
     for (const i of [0, 1, 2]) {
+      // $78 for one $39 late fee: the other $39 was before the data. The excess is not used.
+      expect(left([fee("LATE PAYMENT FEE", 3_900), credit("LATE FEE REFUND", 7_800, i)])).toEqual([
+        0,
+      ]);
       expect(left([fee("OVERDRAFT FEE", 3_400), credit("OVERDRAFT FEE REFUND", 3_500, i)])).toEqual(
-        [3_400],
+        [0],
       );
+      // Three times the biggest fee is the line; one cent more is not a fee refund.
+      expect(
+        left([fee("OVERDRAFT FEE", 3_400), credit("OVERDRAFT FEE REFUND", 10_200, i)]),
+      ).toEqual([0]);
+      expect(
+        left([fee("OVERDRAFT FEE", 3_400), credit("OVERDRAFT FEE REFUND", 10_201, i)]),
+      ).toEqual([3_400]);
       expect(
         left([fee("OVERDRAFT FEE", 3_400), credit("OVERDRAFT FEE REFUND", 40_000, i)]),
       ).toEqual([3_400]);
+      expect(left([fee("LATE PAYMENT FEE", 3_900), credit("LATE FEE REFUND", 250_000, i)])).toEqual(
+        [3_900],
+      );
     }
+  });
+  it("a credit that names no kind, or another kind, must fit", () => {
+    for (const i of [0, 1, 2]) {
+      expect(left([fee("OVERDRAFT FEE", 3_400), credit("FEE REVERSAL", 3_500, i)])).toEqual([
+        3_400,
+      ]);
+      expect(
+        left([fee("LATE PAYMENT FEE", 3_900), credit("OVERDRAFT FEE REFUND", 7_800, i)]),
+      ).toEqual([3_900]);
+      expect(
+        left([fee("LATE PAYMENT FEE", 3_900), credit("SERVICE FEE REFUND", 4_000, i)]),
+      ).toEqual([3_900]);
+    }
+    // Money in that merely says late fee, with no word for giving it back, is income.
+    for (const i of [0, 2])
+      expect(
+        left([
+          fee("LATE PAYMENT FEE", 3_900),
+          credit("ACH CREDIT LATE FEE SETTLEMENT", 250_000, i),
+        ]),
+      ).toEqual([3_900]);
   });
   it("one line giving several back cancels them when it is at most their sum", () => {
     for (const i of [0, 1, 2]) {
@@ -101,7 +136,9 @@ describe("the amount decides: no more than the fee, or than the open fees of its
       ];
       expect(left([...two, credit("OVERDRAFT FEE REFUND", 6_800, i)])).toEqual([0, 0]);
       expect(left([...two, credit("OVERDRAFT FEE REFUND", 5_000, i)])).toEqual([0, 1_800]);
-      expect(left([...two, credit("OVERDRAFT FEE REFUND", 6_801, i)])).toEqual([3_400, 3_400]);
+      // Larger than both: the kind is named, so both go (a fee before the data), up to 3 x the biggest.
+      expect(left([...two, credit("OVERDRAFT FEE REFUND", 6_801, i)])).toEqual([0, 0]);
+      expect(left([...two, credit("OVERDRAFT FEE REFUND", 10_201, i)])).toEqual([3_400, 3_400]);
     }
   });
   it("a several-fee credit counts only the fees of its own kind and window", () => {

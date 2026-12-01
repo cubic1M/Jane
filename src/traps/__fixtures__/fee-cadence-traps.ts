@@ -395,12 +395,32 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
     ),
     person(
       "A $39 late fee and a $78 late fee refund",
-      "more than the fee: it is not this fee's refund, the fee stays owed",
+      "it names the late fee and is no more than 3 x it: the other $39 was before the data, the fee is given back",
+      source,
+      null,
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "LATE FEE REFUND", daysAgo: 25, cents: -7_800 },
+      ],
+    ),
+    person(
+      "A $39 late fee and a $2,500 late fee refund",
+      "far more than any late fee in the data: not a fee refund, the fee stays owed",
       source,
       { cents: 3_900, count: 1 },
       [
         { ...FEE, daysAgo: 30, cents: 3_900 },
-        { description: "LATE FEE REFUND", daysAgo: 25, cents: -7_800 },
+        { description: "LATE FEE REFUND", daysAgo: 25, cents: -250_000 },
+      ],
+    ),
+    person(
+      "A $39 late fee and a $2,500 'ACH CREDIT LATE FEE SETTLEMENT'",
+      "income that says late fee: no word for giving back, the fee stays owed",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "ACH CREDIT LATE FEE SETTLEMENT", daysAgo: 25, cents: -250_000 },
       ],
     ),
     ...[

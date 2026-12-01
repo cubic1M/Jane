@@ -10,6 +10,12 @@ import type { PfcDetailed } from "@/categorize/taxonomy";
 // with the fee anywhere in it, so a courtesy credit lands within a cycle plus the days it takes to
 // post. Past that it is a different event (a dispute taking two cycles is the exception this leaves out).
 export const FEE_REVERSAL_DAYS = 45;
+// A credit that names the kind of fee it gives back ("LATE FEE REFUND") may be larger than the fees of that
+// kind in the data (the rest was a fee from before the data starts), but no more than this many times the
+// largest of them. Why 3: a bank gives a few fees back in one line (a customer call, a goodwill reversal of
+// a month's fees); a line many times the biggest fee is a settlement or income whose words happen to say
+// "fee" ($2,500 against $39 late fees). Money in that names no kind must fit the fees instead.
+export const FEE_REFUND_MAX_MULTIPLE = 3;
 // Money in is a fee given back when, on the same account inside the window, it is (a) filed under a
 // bank-fee category (Jane's own rule files every "FEE REFUND" / "FEE REVERSAL" under other bank fees; a
 // linked bank files a reversal by no category of its own: Plaid's category list, plaid.com/documents/
