@@ -198,3 +198,33 @@ describe("walker 12-01 on 20a850350", () => {
     }
   });
 });
+
+// CodeRabbit on the first push.
+describe("what a refund says it is for, and whose fees are already closed", () => {
+  it("a refund 'for' something that is no bank fee kind cancels no bank fee, in any category", () => {
+    for (const text of [
+      "FEE REFUND FOR SHIPPING",
+      "FEE REVERSAL FOR ORDER 4471 SHIPPING",
+      "REFUND OF FEE FOR PARKING",
+    ])
+      for (const i of [0, 1, 2])
+        expect(left([fee("OVERDRAFT FEE", 3_400), credit(text, 3_400, i)]), `${text} ${i}`).toEqual(
+          [3_400],
+        );
+    expect(
+      left([fee("OVERDRAFT FEE", 3_400), credit("FEE REFUND FOR OVERDRAFT", 3_400, 2)]),
+    ).toEqual([0]);
+    expect(left([fee("OVERDRAFT FEE", 3_400), credit("FEE REFUND REF 4471", 3_400, 2)])).toEqual([
+      0,
+    ]);
+  });
+  it("a second refund of a kind whose fee is already closed does not fall to another kind", () => {
+    const txs = [
+      fee("LATE PAYMENT FEE", 3_900),
+      fee("MONTHLY SERVICE FEE", 1_200),
+      credit("SERVICE FEE REFUND", 1_200, 0),
+      credit("SERVICE FEE REFUND", 3_900, 0, { date: "2026-10-12" }),
+    ];
+    expect(left(txs)).toEqual([3_900, 0]);
+  });
+});

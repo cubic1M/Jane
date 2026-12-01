@@ -132,7 +132,9 @@ export function refundSubject(description: string | undefined): string[] {
   }
   for (let k = anchor + 1; k <= anchor + 2 && k < words.length; k++) {
     if (words[k] !== "for") continue;
-    for (const w of words.slice(k + 1, k + 3)) if (NOT_A_BANK_SUBJECT.has(w)) found.add(w);
+    // Whatever "for" names that is no bank-fee kind or number is what was refunded ("FEE REFUND FOR SHIPPING").
+    const w = words.slice(k + 1).find((x) => !FEE_CONNECTORS.has(x));
+    if (w && !BANK_FEE_KIND_WORDS.has(w) && !/^[0-9]+$/.test(w)) found.add(w);
   }
   return [...found];
 }
@@ -178,9 +180,11 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
   // The fees of the credit's own kind first (and only, when there is one to take it: a $39 service-fee
   // refund is not a late fee's), else any it can credit.
   const poolOf = (credit: C) => {
-    const eligible = rows.filter((r) => r.leftCents > 0 && canCredit(r.fee, credit));
-    const own = eligible.filter((r) => kindOfLine(r.fee) === kindOfLine(credit));
-    return kindOfLine(credit) !== null && own.length > 0 ? own : eligible;
+    const reachable = rows.filter((r) => canCredit(r.fee, credit));
+    const own = reachable.filter((r) => kindOfLine(r.fee) === kindOfLine(credit));
+    // Fees of its own kind that are already given back keep it off the other kinds.
+    const pool = kindOfLine(credit) !== null && own.length > 0 ? own : reachable;
+    return pool.filter((r) => r.leftCents > 0);
   };
   // The exact amount before any part credit.
   for (const credit of [...free]) {

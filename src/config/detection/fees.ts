@@ -86,7 +86,6 @@ export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
   "cashier",
   "cashiers",
   "money",
-  "order",
   "extended",
   "sustained",
   "negative",
