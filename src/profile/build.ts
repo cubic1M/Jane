@@ -72,6 +72,9 @@ const PERSON_PAID = new RegExp(`\\b${REGULAR_PAYER_PERSON_WORD}\\b`, "i");
 // the rows. Every fact says where it came from (seen in the data, told by the person, or
 // guessed from other facts) and how sure Jane is, worked out from the evidence.
 
+// The next month's bills as Coming up lists them: their sum, the payees, and whether any is not a card payment.
+export type BillsAhead = { cents: number; payees: number; hasOwnBills: boolean };
+
 // One row of the Subscriptions and regular bills page (src/detectors/recurring-source.ts).
 export type RecurringRow = {
   merchantKey: string;
@@ -217,6 +220,9 @@ export type ProfileInput = {
       // The page's own rows (src/detectors/recurring-source.ts): every card that calls a charge
       // a subscription or a recurring charge may name only one of these.
       recurring?: readonly RecurringRow[];
+      // The next month's bills as Coming up (/bills) lists them, from the real recurring streams the
+      // page reads (src/detectors/recurring-source.ts, billsAheadOf).
+      billsAhead?: BillsAhead;
     } | null;
     // A year of interest on the person's cards from their balances and rates (the chat's
     // figure). Null: not available, so the interest charges seen are used. Absent: not loaded.

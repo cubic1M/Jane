@@ -8,15 +8,13 @@ import {
   LARGE_CHARGE_MIN_CENTS,
   REFUND_MAX_AGE_DAYS,
 } from "@/config/detection";
-import { FORECAST_DAYS } from "@/config/detection";
-import { comingUpBills } from "@/detection/forecast";
 import { duplicatePairs } from "@/detection/rules/duplicate-charge";
 import { merchantOf } from "@/detection/streams";
 import { cheaperPhonePlan } from "./cover-facts";
 import type { DetectionInput } from "@/detection/types";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput, ProfileTx } from "@/profile/build";
-import { detectionInputOf, recurringRowFor } from "./recurring-source";
+import { billsAheadFor, recurringRowFor } from "./recurring-source";
 import { type Confidence, type Detector, suggestion } from "./contract";
 import {
   evidence,
@@ -465,12 +463,11 @@ const lowBalance: Detector = {
     // The bills of the next month, exactly as Coming up (/bills) lists them: the same function over the same
     // days, so a weekly bill counts as many times as it falls in the month and the two pages always say one
     // figure.
-    const bills = comingUpBills(detectionInputOf(data), FORECAST_DAYS);
-    const monthly = bills.reduce((n, b) => n + b.amountCents, 0);
+    const ahead = billsAheadFor(data);
+    const monthly = ahead.cents;
     // A person whose only regular payments are to their own card has no bills of their own to run short of
     // (a card payment is not a bill of its own); beside real bills it counts, as Coming up lists it.
-    const hasOwnBills = bills.some((b) => !b.cardPayment);
-    if (!hasOwnBills || monthly <= 0 || checking >= monthly * S.lowBalanceShare) return null;
+    if (!ahead.hasOwnBills || monthly <= 0 || checking >= monthly * S.lowBalanceShare) return null;
     const fees = outCents(
       tx(
         data,
@@ -505,12 +502,7 @@ const lowBalance: Detector = {
       short: `${checking < 0 ? `You're ${formatCents(-checking)} overdrawn, with` : `You hold ${formatCents(checking)} against`} about ${formatCents(monthly)} a month in bills.`,
       worthCents: shortBy,
       worthKind: "risk",
-      confidence: evidence(
-        "seen",
-        profile.months,
-        new Set(bills.map((b) => b.merchant)).size,
-        "regular bills",
-      ),
+      confidence: evidence("seen", profile.months, ahead.payees, "regular bills"),
       // Under half a month of bills in cash is urgent, and ranks by what's short (risk is
       // otherwise a fraction of its dollars).
       urgency: checking < monthly * S.lowCashUrgentShare ? "now" : "soon",

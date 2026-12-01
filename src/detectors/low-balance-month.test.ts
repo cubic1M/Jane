@@ -81,4 +81,32 @@ describe("the low balance card's month of bills is Coming up's", () => {
       }
     }
   });
+
+  it("takes the loader's figure when it has one (the streams a linked bank reports are in it)", () => {
+    const data = {
+      ...person(50_000),
+      extras: {
+        subscriptions: {
+          yearlyCents: 0,
+          count: 0,
+          billsAhead: { cents: 200_000, payees: 3, hasOwnBills: true },
+        },
+      },
+    };
+    const s = detector.detect({ profile: buildProfile(data), data, advice: false })!;
+    expect(s.title).toContain("$500.00 against about $2,000.00 a month");
+    const onlyCards = {
+      ...data,
+      extras: {
+        subscriptions: {
+          yearlyCents: 0,
+          count: 0,
+          billsAhead: { cents: 200_000, payees: 1, hasOwnBills: false },
+        },
+      },
+    };
+    expect(
+      detector.detect({ profile: buildProfile(onlyCards), data: onlyCards, advice: false }),
+    ).toBeNull();
+  });
 });
