@@ -70,4 +70,4 @@ export const NO_TRAPS_YET: readonly string[] = [
 ];
 
 // Never raise this. Lower it as detectors get their traps.
-export const NO_TRAPS_YET_MAX = 65;
+export const NO_TRAPS_YET_MAX = 57;
