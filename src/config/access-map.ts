@@ -65,6 +65,8 @@ export const ACCESS_MAP: Record<string, Access> = {
     "Funnel events from the landing page, signed out too; a person's own with a session.",
   ),
   "src/app/api/export/route.ts": "signed-in",
+  "src/app/api/fill/answer/route.ts": "signed-in",
+  "src/app/api/fill/event/route.ts": "signed-in",
   "src/app/api/health/db/route.ts": public_(
     "The uptime check for the database: up or not, nothing else.",
   ),
