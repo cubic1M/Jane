@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { isRecordFactKey } from "@/config/record-facts";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { log } from "@/lib/log";
-import { scopedFor } from "@/lib/db-scoped";
 import { forgetRecordFacts } from "@/lib/record/forget";
+import { findRecordFactRow } from "@/lib/record/list";
 import { RecordStoreError, writeRecordFact, type RecordWriteResult } from "@/lib/record/store";
 import { hit } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
@@ -49,7 +49,7 @@ export async function saveContactFact(
   const which = String(formData.get("fact") ?? "");
   if (which !== "name" && which !== "email") return { ok: false, message: SAVE_FAILED };
   const fact = CONTACT[which];
-  if (!(await hit("recordFacts", user.id)).ok) return { ok: false, message: TOO_MANY, fact: which };
+  if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY, fact: which };
   if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE, fact: which };
   let result: RecordWriteResult;
   try {
@@ -76,16 +76,10 @@ export async function forgetRecordFactAction(
 ): Promise<RecordActionResult> {
   const user = await requireUser();
   const id = String(formData.get("factId") ?? "");
-  if (!(await hit("recordFacts", user.id)).ok) return { ok: false, message: TOO_MANY };
+  if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY };
   if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE };
   try {
-    const row =
-      id.length > 0 && id.length <= 64
-        ? await scopedFor(user.id).recordFacts.findFirst({
-            where: { id },
-            select: { key: true, subjectKind: true, subjectKey: true },
-          })
-        : null;
+    const row = id.length > 0 && id.length <= 64 ? await findRecordFactRow(user.id, id) : null;
     if (!row || !isRecordFactKey(row.key)) return { ok: false, message: "That is already gone." };
     const isSelf = row.subjectKind === "self";
     await forgetRecordFacts(user.id, {

@@ -94,12 +94,12 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     expect(await save("email", "Priya@Example.com")).toMatchObject({ ok: true, fact: "email" });
     expect(await save("name", "Priya R. Raman")).toMatchObject({ ok: true });
     const stored = await rows(id);
-    expect(stored.map((r) => [r.key, r.origin, r.value, r.subjectKind, r.subjectKey]).sort()).toEqual(
-      [
-        ["contact.email", "told", { v: "priya@example.com" }, "self", ""],
-        ["contact.full_name", "told", { v: "Priya R. Raman" }, "self", ""],
-      ],
-    );
+    expect(
+      stored.map((r) => [r.key, r.origin, r.value, r.subjectKind, r.subjectKey]).sort(),
+    ).toEqual([
+      ["contact.email", "told", { v: "priya@example.com" }, "self", ""],
+      ["contact.full_name", "told", { v: "Priya R. Raman" }, "self", ""],
+    ]);
     expect(revalidatePath).toHaveBeenCalledWith("/settings/memory");
     // The audit log learns the key and the area, never the value.
     const audit = JSON.stringify(vi.mocked(logAudit).mock.calls);
@@ -148,10 +148,17 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     const bank = await client.plaidItem.create({
       data: { userId: id, plaidItemId: `item-${crypto.randomUUID()}`, accessTokenEncrypted: "x" },
     });
-    const w = (key: string, subject: Parameters<typeof writeRecordFact>[1]["subject"], value: string) =>
-      writeRecordFact(id, { key, subject, value, origin: "told" }, { client });
-    expect(await w("merchant.account_email", { kind: "merchant", key: "streamflix" }, "p@example.com")).toMatchObject({ ok: true });
-    expect(await w("bank.support_email", { kind: "bank", key: bank.id }, "help@bank.example")).toMatchObject({ ok: true });
+    const w = (
+      key: string,
+      subject: Parameters<typeof writeRecordFact>[1]["subject"],
+      value: string,
+    ) => writeRecordFact(id, { key, subject, value, origin: "told" }, { client });
+    expect(
+      await w("merchant.account_email", { kind: "merchant", key: "streamflix" }, "p@example.com"),
+    ).toMatchObject({ ok: true });
+    expect(
+      await w("bank.support_email", { kind: "bank", key: bank.id }, "help@bank.example"),
+    ).toMatchObject({ ok: true });
     for (const row of await rows(id)) {
       expect((await forgetRecordFactAction(null, form({ factId: row.id }))).ok).toBe(true);
     }
@@ -225,12 +232,22 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     await save("name", "Priya Raman");
     await writeRecordFact(
       id,
-      { key: "merchant.account_email", subject: { kind: "merchant", key: "streamflix" }, value: "p@example.com", origin: "told" },
+      {
+        key: "merchant.account_email",
+        subject: { kind: "merchant", key: "streamflix" },
+        value: "p@example.com",
+        origin: "told",
+      },
       { client },
     );
     await writeRecordFact(
       id,
-      { key: "bank.support_email", subject: { kind: "bank", key: bank.id }, value: "help@bank.example", origin: "account" },
+      {
+        key: "bank.support_email",
+        subject: { kind: "bank", key: bank.id },
+        value: "help@bank.example",
+        origin: "account",
+      },
       { client },
     );
     expect(await rows(id)).toHaveLength(3);

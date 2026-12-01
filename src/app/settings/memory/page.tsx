@@ -125,8 +125,9 @@ async function MemoryContent() {
           Delete all memory
         </h2>
         <p className={MUTED}>
-          Forgets everything above, including the names and emails kept to fill things in, and every chat message with Jane&apos;s answers. Your accounts,
-          suggestions and decisions stay. Jane starts learning again from what you do next.
+          Forgets everything above, including the names and emails kept to fill things in, and every
+          chat message with Jane&apos;s answers. Your accounts, suggestions and decisions stay. Jane
+          starts learning again from what you do next.
         </p>
         <DeleteAllMemory />
       </section>

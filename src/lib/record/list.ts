@@ -74,14 +74,16 @@ export async function listRecordFacts(
             select: { id: true, institutionName: true },
           })
         : [];
-    const merchantKeys = shown
-      .filter((r) => r.subjectKind === "merchant")
-      .map((r) => r.subjectKey);
+    const merchantKeys = shown.filter((r) => r.subjectKind === "merchant").map((r) => r.subjectKey);
     const merchants =
       merchantKeys.length > 0
-        ? await systemDb("Merchants are shared reference data, no one's own", client).merchant.findMany(
-            { where: { key: { in: merchantKeys } }, select: { key: true, name: true } },
-          )
+        ? await systemDb(
+            "Merchants are shared reference data, no one's own",
+            client,
+          ).merchant.findMany({
+            where: { key: { in: merchantKeys } },
+            select: { key: true, name: true },
+          })
         : [];
 
     return shown.flatMap((row): RecordFactRow[] => {
@@ -115,4 +117,33 @@ export async function listRecordFacts(
     // Never Prisma's own text: it can carry the arguments of the call.
     throw new RecordStoreError(error);
   }
+}
+
+// One of the person's own rows by id, for Forget: another person's id and one that is not there both
+// find nothing (the read is scoped to the signed-in person).
+export async function findRecordFactRow(
+  userId: string,
+  id: string,
+  { client = defaultClient }: { client?: PrismaClient } = {},
+) {
+  return scopedFor(userId, client)
+    .recordFacts.findFirst({
+      where: { id },
+      select: { key: true, subjectKind: true, subjectKey: true },
+    })
+    .catch((error: unknown) => {
+      throw new RecordStoreError(error);
+    });
+}
+
+// How many rows the person has, for what "Delete all memory" says is still there.
+export async function countRecordFacts(
+  userId: string,
+  { client = defaultClient }: { client?: PrismaClient } = {},
+): Promise<number> {
+  return scopedFor(userId, client)
+    .recordFacts.count()
+    .catch((error: unknown) => {
+      throw new RecordStoreError(error);
+    });
 }
