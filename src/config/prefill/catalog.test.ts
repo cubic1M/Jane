@@ -116,18 +116,14 @@ const outsideSteps = (sheet: Sheet): string =>
     .flatMap((part) => {
       if (part.kind === "steps" || part.kind === "link") return [];
       if (part.kind === "told") return [[part.title, part.note ?? ""].join("\n")];
+      if (part.kind === "message") return [[part.subject, part.body].join("\n\n")];
+      if (part.kind === "papers") return [[part.title, ...part.rows, part.note ?? ""].join("\n")];
       return [
-        sheet.text
-          .split("\n\n")
-          .find((block) =>
-            block.startsWith(
-              part.kind === "message"
-                ? part.to
-                  ? `To: ${part.to}`
-                  : `Subject: ${part.subject}`
-                : part.title,
-            ),
-          )!,
+        [
+          part.demoLabel ?? "",
+          part.title,
+          ...part.rows.map((r) => `${r.label} ${r.value ?? ""}`),
+        ].join("\n"),
       ];
     })
     .join("\n\n");
@@ -256,13 +252,18 @@ describe("what the entries render for made-up people", () => {
     rendered.map((r, i) => [`${r.entry.id} #${i}${r.sample ? " (sample)" : ""}`, r] as const),
   )(
     "%s: no banned word, no verb-first sentence, no instruction to act, and the guardrail passes",
-    (_name, { sheet }) => {
+    (_name, { sheet, sample }) => {
       const text = outsideSteps(sheet);
       for (const [name, pattern] of BANNED)
         expect(pattern.test(text), `"${name}" in the sheet`).toBe(false);
       expect(tellsThemToAct(text)).toBe(false);
       const allowed = [3400, 6800, 1549];
-      expect(checkGuardrails(text, allowed)).toEqual({ ok: true });
+      // Sample data is checked with the demo-advice profile, as everywhere else it may show advice.
+      expect(
+        checkGuardrails(text, allowed, undefined, sample ? "demo_advice" : "standard"),
+      ).toEqual({
+        ok: true,
+      });
       // A sentence of the sheet's own voice (not a letter) never starts with a verb.
       for (const part of sheet.parts) {
         if (part.kind === "papers" || part.kind === "told") {
