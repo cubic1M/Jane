@@ -3,7 +3,7 @@ import { FORECAST_DAYS } from "@/config/detection";
 import { DETECTORS } from "@/detectors";
 import { detectionInputOf } from "@/detectors/recurring-source";
 import { comingUpBills } from "@/detection/forecast";
-import { buildProfile } from "@/profile/build";
+import { buildProfile, type ProfileInput } from "@/profile/build";
 import { SAMPLE_TODAY } from "@/profile/sample";
 import { account, built, line, monthly } from "@/traps/__fixtures__/built";
 
@@ -91,7 +91,7 @@ describe("the low balance card's month of bills is Coming up's", () => {
           count: 0,
           billsAhead: { cents: 200_000, payees: 3, hasOwnBills: true },
         },
-      },
+      } as ProfileInput["extras"],
     };
     const s = detector.detect({ profile: buildProfile(data), data, advice: false })!;
     expect(s.title).toContain("$500.00 against about $2,000.00 a month");
@@ -103,7 +103,7 @@ describe("the low balance card's month of bills is Coming up's", () => {
           count: 0,
           billsAhead: { cents: 200_000, payees: 1, hasOwnBills: false },
         },
-      },
+      } as ProfileInput["extras"],
     };
     expect(
       detector.detect({ profile: buildProfile(onlyCards), data: onlyCards, advice: false }),
