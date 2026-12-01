@@ -511,8 +511,10 @@ const employerBenefits: Detector = {
       (t) =>
         t.amountCents > 0 &&
         ((t.pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN.test(t.description)) ||
-          PRIVATE_COVER_INSURERS.test(t.description) ||
-          PRIVATE_COVER_WORDS.test(t.description)),
+          // A bill from a doctor or hospital is care, not a premium, even at Kaiser or Aetna.
+          (!t.pfc?.startsWith("MEDICAL_") &&
+            (PRIVATE_COVER_INSURERS.test(t.description) ||
+              PRIVATE_COVER_WORDS.test(t.description)))),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;

@@ -226,6 +226,9 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         "LINCOLN FINANCIAL",
         "PRUDENTIAL FINANCIAL",
         "HEALTH PLAN PMT",
+        "PACIFIC LIFE",
+        "ACME HEALTH CARE INSURANCE",
+        "KAISER FOUNDATION HEALTH PLAN",
         "ACME LIFE MUTUAL",
       ].map((n) =>
         built(
@@ -252,6 +255,19 @@ const RAW: Readonly<Record<string, MadeSet>> = {
           accounts: [CHECK],
           transactions: [...paychecks("chk", 400_000), ...monthly("chk", 8, 30_000, n, null, 4)],
         })),
+      ),
+      ...["KAISER FOUNDATION HOSPITALS", "KAISER PERMANENTE", "AETNA DENTAL GROUP"].map((n) =>
+        built(
+          `A salaried worker's care bill at ${n}`,
+          "a doctor's bill is care, not a premium",
+          () => ({
+            accounts: [CHECK],
+            transactions: [
+              ...paychecks("chk", 400_000),
+              ...monthly("chk", 8, 30_000, n, "MEDICAL_PRIMARY_CARE", 4),
+            ],
+          }),
+        ),
       ),
       built("A gym called Life Inspired", "life and ins-, a fitness club", () => ({
         accounts: [CHECK],
