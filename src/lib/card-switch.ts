@@ -116,7 +116,9 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
         const said = r.decisions
           .filter((d) => d.choice === "no" && d.undoneAt === null)
           .map((d) => d.createdAt);
-        const no = r.status === "declined";
+        // A "no" is a declined finding with a "no" decision that was not undone: a pick undone in the chat
+        // also sets a finding declined, and is not the person saying no to the card.
+        const no = r.status === "declined" && said.length > 0;
         return {
           id: findingCardId(type),
           no,
