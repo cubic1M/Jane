@@ -44,6 +44,29 @@ describe("the 8-digit rule", () => {
     expect(refused("email", "GB82WEST12345698765432")).toBe("digits");
   });
 
+  it("counts digits in any script, and through zero-width marks and other separators", () => {
+    const sneaky = [
+      "４１１１１１１１", // fullwidth
+      "٤١١١١١١١", // Arabic-Indic
+      "४१११११११", // Devanagari
+      "4​1​1​1​1​1​1​1", // zero-width spaces
+      "4_1_1_1_1_1_1_1",
+      "(411) 111-11 11",
+      "4‮1‬1111111", // direction overrides
+    ];
+    for (const value of sneaky) {
+      expect(hasTooManyDigits(value), value).toBe(true);
+      expect(refused("choice", value, [value]), value).toBe("digits");
+    }
+    expect(hasTooManyDigits("4111 111")).toBe(false);
+  });
+
+  it("refuses control characters, a bidi override and a line break", () => {
+    expect(refused("name", "Priya‮ Raman")).toBe("name");
+    expect(refused("name", "Priya​Raman")).toBe("name");
+    expect(refused("email", "a@b.com\r\nBcc: x@y.com")).toBe("email");
+  });
+
   it("refuses an email whose address carries 8 digits", () => {
     expect(refused("email", "user12345678@example.com")).toBe("digits");
   });

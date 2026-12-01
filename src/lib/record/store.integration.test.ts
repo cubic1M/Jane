@@ -18,6 +18,16 @@ import { readRecordFact, readRecordFacts, writeRecordFact } from "./store";
 // refuses, and what the audit log learns.
 
 const url = process.env.TEST_DATABASE_URL;
+// "a", "b" ... "z", "ba" ...: letters only, so a key made of them is a merchant key.
+const label = (n: number): string => {
+  let out = "";
+  let rest = n;
+  do {
+    out = String.fromCharCode(97 + (rest % 26)) + out;
+    rest = Math.floor(rest / 26);
+  } while (rest > 0);
+  return out;
+};
 const NOW = new Date("2026-12-01T15:00:00Z");
 const merchant = (key: string) => ({ kind: "merchant", key }) as const;
 
@@ -32,6 +42,17 @@ describe.runIf(url)("the record's store", () => {
     made.push(user.id);
     return user.id;
   };
+  // One linked bank for the person: its id is what a bank fact is about.
+  const bank = async (userId: string) =>
+    (
+      await client.plaidItem.create({
+        data: {
+          userId,
+          plaidItemId: `item-${crypto.randomUUID()}`,
+          accessTokenEncrypted: "x",
+        },
+      })
+    ).id;
   const rows = (userId: string) => client.recordFact.findMany({ where: { userId } });
 
   beforeAll(() => {
@@ -173,7 +194,7 @@ describe.runIf(url)("the record's store", () => {
         id,
         {
           key: "merchant.support_email",
-          subject: merchant(`shop-${who}`),
+          subject: merchant(`shop ${who}`),
           value: `${who}@example.com`,
           origin: "told",
         },
@@ -270,24 +291,104 @@ describe.runIf(url)("the record's store", () => {
 
     it("a merchant in a sensitive category: nothing is stored about it", async () => {
       const userId = await person();
-      expect(await write(userId, { subject: merchant("bright_smile_clinic") })).toEqual({
-        ok: false,
-        reason: "sensitive",
-      });
-      // The key alone may look plain; the name the person sees is checked too.
+      // Decided from the key alone when no name is given, with hyphens, underscores and other
+      // punctuation read as spaces.
+      for (const key of [
+        "bright smile clinic",
+        "bright_smile_clinic",
+        "planned-parenthood",
+        "st marys church",
+        "st. mary's church!",
+        "grace-community-church",
+      ]) {
+        expect(await write(userId, { subject: merchant(key) }), key).toEqual({
+          ok: false,
+          reason: "sensitive",
+        });
+      }
+      // The name the person sees is checked too, when it is given.
       expect(
         await write(userId, {
           subject: merchant("bsc"),
           merchantName: "Bright Smile Dental Clinic",
         }),
       ).toEqual({ ok: false, reason: "sensitive" });
-      expect(await write(userId, { subject: merchant("st_marys_church") })).toEqual({
-        ok: false,
-        reason: "sensitive",
-      });
       expect(await rows(userId)).toEqual([]);
       // The same fact about an ordinary merchant is stored.
       expect(await write(userId, {})).toEqual({ ok: true, outcome: "created" });
+    });
+
+    it("a merchant whose directory name is sensitive, though the key and the caller say nothing", async () => {
+      const userId = await person();
+      const key = `zq${crypto.randomUUID().slice(0, 8).replace(/\d/g, "x")}`;
+      await client.merchant.create({ data: { key, name: "Quiet Therapy Group" } });
+      try {
+        expect(await write(userId, { subject: merchant(key) })).toEqual({
+          ok: false,
+          reason: "sensitive",
+        });
+      } finally {
+        await client.merchant.deleteMany({ where: { key } });
+      }
+      expect(await rows(userId)).toEqual([]);
+    });
+
+    it("a merchant it cannot tell about: a key with no letters stores nothing", async () => {
+      const userId = await person();
+      for (const key of ["1234", "!!!", "--", "7"]) {
+        const result = await write(userId, { subject: merchant(key) });
+        expect(result.ok, key).toBe(false);
+      }
+      expect(await rows(userId)).toEqual([]);
+    });
+
+    it("a subject key or source that carries a number: 8 or more digits, in any script", async () => {
+      const userId = await person();
+      for (const key of [
+        "4111111111111111",
+        "shop 4111 1111 1111",
+        "shop ４１１１１１１１",
+        "shop ٤١١١١١١١",
+      ]) {
+        expect(await write(userId, { subject: merchant(key) }), key).toMatchObject({ ok: false });
+      }
+      expect(await write(userId, { sourceRef: "fill:4111111111111111:x" })).toEqual({
+        ok: false,
+        reason: "source",
+      });
+      expect(await rows(userId)).toEqual([]);
+    });
+
+    it("a merchant key the rest of Jane would not have made", async () => {
+      const userId = await person();
+      for (const key of ["Streamflix", "the-200th", "stream  flix"]) {
+        expect(await write(userId, { subject: merchant(key) }), key).toEqual({
+          ok: false,
+          reason: "subject",
+        });
+      }
+      expect(await rows(userId)).toEqual([]);
+    });
+
+    it("a bank that is not one of the person's own linked banks", async () => {
+      const [userId, other] = [await person(), await person()];
+      const theirs = await bank(other);
+      for (const key of ["made-up", "4111111111111111", theirs]) {
+        expect(
+          await write(userId, {
+            key: "bank.support_email",
+            subject: { kind: "bank", key },
+          }),
+          key,
+        ).toEqual({ ok: false, reason: "subject" });
+      }
+      expect(await rows(userId)).toEqual([]);
+      expect(
+        await write(userId, {
+          key: "bank.support_email",
+          subject: { kind: "bank", key: await bank(userId) },
+        }),
+      ).toEqual({ ok: true, outcome: "created" });
     });
 
     it("a sample person, a trial person and a demo-bank person: they write nothing", async () => {
@@ -322,7 +423,7 @@ describe.runIf(url)("the record's store", () => {
           userId,
           area: "merchant",
           subjectKind: "merchant",
-          subjectKey: `filler-${i}`,
+          subjectKey: `shop ${label(i)}`,
           key: "merchant.support_email",
           value: { v: "x@example.com" },
           origin: "told",
@@ -336,11 +437,11 @@ describe.runIf(url)("the record's store", () => {
           { key, subject: merchant(subjectKey), value: "y@example.com", origin: "told" },
           { client, now: NOW },
         );
-      expect(await write("the-200th")).toEqual({ ok: true, outcome: "created" });
-      expect(await write("the-201st")).toEqual({ ok: false, reason: "cap" });
+      expect(await write("shop last")).toEqual({ ok: true, outcome: "created" });
+      expect(await write("shop beyond")).toEqual({ ok: false, reason: "cap" });
       expect(await client.recordFact.count({ where: { userId } })).toBe(RECORD_LIMITS.rowsPerArea);
       // A row already there is replaced, not refused.
-      expect(await write("filler-3")).toEqual({ ok: true, outcome: "replaced" });
+      expect(await write("shop d")).toEqual({ ok: true, outcome: "replaced" });
       // Another area has its own 200.
       expect(
         await writeRecordFact(
@@ -358,13 +459,15 @@ describe.runIf(url)("the record's store", () => {
 
     it("holds the cap when many writes arrive at once", async () => {
       const userId = await person();
+      const banks: string[] = [];
+      for (let i = 0; i < 12; i += 1) banks.push(await bank(userId));
       const results = await Promise.all(
-        Array.from({ length: 12 }, (_, i) =>
+        banks.map((id) =>
           writeRecordFact(
             userId,
             {
               key: "bank.support_email",
-              subject: { kind: "bank", key: `item-${i}` },
+              subject: { kind: "bank", key: id },
               value: "b@example.com",
               origin: "told",
             },
@@ -398,6 +501,36 @@ describe.runIf(url)("the record's store", () => {
         outcome: "created",
       });
     });
+  });
+
+  it("fails with a plain error that holds neither the subject nor the value", async () => {
+    const userId = await person();
+    const itemId = await bank(userId);
+    const text = "zzdistinctive@example.com";
+    // A database that fails with the kind of message Prisma writes: the arguments of the call.
+    const broken = new Proxy(client, {
+      get: (target, name, receiver) =>
+        name === "$transaction"
+          ? () =>
+              Promise.reject(
+                Object.assign(new Error(`Invalid create() ${text} ${itemId}`), { code: "P2002" }),
+              )
+          : Reflect.get(target, name, receiver),
+    });
+    const error = await writeRecordFact(
+      userId,
+      {
+        key: "bank.support_email",
+        subject: { kind: "bank", key: itemId },
+        value: text,
+        origin: "told",
+      },
+      { client: broken, now: NOW },
+    ).catch((e: unknown) => e as Error);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).toBe("RecordStoreError");
+    expect((error as Error).message).toBe("record store failed (P2002)");
+    expect(String((error as Error).stack)).not.toContain("zzdistinctive");
   });
 
   describe("the audit log", () => {

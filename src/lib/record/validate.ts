@@ -9,13 +9,20 @@ export type RecordValueProblem = "digits" | "name" | "email" | "choice";
 
 export type Checked = { ok: true; value: string } | { ok: false; problem: RecordValueProblem };
 
-// Digits after the separators people put in numbers (spaces, dashes, dots, slashes): a card number
-// with spaces, a routing or account number, an SSN written 123 45 6789 and an IBAN all have 8 or
-// more.
+// What is counted: the text as a keyboard or a paste could have written it, so a digit cannot hide.
+// NFKC turns fullwidth and similar forms into plain ones; zero-width and direction-control
+// characters are removed; the separators people put in numbers (spaces, dashes, dots, slashes,
+// underscores, brackets) are dropped; every digit of any script counts.
+const INVISIBLE = /[­᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/gu;
+const SEPARATORS = /[\s\-./_()[\]]/gu;
+
 export function digitCount(text: string): number {
-  return (text.replace(/[\s\-./]/g, "").match(/\d/g) ?? []).length;
+  const plain = text.normalize("NFKC").replace(INVISIBLE, "").replace(SEPARATORS, "");
+  return (plain.match(/\p{Nd}/gu) ?? []).length;
 }
 
+// A card number with spaces, a routing or account number, an SSN written 123 45 6789 and an IBAN all
+// have 8 or more.
 export const hasTooManyDigits = (text: string): boolean =>
   digitCount(text) >= RECORD_LIMITS.digitsRefusedFrom;
 
@@ -49,7 +56,9 @@ function fail(problem: RecordValueProblem): Checked {
   return { ok: false, problem };
 }
 
-// `choices`: the values the blank itself offers; a choice outside them is refused.
+// `choices`: the values the blank itself offers; a choice outside them is refused. It must be a
+// constant the server owns (the catalog's own list), never built from a request: a list taken from
+// the request would let anything through.
 export function checkRecordValue(
   type: RecordValueType,
   raw: unknown,

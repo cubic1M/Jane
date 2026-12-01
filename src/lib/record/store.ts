@@ -14,8 +14,15 @@ import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction, scopedFor } from "@/lib/db-scoped";
 import { sensitiveCategory } from "@/lib/memory/sensitive";
-import { subjectKeyOf, type RecordSubject } from "@/lib/record/subject";
-import { checkRecordValue, type RecordValueProblem } from "@/lib/record/validate";
+import {
+  RecordStoreError,
+  recordLockKey,
+  subjectKeyOf,
+  type RecordSubject,
+} from "@/lib/record/subject";
+import { checkRecordValue, hasTooManyDigits, type RecordValueProblem } from "@/lib/record/validate";
+import { systemDb } from "@/lib/system-db";
+import { normalizeMerchant } from "@/data-sources/merchant";
 import { todayOf } from "@/lib/today";
 
 // The record of what a person told Jane, or copied from their own account, for filling things in
@@ -26,7 +33,7 @@ import { todayOf } from "@/lib/today";
 
 type Options = { client?: PrismaClient; now?: Date };
 
-export { subjectKeyOf, type RecordSubject };
+export { RecordStoreError, subjectKeyOf, type RecordSubject };
 
 export type RecordFactView = {
   key: RecordFactKey;
@@ -136,10 +143,16 @@ export type RecordWriteResult =
 // "fill:<entry id>:<blank id>".
 const SOURCE_REF = /^fill:[a-z0-9-]{1,60}:[a-z0-9_]{1,40}$/;
 
+// A failure of the database, without Prisma's text (it can carry the arguments of the call).
+const failed = (error: unknown): never => {
+  throw new RecordStoreError(error);
+};
+const guarded = <T>(run: () => Promise<T>): Promise<T> => run().catch(failed);
+
 const refuse = (reason: Extract<RecordWriteResult, { ok: false }>["reason"]) =>
   ({ ok: false, reason }) as const;
 
-// A subject that fits the key (a self fact has none; a merchant or bank fact has one, short and
+// A subject that fits the key's kind (a self fact has none; a merchant or bank fact has one, short and
 // plain).
 function subjectFits(kind: RecordSubjectKind, subject: RecordSubject): boolean {
   if (subject.kind !== kind) return false;
@@ -153,6 +166,45 @@ function subjectFits(kind: RecordSubjectKind, subject: RecordSubject): boolean {
   );
 }
 
+// A merchant's key is the one the rest of Jane gives it: normalizeMerchant's key (lower case, words
+// separated by spaces), so a key that is not its own normalized form was not made that way and the
+// sweep (src/lib/evidence/orphans.ts) would not find it. A bank's key is the id of one of the
+// person's own linked banks, so no other string is kept. A merchant's key may not hold 8 or more
+// digits (a bank's own id is mostly digits and letters, so it is checked against the person's items).
+async function subjectKnown(
+  userId: string,
+  subject: RecordSubject,
+  client: PrismaClient,
+): Promise<boolean> {
+  if (subject.kind === "self") return true;
+  if (subject.kind === "merchant") {
+    return !hasTooManyDigits(subject.key) && normalizeMerchant(subject.key)?.key === subject.key;
+  }
+  const item = await scopedFor(userId, client).plaidItems.findFirst({
+    where: { id: subject.key },
+    select: { id: true },
+  });
+  return item !== null;
+}
+
+// Whether a merchant is in a sensitive category, decided here from the key itself, the name the
+// caller gives when it gives one, and the name the merchant directory holds for that key, each read
+// as written and with hyphens and punctuation turned into spaces. A key that holds no letters at all
+// cannot be judged, so it counts as sensitive: nothing is stored.
+async function merchantIsSensitive(
+  key: string,
+  name: string | undefined,
+  client: PrismaClient,
+): Promise<boolean> {
+  if (!/\p{L}/u.test(key)) return true;
+  const listed = await systemDb("Merchants are shared reference data, no one's own", client)
+    .merchant.findUnique({ where: { key }, select: { name: true, aliases: true } })
+    .catch(() => null);
+  const text = [key, name ?? "", listed?.name ?? "", ...(listed?.aliases ?? [])].join(" ");
+  const plain = text.normalize("NFKC").replace(/[^\p{L}\p{N}']+/gu, " ");
+  return sensitiveCategory(text) !== null || sensitiveCategory(plain) !== null;
+}
+
 // Saves one fact, replacing the person's earlier value for the same fact, subject and origin.
 // Refuses (never throws) for a key not in the registry, a subject that does not fit, a value the
 // rules do not allow, a merchant in a sensitive category, a sample or trial person, and a person
@@ -164,22 +216,30 @@ export async function writeRecordFact(
 ): Promise<RecordWriteResult> {
   // A sample person and a trial person leave no trace in the record. A statement trial is a real
   // person's own data, so it is not one of them (onSampleDataOnly).
-  if (await onSampleDataOnly(userId, { client })) return refuse("sample");
+  if (await guarded(() => onSampleDataOnly(userId, { client }))) return refuse("sample");
   if (!isRecordFactKey(input.key)) return refuse("unknown_key");
   const key = input.key;
   const spec = RECORD_FACTS[key];
   if (!subjectFits(spec.subject, input.subject)) return refuse("subject");
   // Nothing is stored about a merchant in a sensitive category (health, religion, politics, sexual
-  // orientation, ethnicity, immigration): the sheet still fills and asks each time.
+  // orientation, ethnicity, immigration): the sheet still fills and asks each time. Decided here for
+  // every write about a merchant, whatever the caller passed.
   if (
-    spec.subject === "merchant" &&
     input.subject.kind === "merchant" &&
-    sensitiveCategory(`${input.subject.key} ${input.merchantName ?? ""}`) !== null
+    (await merchantIsSensitive(input.subject.key, input.merchantName, client))
   ) {
     return refuse("sensitive");
   }
+  if (!(await guarded(() => subjectKnown(userId, input.subject, client)))) {
+    return refuse("subject");
+  }
   // Where in the app it was typed, and nothing else: never a place to put text.
-  if (input.sourceRef !== undefined && !SOURCE_REF.test(input.sourceRef)) return refuse("source");
+  if (
+    input.sourceRef !== undefined &&
+    (!SOURCE_REF.test(input.sourceRef) || hasTooManyDigits(input.sourceRef))
+  ) {
+    return refuse("source");
+  }
   const checked = checkRecordValue(spec.type, input.value, { choices: input.choices });
   if (!checked.ok) return refuse(checked.problem);
 
@@ -190,7 +250,7 @@ export async function writeRecordFact(
     userId,
     async (tx) => {
       // One write at a time per person, so two at once cannot both pass the cap.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`record_facts:${userId}`}, 0))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${recordLockKey(userId)}, 0))`;
       const where = { userId, subjectKind: spec.subject, subjectKey, key, origin };
       const held = await tx.recordFact.findFirst({ where, select: { id: true } });
       const data = {
@@ -220,7 +280,7 @@ export async function writeRecordFact(
       return "created" as const;
     },
     client,
-  );
+  ).catch(failed);
   if (result === "cap") return refuse("cap");
   // The key and the area, never the subject or the value. A failure here reaches the caller; the
   // value is saved, and saving it again replaces it and records it.
