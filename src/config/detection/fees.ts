@@ -109,7 +109,7 @@ export const INCOME_CREDIT_PHRASES =
 // "membership" after "annual" is the card's own annual membership fee.
 export const SUBJECT_WINDOW = 3;
 // A word that may sit between a bank-fee kind and the fee noun ("LATE PAYMENT FEE"); any other noun there ends the kind.
-export const FEE_FILLER_WORDS: ReadonlySet<string> = new Set(["payment"]);
+export const FEE_FILLER_WORDS: ReadonlySet<string> = new Set(["payment", "funds"]);
 // A word in front of the noun that carries no meaning of its own ("REVERSAL OF FEE").
 export const FEE_CONNECTORS: ReadonlySet<string> = new Set([
   "of",

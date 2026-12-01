@@ -277,4 +277,24 @@ describe("kind words touch the noun, deposits stay deposits, 'for' reaches far, 
     ];
     expect(left(twoOverdraft)).toEqual([0, 0]);
   });
+  it("INSUFFICIENT FUNDS FEE REFUND repays an insufficient funds fee, in any source", () => {
+    for (const i of [0, 1, 2])
+      expect(
+        left([
+          fee("INSUFFICIENT FUNDS FEE", 3_400),
+          credit("INSUFFICIENT FUNDS FEE REFUND", 3_400, i),
+        ]),
+        `source ${i}`,
+      ).toEqual([0]);
+  });
+  it("a for-phrase that only names an account is no subject", () => {
+    for (const i of [0, 1, 2])
+      expect(
+        left([
+          fee("OVERDRAFT FEE", 3_400),
+          credit("OVERDRAFT FEE REFUND ISSUED FOR ACCT 1234", 3_400, i),
+        ]),
+        `source ${i}`,
+      ).toEqual([0]);
+  });
 });
