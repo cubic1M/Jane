@@ -539,6 +539,28 @@ describe.runIf(url)("deleting data against a real database", () => {
     await client.job.delete({ where: { id: running.id } });
   });
 
+  // The Robinhood link was removed; a connection the old code saved (tokens sealed, an account
+  // read through it) still goes with "delete everything".
+  it("takes an old Robinhood connection and the accounts read through it", async () => {
+    const { userId } = await fullUser();
+    const connection = await client.robinhoodConnection.create({
+      data: { userId, secretsEncrypted: "sealed", clientId: "old-client" },
+    });
+    const account = await client.account.create({
+      data: {
+        userId,
+        source: "robinhood",
+        robinhoodConnectionId: connection.id,
+        plaidAccountId: `rh-${crypto.randomUUID()}`,
+        name: "Individual",
+        type: "investment",
+      },
+    });
+    await deleteAllData(userId, { client, api });
+    expect(await client.robinhoodConnection.count({ where: { userId } })).toBe(0);
+    expect(await client.account.count({ where: { id: account.id } })).toBe(0);
+  });
+
   it("treats an item Plaid no longer knows as removed", async () => {
     const { userId, itemId } = await fullUser();
     itemRemove.mockRejectedValue(plaidApiError("ITEM_NOT_FOUND"));

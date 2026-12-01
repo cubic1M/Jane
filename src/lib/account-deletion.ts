@@ -5,7 +5,6 @@ import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { removePlaidItem } from "@/lib/plaid/remove";
-import { removeConnection } from "@/lib/robinhood/connection";
 import { deleteTrialPerson } from "@/lib/trial-delete";
 import { isStatementTrialUser } from "@/lib/trial-ids";
 import { systemTransaction } from "@/lib/system-db";
@@ -29,7 +28,8 @@ export async function deleteAllData(
   for (const item of items) {
     await removePlaidItem(userId, item.id, "user_deleted_data", { client, api: given });
   }
-  await removeConnection(userId, "user_deleted_data", { client });
+  // An old Robinhood connection (the link was removed): its row and tokens go by table.
+  await scopedFor(userId, client).robinhoodConnections.deleteMany({});
   // The closed beta's lists are keyed by email, not the user row: the invite they used and
   // any waitlist entry go too (a new account would need a new invite).
   const user = await scopedFor(userId, client).me.findUnique({

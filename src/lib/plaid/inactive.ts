@@ -1,17 +1,55 @@
 import { ACTIVITY_EVENTS, INACTIVE_ITEM_DAYS, REMOVAL_WARNING_DAYS } from "@/config/retention";
 import { HIDDEN_ITEM_STATUSES } from "@/config/plaid";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { SYSTEM_ACTOR } from "@/lib/audit";
+import { SYSTEM_ACTOR, logAudit, type AuditActor } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
+import { scopedFor } from "@/lib/db-scoped";
+import { forgetSince, removeOrphans } from "@/lib/evidence/orphans";
+import { forgetPrimer } from "@/lib/jane-agent/primer-cache";
 import { sendEmail } from "@/lib/email";
 import { appBase } from "@/lib/digest/links";
 import { removePlaidItem } from "./remove";
-import { removeConnection } from "@/lib/robinhood/connection";
 import { log } from "@/lib/log";
 import { peopleIn, type OnlyPeople } from "@/lib/only-people";
 import { systemDb } from "@/lib/system-db";
 
 const WHY = "Cron: finds inactive people across everyone";
+
+// An old Robinhood connection (the link was removed from the app): its row and what was worked out
+// since it arrived go, as the old remover did, and the removal is recorded.
+type RemoveRobinhood = (
+  userId: string,
+  reason: "inactive",
+  options: { client?: PrismaClient; actor?: AuditActor },
+) => Promise<boolean>;
+const removeRobinhoodRows: RemoveRobinhood = async (
+  userId,
+  reason,
+  { client = defaultClient, actor = SYSTEM_ACTOR },
+) => {
+  const db = scopedFor(userId, client);
+  const row = await db.robinhoodConnections.findFirst({ select: { id: true, createdAt: true } });
+  forgetPrimer(userId);
+  if (!row) {
+    await removeOrphans(userId, { client });
+    return false;
+  }
+  await forgetSince(db, row.createdAt, "bank");
+  await db.robinhoodConnections.deleteMany({ where: { id: row.id } });
+  await removeOrphans(userId, { client });
+  await forgetSince(db, row.createdAt, "bank");
+  await logAudit(
+    actor,
+    "robinhood_disconnected",
+    { type: "robinhood_connection", id: row.id },
+    {
+      user_id: userId,
+      reason,
+      ended_at_robinhood: false,
+    },
+  );
+  return true;
+};
 
 // Daily: people who haven't used the app for INACTIVE_ITEM_DAYS lose their Plaid and Robinhood
 // connections, with an email REMOVAL_WARNING_DAYS before. Using the app at any point
@@ -99,14 +137,14 @@ export async function runInactiveCleanup({
   now = new Date(),
   send = sendEmail,
   remove = removePlaidItem,
-  removeRobinhood = removeConnection,
+  removeRobinhood = removeRobinhoodRows,
   userIds,
 }: {
   client?: PrismaClient;
   now?: Date;
   send?: typeof sendEmail;
   remove?: typeof removePlaidItem;
-  removeRobinhood?: typeof removeConnection;
+  removeRobinhood?: RemoveRobinhood;
 } & OnlyPeople = {}): Promise<InactiveRun> {
   // A system job across users: reads who has linked banks and when they were last active.
   const people = await systemDb(WHY, client).user.findMany({

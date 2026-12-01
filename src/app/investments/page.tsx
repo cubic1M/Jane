@@ -12,7 +12,6 @@ import { ViewTracker } from "@/components/view-tracker";
 import { PAGES, itemId } from "@/lib/area-pages/investing";
 import { linksHere } from "@/lib/area-pages/landing";
 import { RETURNS_NOTE } from "@/config/returns";
-import { RobinhoodPanel } from "@/components/robinhood-panel";
 import { formatReturn } from "@/insights/returns";
 import { type HoldingView } from "@/insights/investments";
 import { formatCents } from "@/lib/money";
@@ -428,13 +427,6 @@ async function InvestmentsContent({
       )}
       <Suspense fallback={null}>
         <PanicSells userId={user.id} />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <RobinhoodPanel
-          userId={user.id}
-          notice={typeof params.robinhood === "string" ? params.robinhood : undefined}
-        />
       </Suspense>
 
       {data.accounts.length === 0 && (
