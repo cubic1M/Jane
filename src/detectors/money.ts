@@ -255,7 +255,7 @@ const lateFees: Detector = {
     // refunded is not a fee paid: "You paid $39.00 in 1 late fee" for one that came back).
     const lines = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES");
     const refunds = lines.filter((t) => t.amountCents < 0).map((t) => -t.amountCents);
-    const fees = lines
+    const exact = lines
       .filter((t) => t.amountCents > 0)
       .sort((a, b) => b.date.localeCompare(a.date))
       .filter((t) => {
@@ -264,9 +264,18 @@ const lateFees: Detector = {
         refunds.splice(back, 1);
         return false;
       });
+    // Credits that matched no fee exactly (a fee given back in two) are spread over the fees, the
+    // oldest first: a fee they cover whole is not paid, and what is left over comes off the total.
+    let credit = refunds.reduce((n, c) => n + c, 0);
+    const fees = [...exact]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .filter((t) => {
+        if (credit < t.amountCents) return true;
+        credit -= t.amountCents;
+        return false;
+      });
     if (fees.length < R.lateFeesMin) return null;
-    // What came back in credits that matched no fee exactly (a fee given back in two) comes off too.
-    const total = outCents(fees) - refunds.reduce((n, c) => n + c, 0);
+    const total = outCents(fees) - credit;
     if (total <= 0) return null;
     return suggestion("cost", "late_fees", {
       title: "Set up automatic minimum payments so nothing is late",
