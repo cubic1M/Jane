@@ -68,20 +68,32 @@ async function bankDisplayNames(
           orderBy: { createdAt: "asc" },
         })
       : [];
-  const seen = new Map<string, number>();
+  const described = new Map<string, string>();
   for (const b of banks) {
     const name = base(b);
     if ((count.get(name) ?? 0) < 2) {
-      names.set(b.id, name);
+      described.set(b.id, name);
       continue;
     }
     const held = accounts
       .filter((a) => a.itemId === b.id)
       .slice(0, 2)
       .map((a) => `${a.subtype ?? a.type}${a.mask ? ` ending ${a.mask}` : ""}`);
-    const nth = (seen.get(name) ?? 0) + 1;
-    seen.set(name, nth);
-    names.set(b.id, held.length > 0 ? `${name} (${held.join(" and ")})` : `${name}, link ${nth}`);
+    described.set(b.id, held.length > 0 ? `${name} (${held.join(" and ")})` : name);
+  }
+  // Two links still alike (no account known, or the same one described the same way): told apart by
+  // their number, oldest first.
+  const alike = new Map<string, number>();
+  for (const text of described.values()) alike.set(text, (alike.get(text) ?? 0) + 1);
+  const nth = new Map<string, number>();
+  for (const b of banks) {
+    const text = described.get(b.id) ?? base(b);
+    if ((alike.get(text) ?? 0) < 2) {
+      names.set(b.id, text);
+      continue;
+    }
+    nth.set(text, (nth.get(text) ?? 0) + 1);
+    names.set(b.id, `${text}, link ${nth.get(text)}`);
   }
   return names;
 }

@@ -132,13 +132,21 @@ describe.runIf(url)("listing the record for What Jane knows", () => {
     const first = await link({ subtype: "checking", mask: "4821" });
     const second = await link({ subtype: "savings", mask: "9930" });
     const third = await link(null);
+    const fourth = await link({ subtype: "checking", mask: "" });
+    const fifth = await link({ subtype: "checking", mask: "" });
     const facts = await listRecordFacts(id, "2026-12-01", { client });
-    expect(facts.map((f) => f.about)).toEqual([
-      "Chase (checking ending 4821)",
-      "Chase (savings ending 9930)",
-      "Chase, link 3",
-    ]);
-    expect(JSON.stringify(facts)).not.toMatch(new RegExp(`${first}|${second}|${third}`));
+    expect(facts.map((f) => f.about)).toEqual(
+      [
+        "Chase (checking ending 4821)",
+        "Chase (savings ending 9930)",
+        "Chase",
+        "Chase (checking), link 1",
+        "Chase (checking), link 2",
+      ].sort((x, y) => x.localeCompare(y)),
+    );
+    expect(JSON.stringify(facts)).not.toMatch(
+      new RegExp(`${first}|${second}|${third}|${fourth}|${fifth}`),
+    );
   });
 
   it("shows what they told Jane, not a copy of their account, when it has both", async () => {
