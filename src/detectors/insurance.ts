@@ -503,7 +503,10 @@ const employerBenefits: Detector = {
     const employer = profile.facts.employer;
     if (pattern.value !== "salary" || typeof employer.value !== "string") return null;
     const paid = charges(data, PRIVATE_PLAN).filter(
-      (t) => t.pfc === "GENERAL_SERVICES_INSURANCE" || /LIFE|HEALTH/i.test(t.description),
+      // Not a gym called Life Time: the word life or health must come with insurance or assurance.
+      (t) =>
+        t.pfc === "GENERAL_SERVICES_INSURANCE" ||
+        /\b(?:LIFE|HEALTH)\s+(?:INS|ASSUR)/i.test(t.description),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;
