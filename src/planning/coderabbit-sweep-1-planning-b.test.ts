@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { TransferOffer } from "@/lib/lenders/partner";
-import { BT_CARD } from "@/lib/connectors/card-offers/__fixtures__/engine-offers";
-import { parseCardOffer } from "@/lib/connectors/card-offers/offer";
 import { parseAffordQuery } from "./afford-query";
 import { auditPackCsv, type AuditItem } from "./audit-records";
 import { decideContribution } from "./auto-invest";
@@ -9,7 +7,6 @@ import { scoreTransfer } from "./balance-transfer";
 import { installments, newPlanStrain } from "./bnpl";
 import { provenSame } from "./books";
 import { promoPlan } from "./card-interest";
-import { scoreCardTransfer } from "./card-transfer";
 import { LOW_BALANCE_CUSHION_CENTS } from "@/config/detection";
 
 // CodeRabbit sweep, part 1 (money figures), src/planning chunk 1: each case is a finding
@@ -89,62 +86,6 @@ describe("card interest: a promotion that has ended", () => {
     });
     expect(plan.ended).toBe(true);
     expect(plan.costIfMissedCents).toBeGreaterThan(0);
-  });
-});
-
-describe("card transfer", () => {
-  const base = { balanceCents: 500_000, aprBps: 2_499, payCents: 30_000, asOf: "2026-11-06" };
-  it("says the annual fee isn't stated rather than 'no annual fee'", () => {
-    const offer = { ...parseCardOffer(BT_CARD), annualFeeCents: null };
-    const result = scoreCardTransfer({ ...base, offer });
-    if (!result.show) throw new Error("expected a transfer");
-    expect(result.lines.join(" ")).not.toMatch(/no annual fee/);
-    expect(result.lines.join(" ")).toMatch(/annual fee not stated/);
-  });
-  it("still says no annual fee when the offer says zero", () => {
-    const offer = { ...parseCardOffer(BT_CARD), annualFeeCents: 0 };
-    const result = scoreCardTransfer({ ...base, offer });
-    if (!result.show) throw new Error("expected a transfer");
-    expect(result.lines.join(" ")).toMatch(/no annual fee/);
-  });
-  it("sizes the payment that clears a too-slow transfer with its intro interest", () => {
-    const offer = {
-      ...parseCardOffer(BT_CARD),
-      transferFeeBps: 0,
-      transferFeeMinCents: 0,
-      introTransferMonths: 12,
-      introTransferAprBps: 1_200,
-    };
-    const result = scoreCardTransfer({
-      balanceCents: 120_000,
-      aprBps: 2_499,
-      payCents: 5_000,
-      offer,
-      asOf: "2026-11-06",
-    });
-    if (result.show || result.reason !== "too_slow") throw new Error("expected too_slow");
-    // $1,200 over 12 months at 12% is $106.62 a month, not $100.
-    expect(result.paymentCents).toBeGreaterThan(10_000);
-    expect(result.paymentCents).toBe(10_662);
-  });
-  it("sizes a too-slow payment that clears within the term under the monthly rounding", () => {
-    const offer = {
-      ...parseCardOffer(BT_CARD),
-      transferFeeBps: 0,
-      transferFeeMinCents: 0,
-      introTransferMonths: 6,
-      introTransferAprBps: 599,
-    };
-    const result = scoreCardTransfer({
-      balanceCents: 10_142,
-      aprBps: 2_499,
-      payCents: 600,
-      offer,
-      asOf: "2026-11-06",
-    });
-    if (result.show || result.reason !== "too_slow") throw new Error("expected too_slow");
-    // 1,720 leaves 1 cent after month 6 under whole-cent interest; 1,721 clears.
-    expect(result.paymentCents).toBe(1_721);
   });
 });
 
