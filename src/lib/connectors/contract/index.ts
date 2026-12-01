@@ -1,4 +1,3 @@
-import { dwollaContract } from "./dwolla";
 import { guardedFetch } from "./guard";
 import { methodContract } from "./method";
 import {
@@ -26,7 +25,6 @@ export async function runContracts(
   const results: ContractResult[] = [];
   for (const run of [
     methodContract,
-    dwollaContract,
     snaptradeContract,
     postgridContract,
     pinwheelContract,

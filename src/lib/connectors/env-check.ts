@@ -1,8 +1,8 @@
 // `npm run connectors:check` (section C3): for each connector, whether its key names are set and
 // whether its vendor's TEST environment accepts them. Prints names and yes or no only, never a value.
-// Calls only test hosts: Method's Development (its "Sandbox" is live data), Dwolla's Sandbox, Pinwheel's
-// Sandbox, and PostGrid with a test key; a vendor with one host for test and live keys (SnapTrade,
-// Retell) is checked by name only. Self-contained (no "@/" imports) so plain node runs it; the key
+// Calls only test hosts: Method's Development (its "Sandbox" is live data), Pinwheel's
+// Sandbox, and PostGrid with a test key; a vendor with one host for test and live keys (SnapTrade)
+// is checked by name only. Self-contained (no "@/" imports) so plain node runs it; the key
 // names are held to src/config by env-check.test.ts.
 
 type Env = Record<string, string | undefined>;
@@ -41,23 +41,6 @@ export const VENDOR_CHECKS: readonly VendorCheck[] = [
     },
   },
   {
-    vendor: "Dwolla",
-    keys: ["DWOLLA_SANDBOX_KEY", "DWOLLA_SANDBOX_SECRET"],
-    test: {
-      host: "https://api-sandbox.dwolla.com",
-      needs: ["DWOLLA_SANDBOX_KEY", "DWOLLA_SANDBOX_SECRET"],
-      reach: (env, send) =>
-        send("https://api-sandbox.dwolla.com/token", {
-          method: "POST",
-          headers: {
-            authorization: `Basic ${Buffer.from(`${env.DWOLLA_SANDBOX_KEY}:${env.DWOLLA_SANDBOX_SECRET}`).toString("base64")}`,
-            "content-type": "application/x-www-form-urlencoded",
-          },
-          body: "grant_type=client_credentials",
-        }),
-    },
-  },
-  {
     vendor: "Pinwheel",
     keys: ["PINWHEEL_API_SECRET"],
     test: {
@@ -92,11 +75,6 @@ export const VENDOR_CHECKS: readonly VendorCheck[] = [
     keys: ["SNAPTRADE_CLIENT_ID", "SNAPTRADE_CONSUMER_KEY"],
     noReachReason: "one host for test and live keys",
   },
-  {
-    vendor: "Retell",
-    keys: ["RETELL_API_KEY", "RETELL_AGENT_ID", "RETELL_FROM_NUMBER"],
-    noReachReason: "no test environment",
-  },
   { vendor: "Canopy", keys: ["CANOPY_CLIENT_ID", "CANOPY_CLIENT_SECRET", "CANOPY_TEAM_ID"] },
   { vendor: "Chart", keys: ["CHART_CLIENT_ID", "CHART_CLIENT_SECRET"] },
   { vendor: "SignWell", keys: ["SIGNWELL_API_KEY", "SIGNWELL_WEBHOOK_ID"] },
@@ -106,7 +84,6 @@ export const VENDOR_CHECKS: readonly VendorCheck[] = [
 // Hosts the check may call. Anything else is refused before a request is made.
 export const TEST_HOSTS = [
   "https://dev.methodfi.com",
-  "https://api-sandbox.dwolla.com",
   "https://sandbox.getpinwheel.com",
   "https://api.postgrid.com",
 ] as const;
