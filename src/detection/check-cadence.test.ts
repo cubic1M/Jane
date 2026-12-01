@@ -47,6 +47,22 @@ describe("a card and the page it names count a year the same way", () => {
     });
   }
 
+  // A plan the rule calls "every two weeks" (gaps of 13 to 16 days) is counted by its own gap, except
+  // exactly 14: $14.25 every 15 days is 24.3 charges, $346.75 a year, not 26.
+  it("counts a year from the plan's own gap when it is not 14 days", () => {
+    const yearOf = (days: number) => {
+      const data = input({ transactions: every(days, 24, 1_425) });
+      const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+      const [card] = detect(data).filter((c) => c.type === "subscription_review");
+      expect(card!.amountCents).toBe(row!.annualCostCents);
+      return row!.annualCostCents;
+    };
+    expect(yearOf(14)).toBe(1_425 * 26);
+    expect(yearOf(15)).toBe(34_675);
+    expect(yearOf(13)).toBe(Math.round((1_425 * 365) / 13));
+    expect(yearOf(16)).toBe(Math.round((1_425 * 365) / 16));
+  });
+
   it("a yearly plan seen once: the card is kept", () => {
     const data = input({ transactions: every(365, 1, 9_900) });
     const cards = detect(data).filter((c) => c.type === "subscription_review");

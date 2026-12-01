@@ -25,5 +25,3 @@ export const CHECK_DEDUCTION_TOP_RATE = 0.37;
 export const CHECK_PAIR_CHARGES = 2;
 // A year's pace of what was paid in a month's data is at most this many times it.
 export const CHECK_MONTHS_PER_YEAR = 12;
-// Days in a year, for the pace the charges themselves show.
-export const CHECK_DAYS_PER_YEAR = 365;
