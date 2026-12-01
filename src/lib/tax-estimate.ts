@@ -27,7 +27,12 @@ import { cachedCopy } from "@/lib/read-cache";
 import { loadTaxTags } from "@/lib/tax-organizer";
 import { loadWorkingProfile } from "@/lib/tax-profile";
 import { ADDITIONAL_STANDARD_AGE, federalParams } from "@/config/tax-params";
-import { estimateTaxes, type EstimateInput, type TaxEstimate } from "@/planning/tax-estimate";
+import {
+  creditWorths,
+  estimateTaxes,
+  type EstimateInput,
+  type TaxEstimate,
+} from "@/planning/tax-estimate";
 import { deductibleMortgageInterest } from "@/planning/home-taxes";
 import { perPaycheckEffect, type W4Step } from "@/planning/withholding";
 import { homeOfficeDeduction, mileageFigure } from "@/planning/self-employed";
@@ -45,7 +50,6 @@ import {
   loadToldYesNo,
 } from "@/lib/tax-dependency";
 import { creditsCountedLines, firstPassFigures, ruleResultsFor } from "@/lib/tax-estimate-rules";
-import { countedByRule } from "@/planning/tax-engine/credits";
 import type { EvaluateOptions } from "@/planning/tax-engine/evaluate";
 import { earnedIncomeHeldLine } from "@/planning/tax-engine/residency-gate";
 import { LOCAL_TAXES } from "@/config/tax-states";
@@ -1070,9 +1074,7 @@ async function loadTaxEstimateFrom(
       ...firstPassFigures(noCredits, input),
       // The estimate's own number for each credit (everything that might apply, at its high end, when
       // that differs from what is counted), so a card never promises more than the estimate gives.
-      creditWorthCents: countedByRule(
-        estimate.ruleCredits?.mostCredits?.applied ?? estimate.ruleCredits?.applied ?? [],
-      ),
+      creditWorthCents: creditWorths(input, base),
     },
     residency,
     paychecks: {

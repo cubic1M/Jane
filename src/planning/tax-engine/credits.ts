@@ -130,14 +130,6 @@ export type AppliedCredit = Readonly<{
   refundableCents: number;
 }>;
 
-// What the estimate counts for each credit: the part that came off the tax plus the part paid back.
-export function countedByRule(applied: readonly AppliedCredit[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const a of applied)
-    out[a.ruleId] = (out[a.ruleId] ?? 0) + a.nonrefundableUsedCents + a.refundableCents;
-  return out;
-}
-
 // Takes the nonrefundable parts off the tax in order, each limited to the tax left.
 export function takeFromTax(items: readonly CreditItem[], taxCents: number) {
   let left = Math.max(0, taxCents);

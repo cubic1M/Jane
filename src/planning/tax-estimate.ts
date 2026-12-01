@@ -757,3 +757,22 @@ export function estimateTaxes(input: EstimateInput): TaxEstimate {
     state: stateEstimate(input, agi),
   };
 }
+
+// What each rule credit does in this estimate: the refund with the credit in, against the refund with
+// the rule's verdict left out, both at the end that counts everything that might apply. This is the
+// estimate's own figure for the credit, including any child credit it displaces (the Schedule 3 credits
+// use the tax first), so a card that quotes it never promises more than the estimate gives. `base` is
+// estimateTaxes(input) with input.ruleResults.
+export function creditWorths(input: EstimateInput, base: TaxEstimate): Record<string, number> {
+  const refundAtMost = (e: TaxEstimate) => e.ruleCredits?.mostCredits?.refundCents ?? e.refundCents;
+  const out: Record<string, number> = {};
+  const counted = base.ruleCredits?.mostCredits?.applied ?? base.ruleCredits?.applied ?? [];
+  for (const id of new Set(counted.map((a) => a.ruleId))) {
+    const without = estimateTaxes({
+      ...input,
+      ruleResults: (input.ruleResults ?? []).filter((r) => r.ruleId !== id),
+    });
+    out[id] = Math.max(0, refundAtMost(base) - refundAtMost(without));
+  }
+  return out;
+}
