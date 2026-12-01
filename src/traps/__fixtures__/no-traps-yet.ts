@@ -11,18 +11,14 @@ export const NO_TRAPS_YET: readonly string[] = [
   "cost:budget_billing",
   "cost:clipper_start",
   "cost:fee_waiver_met",
-  "cost:late_fees",
   "cost:lifeline",
   "cost:low_cost_internet",
-  "cost:phone_plan_cheaper",
   "cost:student_checking",
   "cost:transit_pass",
   "cost:utility_discount",
   "debt:auto_refinance",
-  "debt:bnpl",
   "debt:car_addons",
   "debt:card_from_cash",
-  "debt:cash_advance",
   "debt:cosign_risk",
   "debt:credit_file_start",
   "debt:credit_report_errors",
@@ -98,4 +94,4 @@ export const NO_TRAPS_YET: readonly string[] = [
 ];
 
 // Never raise this. Lower it as detectors get their traps.
-export const NO_TRAPS_YET_MAX = 89;
+export const NO_TRAPS_YET_MAX = 85;

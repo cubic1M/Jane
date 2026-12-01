@@ -29,27 +29,52 @@ type Row = {
   description: string;
   merchant?: string;
   pfc?: string | null;
+  // Which of the person's own accounts it is on, when `book` gives them one of each.
+  on?: "checking" | "card";
 };
+
+// Accounts of their own, so a card's balance reads as theirs: one checking account with this much
+// in it, one credit card owing this much.
+type Book = { checkingCents: number; cardOwedCents?: number };
 
 // A person with the renter's accounts and facts and only the charges given: what the transaction
 // readers see. Nothing else of the renter's changes, so no other card's cause is added.
-function made(name: string, why: string, rows: readonly Row[]): DetectorPerson {
+function made(name: string, why: string, rows: readonly Row[], book?: Book): DetectorPerson {
   return {
     name,
     why,
     data: () => {
       const base = inputFor("renter");
+      const own = book
+        ? [
+            {
+              id: "made-checking",
+              name: "Everyday Checking",
+              type: "depository",
+              subtype: "checking",
+              balanceCents: book.checkingCents,
+            },
+            {
+              id: "made-card",
+              name: "Rewards Card",
+              type: "credit",
+              subtype: "credit card",
+              balanceCents: book.cardOwedCents ?? 0,
+            },
+          ]
+        : null;
       const accountId =
         base.accounts.find((a) => a.type === "credit")?.id ?? base.accounts[0]?.id ?? "acct";
       return {
         ...base,
         liabilities: [],
+        ...(own ? { accounts: own } : {}),
         transactions: rows.map((r) => ({
           date: addDays(SAMPLE_TODAY, -r.daysAgo),
           amountCents: r.cents,
           description: r.description,
           pfc: r.pfc ?? null,
-          accountId,
+          accountId: own ? (r.on === "checking" ? "made-checking" : "made-card") : accountId,
           merchantName: r.merchant ?? null,
         })),
       };
@@ -110,9 +135,8 @@ const NOTHING_RECURS: readonly DetectorPerson[] = [
 ];
 
 // Made-up people beside the sample ones, by detector ("capability:topic").
-export const MADE_PEOPLE: Readonly<
-  Record<string, { fires?: readonly DetectorPerson[]; silent?: readonly DetectorPerson[] }>
-> = {
+type MadeSet = { fires?: readonly DetectorPerson[]; silent?: readonly DetectorPerson[] };
+const MADE_BASE: Readonly<Record<string, MadeSet>> = {
   "subscriptions:subscriptions": { silent: NOTHING_RECURS },
   "subscriptions:cheaper_tier": { silent: NOTHING_RECURS },
   "cost:bill_negotiation": { silent: NOTHING_RECURS },
@@ -185,6 +209,146 @@ export const MADE_PEOPLE: Readonly<
     ],
   },
 };
+
+const LATE_FEE = { description: "LATE PAYMENT FEE", pfc: "BANK_FEES_LATE_FEES" };
+const OVERDRAFT = { description: "OVERDRAFT FEE", pfc: "BANK_FEES_OVERDRAFT_FEES" };
+const CASH_ADVANCE = { description: "CASH ADVANCE ATM", pfc: "BANK_FEES_CASH_ADVANCE" };
+const AFFIRM = { description: "AFFIRM PAYMENT", merchant: "Affirm", pfc: "LOAN_PAYMENTS_BNPL" };
+const GROCERY = { description: "NEIGHBORHOOD GROCER", pfc: "FOOD_AND_DRINK_GROCERIES" };
+const TMOBILE = {
+  description: "T-MOBILE",
+  merchant: "T-Mobile",
+  pfc: "RENT_AND_UTILITIES_TELEPHONE",
+};
+const CARD = { on: "card" as const };
+const CHECKING = { on: "checking" as const };
+
+// People that fire and stay silent for the spending, bill and fee cards (gate 1, PR 2b).
+const MADE_SPENDING: Readonly<Record<string, MadeSet>> = {
+  "cost:late_fees": {
+    fires: [
+      made("A late fee on the card", "one late payment fee", [
+        { ...LATE_FEE, ...CARD, daysAgo: 20, cents: 3_900 },
+      ]),
+    ],
+    silent: [
+      made("An overdraft fee only", "a different fee", [
+        { ...OVERDRAFT, ...CHECKING, daysAgo: 20, cents: 3_400 },
+      ]),
+      made("A late fee that came back", "money in, not a fee paid", [
+        { ...LATE_FEE, ...CARD, daysAgo: 20, cents: -3_900 },
+      ]),
+      made("No fees", "groceries only", everyMonth(3, 5_200, { ...GROCERY, ...CARD })),
+    ],
+  },
+  "debt:cash_advance": {
+    fires: [
+      made(
+        "A cash advance on the card",
+        "cash taken from a card, with its fee",
+        [
+          { description: "CASH ADVANCE ATM", ...CARD, daysAgo: 12, cents: 20_000 },
+          { ...CASH_ADVANCE, ...CARD, daysAgo: 12, cents: 1_000 },
+        ],
+        { checkingCents: 100_000, cardOwedCents: 20_000 },
+      ),
+    ],
+    silent: [
+      made(
+        "An ATM withdrawal from checking",
+        "cash from the person's own account",
+        [{ description: "ATM WITHDRAWAL", ...CHECKING, daysAgo: 12, cents: 20_000 }],
+        { checkingCents: 100_000 },
+      ),
+      made(
+        "Groceries on the card",
+        "an ordinary purchase",
+        [{ ...GROCERY, ...CARD, daysAgo: 5, cents: 5_000 }],
+        { checkingCents: 100_000 },
+      ),
+      made("No charges", "nothing to read", [], { checkingCents: 100_000 }),
+    ],
+  },
+  "debt:bnpl": {
+    fires: [
+      made(
+        "Three pay-later installments",
+        "three Affirm payments",
+        everyMonth(3, 4_500, { ...AFFIRM, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+    ],
+    silent: [
+      made(
+        "Two installments",
+        "under the minimum",
+        everyMonth(2, 4_500, { ...AFFIRM, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+      made(
+        "A refunded installment",
+        "money in",
+        [
+          ...everyMonth(2, 4_500, { ...AFFIRM, ...CHECKING }),
+          { ...AFFIRM, ...CHECKING, daysAgo: 1, cents: -4_500 },
+        ],
+        { checkingCents: 300_000 },
+      ),
+      made("Groceries", "no pay-later at all", everyMonth(3, 5_200, { ...GROCERY, ...CHECKING }), {
+        checkingCents: 300_000,
+      }),
+    ],
+  },
+  "cost:phone_plan_cheaper": {
+    fires: [
+      made(
+        "A $70 T-Mobile bill",
+        "above T-Mobile's cheapest one-line plan, three months running",
+        everyMonth(3, 7_000, { ...TMOBILE, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+      made(
+        "A $95 T-Mobile bill",
+        "well above its cheapest plan",
+        everyMonth(3, 9_500, { ...TMOBILE, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+    ],
+    silent: [
+      made(
+        "A $55 T-Mobile bill",
+        "already the cheapest plan",
+        everyMonth(3, 5_500, { ...TMOBILE, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+      made(
+        "A $190 T-Mobile bill",
+        "more lines than one: not a one-line bill",
+        everyMonth(3, 19_000, { ...TMOBILE, ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+      made(
+        "A T-Mobile protection plan",
+        "insurance on a phone, not the phone plan",
+        everyMonth(3, 7_000, { ...TMOBILE, description: "T-MOBILE PROTECTION 360", ...CHECKING }),
+        { checkingCents: 300_000 },
+      ),
+      made(
+        "Another carrier",
+        "a bill that is not T-Mobile's",
+        everyMonth(3, 7_000, {
+          description: "VERIZON WIRELESS",
+          merchant: "Verizon Wireless",
+          pfc: "RENT_AND_UTILITIES_TELEPHONE",
+          ...CHECKING,
+        }),
+        { checkingCents: 300_000 },
+      ),
+    ],
+  },
+};
+
+export const MADE_PEOPLE: Readonly<Record<string, MadeSet>> = { ...MADE_BASE, ...MADE_SPENDING };
 
 // The trap set for one detector: the sample people it fires for and the made-up ones that must
 // make it fire; every other sample person and the made-up near-misses that must not.
