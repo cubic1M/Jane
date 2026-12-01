@@ -1,6 +1,6 @@
 import { PAY_APP_NAMES } from "@/config/costly-borrowing";
-import { BANK_FEE_CATEGORIES, FEE_REFUND_WORDS, PROCESSOR_FEE_PAYEE } from "@/config/detection";
-import { netFeeCredits, specificFeeKind } from "./fee-credits";
+import { BANK_FEE_CATEGORIES, PROCESSOR_FEE_PAYEE } from "@/config/detection";
+import { netFeeCredits, notABankFee, wordsGiveFeeBack } from "./fee-credits";
 import { ANNUAL_FEE_WORDS, FEE_PACE_MIN_CHARGES } from "@/config/found-policies";
 
 // Bank fees in a year, the one definition (the brief's suggestion, the Today card's fees and
@@ -23,16 +23,16 @@ export type FeeTx = {
   onCash?: boolean;
 };
 
-// Money in that gives a fee back: in a bank-fee category or worded as a fee given back, and not a payment
-// processor's or a pay app's (their refunds are not this bank's).
+// Money in that gives a fee back: filed under a bank-fee category (other bank fees too) or worded as a fee
+// given back, and not clearly about something else (a school's or a gym's), nor a payment processor's or a
+// pay app's.
 export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents">): boolean {
   return (
     t.amountCents < 0 &&
     !PROCESSOR_FEE_PAYEE.test(t.description) &&
     !PAY_APP_NAMES.test(t.description) &&
-    // A late, overdraft... category says what it is for; other bank fees (where Jane's own rule files any
-    // "FEE REFUND", a school's too) needs the words to name a bank fee.
-    (specificFeeKind(t.pfc) !== null || FEE_REFUND_WORDS.test(t.description))
+    !notABankFee(t.description) &&
+    (BANK_FEE_CATEGORIES.includes(t.pfc as never) || wordsGiveFeeBack(t.description))
   );
 }
 

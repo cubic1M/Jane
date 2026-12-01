@@ -56,11 +56,12 @@ function build(lines: readonly Line[], source: FeePerson["source"]): () => Profi
       date: addDays(SAMPLE_TODAY, -l.daysAgo),
       amountCents: l.cents,
       description: l.description,
-      // An uploaded line is categorised by Jane's own rules, as the importer does.
+      // An uploaded line is categorised by Jane's own rules, as the importer does; a linked bank's fee
+      // carries its fee category, and its credit none.
       pfc:
         l.pfc !== undefined
           ? l.pfc
-          : source === "uploaded"
+          : source === "uploaded" || l.cents > 0
             ? (categorizeByRules({ description: l.description, amountCents: l.cents, hints: {} })
                 ?.detailed ?? null)
             : null,
@@ -252,6 +253,53 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         },
         { description: "MONTHLY SERVICE FEE REFUND", daysAgo: 25, cents: -1_000 },
       ],
+    ),
+    person(
+      "A $95 annual membership fee and its reversal a week later",
+      "a card's annual membership fee given back: nothing paid, no card",
+      source,
+      null,
+      [
+        { description: "ANNUAL MEMBERSHIP FEE", daysAgo: 20, cents: 9_500 },
+        { description: "ANNUAL MEMBERSHIP FEE REVERSAL", daysAgo: 13, cents: -9_500 },
+      ],
+    ),
+    person(
+      "Two $12 monthly service fees, each given back as a service fee refund",
+      "both fees were given back: no fee paid",
+      source,
+      null,
+      [
+        { description: "MONTHLY SERVICE FEE", daysAgo: 60, cents: 1_200 },
+        { description: "SERVICE FEE REFUND", daysAgo: 55, cents: -1_200 },
+        { description: "MONTHLY SERVICE FEE", daysAgo: 30, cents: 1_200 },
+        { description: "SERVICE FEE REFUND", daysAgo: 25, cents: -1_200 },
+      ],
+    ),
+    person(
+      "A $39 late fee, a $12 service fee and $10 back as a service fee refund",
+      "the $10 comes off the service fee (its own kind): the late fee stays $39.00",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        { description: "MONTHLY SERVICE FEE", daysAgo: 30, cents: 1_200 },
+        { description: "SERVICE FEE REFUND", daysAgo: 25, cents: -1_000 },
+      ],
+    ),
+    ...["INTEREST CHARGE REVERSAL", "FINANCE CHARGE ADJUSTMENT", "INTEREST CHARGE REFUND"].map(
+      (w) =>
+        person(
+          `An unpaid late fee, a $52.10 interest charge and "${w}"`,
+          "an interest or finance charge given back cancels no bank fee: the late fee stays $39.00",
+          source,
+          { cents: 3_900, count: 1 },
+          [
+            { ...FEE, daysAgo: 40, cents: 3_900 },
+            { description: "PURCHASE INTEREST CHARGE", daysAgo: 30, cents: 5_210 },
+            { description: w, daysAgo: 25, cents: -5_210 },
+          ],
+        ),
     ),
     person(
       "A late fee and a courtesy refund of it",

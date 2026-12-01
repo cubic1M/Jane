@@ -1,5 +1,6 @@
 import { REFUND_ACTION_TYPES, REFUND_MATCH_MIN_SHARE } from "@/config/agent";
-import { FEE_REFUND_WORDS } from "@/config/detection";
+import { givesFeeBack } from "@/planning/bank-fees";
+import { isInterestCredit } from "@/planning/fee-credits";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionStatus, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
@@ -41,7 +42,14 @@ export function isRefundFor(action: RefundAction, credit: Credit): boolean {
   if (action.type === "recover_bank_fees") {
     return (
       credit.accountId === evidence.accountId &&
-      (credit.pfcPrimary === "BANK_FEES" || FEE_REFUND_WORDS.test(credit.description))
+      // The one reading of a fee given back (src/planning/bank-fees.ts): not an interest or finance charge,
+      // a school's or gym's refund, or a payment processor's or pay app's.
+      !isInterestCredit(credit.description) &&
+      givesFeeBack({
+        description: credit.description,
+        amountCents: credit.amountCents,
+        pfc: credit.pfcPrimary === "BANK_FEES" ? "BANK_FEES_OTHER_BANK_FEES" : null,
+      })
     );
   }
   const want =
