@@ -25,10 +25,6 @@ const KEPT: Record<string, { uses: number; why: string }> = {
   "lib/jane-agent/checks/baseline.ts": { uses: 1, why: "the chat checks, on sample people" },
   "lib/jane-agent/debt-intents.ts": { uses: 1, why: "a default every chat caller replaces" },
   "lib/jane-agent/replies.ts": { uses: 1, why: "a default every chat caller replaces" },
-  "lib/connectors/credit-upload/upload.ts": {
-    uses: 1,
-    why: "behind CONNECTORS, which is off (#1877 may remove it)",
-  },
   // Right as UTC.
   "lib/market-data/partner.ts": { uses: 1, why: "the market's last close" },
   "lib/plaid/sync.ts": { uses: 1, why: "Plaid's end date for a fetch, an upper bound" },
