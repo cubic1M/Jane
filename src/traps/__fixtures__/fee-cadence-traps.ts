@@ -186,6 +186,83 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         { description: "STRIPE PROCESSING FEE REFUND", daysAgo: 25, cents: -3_900 },
       ],
     ),
+    ...[
+      "TUITION FEE REFUND",
+      "APPLICATION FEE REFUND",
+      "BOOKING FEE REFUNDED",
+      "ENROLLMENT FEE REFUND",
+      "DELIVERY SERVICE FEE REFUND",
+      "GYM ANNUAL MEMBERSHIP FEE REFUND",
+      "FEE REFUND FOR TUITION",
+    ].map((w) =>
+      person(
+        `A late fee and "${w}" on the same card`,
+        "a school's, a merchant's or a gym's fee refund is not a bank fee given back",
+        source,
+        { cents: 3_900, count: 1 },
+        [
+          { ...FEE, daysAgo: 30, cents: 3_900 },
+          { description: w, daysAgo: 25, cents: -3_900 },
+        ],
+      ),
+    ),
+    ...[
+      ["STANFORD TUITION FEE REFUND", -50_000],
+      ["REGISTRATION FEE REFUND", -3_900],
+    ].map(([w, c]) =>
+      person(
+        `A late fee and "${w}" ten days later`,
+        "a school's refund leaves the late-fee card as it was",
+        source,
+        { cents: 3_900, count: 1 },
+        [
+          { ...FEE, daysAgo: 30, cents: 3_900 },
+          { description: w as string, daysAgo: 20, cents: c as number },
+        ],
+      ),
+    ),
+    person(
+      "A $12 service fee with $10 back, an older late fee open (the credit worded as a fee reversal)",
+      "one credit, one fee: it comes off the older fee once, on every card",
+      source,
+      { cents: 2_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        {
+          description: "MONTHLY SERVICE FEE",
+          daysAgo: 30,
+          cents: 1_200,
+          pfc: "BANK_FEES_OTHER_BANK_FEES",
+        },
+        { description: "FEE REVERSAL", daysAgo: 25, cents: -1_000 },
+      ],
+    ),
+    person(
+      "A $12 service fee with $10 back worded as a service fee refund, an older late fee open",
+      "the fee of the credit's own kind first: the service fee, so the late fee stays $39.00",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        {
+          description: "MONTHLY SERVICE FEE",
+          daysAgo: 30,
+          cents: 1_200,
+          pfc: "BANK_FEES_OTHER_BANK_FEES",
+        },
+        { description: "MONTHLY SERVICE FEE REFUND", daysAgo: 25, cents: -1_000 },
+      ],
+    ),
+    person(
+      "A late fee and a courtesy refund of it",
+      '"COURTESY REFUND LATE FEE" is the bank giving the late fee back',
+      source,
+      null,
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "COURTESY REFUND LATE FEE", daysAgo: 25, cents: -3_900 },
+      ],
+    ),
     person(
       "A late fee and an overdraft reversal of the same amount",
       "a credit for another kind of fee is not this fee's refund",

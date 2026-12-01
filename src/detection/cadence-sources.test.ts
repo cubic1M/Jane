@@ -164,3 +164,61 @@ describe("a price rise does not change which gaps pace the plan", () => {
     expect(year("found")).toBe(1_625 * 26);
   });
 });
+
+// Walker 12-01 on #2480: one late charge on a 14-day plan dropped it to 365 over the median gap.
+describe("a 14-day plan with a late charge is still 26 a year", () => {
+  for (const source of ["found", "bank"] as const) {
+    it(`${source}: $50 every 14 days with one charge late is $1,300.00`, () => {
+      // Gaps from the newest, one charge late: a week for the bank's own stream; Jane's own detection
+      // only reads gaps of 13 to 16, so a day late there (15 then 13).
+      const days = daysOf(
+        source === "bank" ? [14, 14, 14, 14, 21, 7] : [14, 14, 14, 14, 15, 13],
+        24,
+      );
+      const data = person(source, "BIWEEKLY", days, [5_000]);
+      const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+      expect(row!.annualCostCents).toBe(130_000);
+      const cards = detect(data).filter((x) => x.type === "subscription_review");
+      expect(cards[0]!.amountCents).toBe(130_000);
+      expect(checkCandidates(data, cards).dropped.map((d) => d.reason)).toEqual([]);
+    });
+  }
+});
+
+// Walker 12-01 on 192ff5a, flag 2: the median gap decides, not one late or skipped charge.
+describe("a 14-day plan with a slip or a skipped charge is still 26 a year", () => {
+  const CASES = [
+    {
+      name: "$50, the last charge two days late",
+      cents: 5_000,
+      gaps: [16, 14, 14, 14, 14, 14],
+      year: 130_000,
+    },
+    {
+      name: "$800, one two-day slip",
+      cents: 80_000,
+      gaps: [14, 14, 14, 16, 12, 14, 14],
+      year: 2_080_000,
+    },
+    {
+      name: "$50, one charge skipped",
+      cents: 5_000,
+      gaps: [14, 14, 14, 28, 14, 14],
+      year: 130_000,
+    },
+  ];
+  for (const c of CASES) {
+    it(`bank: ${c.name} is $${c.year / 100}`, () => {
+      const data = person("bank", "BIWEEKLY", daysOf(c.gaps, 24), [c.cents]);
+      const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+      expect(row!.annualCostCents).toBe(c.year);
+      const cards = detect(data).filter((x) => x.type === "subscription_review");
+      expect(cards[0]!.amountCents).toBe(c.year);
+    });
+  }
+  it("found: $50, the last charge two days late is $1,300.00", () => {
+    const data = person("found", "BIWEEKLY", daysOf([16, 14, 14, 14, 14, 14], 24), [5_000]);
+    const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+    expect(row!.annualCostCents).toBe(130_000);
+  });
+});

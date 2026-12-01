@@ -1,4 +1,4 @@
-import { FEE_REVERSAL_DAYS } from "@/config/detection";
+import { FEE_REVERSAL_DAYS, FEE_WORD_KINDS } from "@/config/detection";
 
 // Money given back for a fee, set against the fee it was for: the one place the late-fee card, the
 // bank-fees card and the fee list decide what a credit cancels. A credit counts against a fee only on
@@ -12,13 +12,23 @@ export type FeeCreditLine = {
   accountId?: string;
   // The category (PFC detailed), when the line has one.
   pfc?: string | null;
+  description?: string;
 };
 
 // A credit filed under one kind of fee (late, overdraft, ATM...) is for that kind; one filed under other
 // bank fees or under no fee category (a linked bank files a reversal by no category of its own) is for
 // any.
-const kindOf = (pfc: string | null | undefined): string | null =>
+export const specificFeeKind = (pfc: string | null | undefined): string | null =>
   pfc?.startsWith("BANK_FEES_") && pfc !== "BANK_FEES_OTHER_BANK_FEES" ? pfc : null;
+
+// The kind a credit is for: its category, else what its words name.
+function kindOfLine(credit: FeeCreditLine): string | null {
+  return (
+    specificFeeKind(credit.pfc) ??
+    FEE_WORD_KINDS.find(([words]) => words.test(credit.description ?? ""))?.[1] ??
+    null
+  );
+}
 
 // Whole days from `from` to `to` (YYYY-MM-DD, the person's own days, never a UTC instant).
 function daysAfter(from: string, to: string): number {
@@ -26,10 +36,10 @@ function daysAfter(from: string, to: string): number {
 }
 
 export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
-  const kind = kindOf(credit.pfc);
+  const kind = kindOfLine(credit);
   return (
     fee.accountId === credit.accountId &&
-    (kind === null || kind === fee.pfc) &&
+    (kind === null || kind === "BANK_FEES_OTHER_BANK_FEES" || kind === kindOfLine(fee)) &&
     credit.date >= fee.date &&
     daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
   );
@@ -54,13 +64,14 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
     row.leftCents = Math.max(0, row.leftCents + credit.amountCents);
     free.splice(free.indexOf(credit), 1);
   };
-  for (const row of rows) {
-    const exact = free.find((c) => c.amountCents === -row.fee.amountCents && canCredit(row.fee, c));
-    if (exact) give(row, exact);
-  }
-  for (const credit of [...free]) {
-    const row = rows.find((r) => r.leftCents > 0 && canCredit(r.fee, credit));
+  // The fee of the credit's own kind first, then the oldest; the exact amount before any part credit.
+  const take = (credit: C, owing: (r: NetFee<F, C>) => boolean) => {
+    const open = rows.filter((r) => r.leftCents > 0 && owing(r) && canCredit(r.fee, credit));
+    const row = open.find((r) => kindOfLine(r.fee) === kindOfLine(credit)) ?? open[0];
     if (row) give(row, credit);
-  }
+  };
+  for (const credit of [...free])
+    take(credit, (r) => r.credits.length === 0 && r.fee.amountCents === -credit.amountCents);
+  for (const credit of [...free]) take(credit, () => true);
   return rows;
 }

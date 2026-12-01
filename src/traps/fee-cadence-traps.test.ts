@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DETECTORS } from "@/detectors";
 import { bankFeesOf } from "@/detectors/bank-fees-of";
+import { allocateFeeCredits, isBankFee } from "@/planning/bank-fees";
 import { buildProfile } from "@/profile/build";
 import { FEE_PEOPLE } from "./__fixtures__/fee-cadence-traps";
 
@@ -23,8 +24,25 @@ describe("a late fee given back is not a fee paid, and only its own credit gives
           `You paid $${(p.owed.cents / 100).toFixed(2)} in ${p.owed.count} late ${p.owed.count === 1 ? "fee" : "fees"}.`,
         );
       }
-      // The fee list the bank-fees card opens counts the same dollars.
-      expect(bankFeesOf(data)?.seenCents ?? 0, "the fee list").toBe(p.owed?.cents ?? 0);
+      // One allocation of every credit: the fee list the bank-fees card opens reads the same rows, and
+      // what is still owed plus what the credits took is what was charged.
+      const cash = new Set(data.accounts.filter((a) => a.type === "depository").map((a) => a.id));
+      const rows = allocateFeeCredits(
+        data.transactions.map((t) => ({ ...t, onCash: cash.has(t.accountId) })),
+      );
+      const owedAll = rows.reduce((n, r) => n + r.leftCents, 0);
+      const took = rows.reduce((n, r) => n + (r.fee.amountCents - r.leftCents), 0);
+      expect(owedAll + took, "owed plus credits used is charged").toBe(
+        rows.reduce((n, r) => n + r.fee.amountCents, 0),
+      );
+      expect(card?.worthCents ?? 0, "late-fee card").toBe(
+        rows
+          .filter((r) => r.fee.pfc === "BANK_FEES_LATE_FEES")
+          .reduce((n, r) => n + r.leftCents, 0),
+      );
+      expect(bankFeesOf(data)?.seenCents ?? 0, "the fee list").toBe(
+        rows.filter((r) => isBankFee(r.fee)).reduce((n, r) => n + r.leftCents, 0),
+      );
     });
   }
 });

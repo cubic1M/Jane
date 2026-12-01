@@ -113,6 +113,16 @@ describe("bankFeesYear", () => {
     expect(back("LATE FEE REVERSAL", 3_400)).toBe(false);
     expect(back("GROCERY REFUND")).toBe(false);
     expect(back("STRIPE PROCESSING FEE REFUND")).toBe(false);
+    // Other bank-fee kinds by their words, a bare reversal with a date after it, and not a merchant's.
+    expect(back("FOREIGN TRANSACTION FEE REFUND", -300, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
+    expect(back("CASH ADVANCE FEE REFUND", -300, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
+    expect(back("ANNUAL CARD FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
+    expect(back("FEE REVERSAL 06/20", -3_400, "BANK_FEES_OTHER_BANK_FEES")).toBe(true);
+    expect(back("GYM ANNUAL MEMBERSHIP FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(
+      false,
+    );
+    expect(back("FEE REFUND FOR TUITION", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(false);
+    expect(back("TUITION FEE REFUND", -9_500, "BANK_FEES_OTHER_BANK_FEES")).toBe(false);
   });
 
   it("gives an ATM fee's refund to the ATM fee, not to a late fee of the same size", () => {
@@ -134,7 +144,7 @@ describe("bankFeesYear", () => {
     };
     const lines = [
       annual,
-      fee("2026-09-04", -5_000, "BANK_FEES_OTHER_BANK_FEES"),
+      { ...fee("2026-09-04", -5_000, "BANK_FEES_OTHER_BANK_FEES"), description: "FEE REVERSAL" },
       fee("2026-09-10", 1_200),
       fee("2026-09-20", 1_200),
     ];
