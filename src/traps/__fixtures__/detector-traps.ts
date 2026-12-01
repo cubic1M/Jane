@@ -87,6 +87,16 @@ const NETFLIX = {
   merchant: "Netflix",
   pfc: "ENTERTAINMENT_TV_AND_MOVIES",
 };
+const CHATGPT = {
+  description: "CHATGPT SUBSCRIPTION",
+  merchant: "ChatGPT",
+  pfc: "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+};
+const OPENAI = {
+  description: "OPENAI *CHATGPT SUBSCR",
+  merchant: "OpenAI",
+  pfc: "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+};
 const HULU = {
   description: "HULU 877-8244858",
   merchant: "Hulu",
@@ -138,7 +148,21 @@ const NOTHING_RECURS: readonly DetectorPerson[] = [
 type MadeSet = { fires?: readonly DetectorPerson[]; silent?: readonly DetectorPerson[] };
 const MADE_BASE: Readonly<Record<string, MadeSet>> = {
   "subscriptions:subscriptions": { silent: NOTHING_RECURS },
-  "subscriptions:cheaper_tier": { silent: NOTHING_RECURS },
+  "subscriptions:cheaper_tier": {
+    // One person per name a service is billed under (held-deploy 82739de, fault 1): ChatGPT billed
+    // five months as "ChatGPT" and the newest as "OpenAI" is one row on the Subscriptions page.
+    fires: [
+      made(
+        "ChatGPT under two names",
+        "five charges as ChatGPT, the newest as OpenAI: one row on the page",
+        [
+          ...everyMonth(5, 2_000, CHATGPT).map((r) => ({ ...r, daysAgo: r.daysAgo + 30 })),
+          { ...OPENAI, daysAgo: 0, cents: 2_000 },
+        ],
+      ),
+    ],
+    silent: NOTHING_RECURS,
+  },
   "cost:bill_negotiation": { silent: NOTHING_RECURS },
   "subscriptions:price_increase": {
     fires: [

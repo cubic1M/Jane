@@ -49,6 +49,16 @@ export function recurringRowsOf(data: ProfileInput): readonly RecurringRow[] {
   if (hit) return hit;
   const rows = recurringCharges(detectionInputOf(data)).map((r) => ({
     merchantKey: r.merchantKey,
+    // The ids are the charges' places in the list (detectionInputOf): the keys they are billed under.
+    merchantKeys: [
+      ...new Set([
+        r.merchantKey,
+        ...r.transactionIds.flatMap((id) => {
+          const t = data.transactions[Number(id)];
+          return t ? [merchantKeyOf(t)].filter(Boolean) : [];
+        }),
+      ]),
+    ],
     subscription: r.subscription,
     lastAmountCents: r.lastAmountCents,
     annualCostCents: r.annualCostCents,
@@ -69,7 +79,9 @@ export function recurringRowFor(
   const key = merchantKeyOf(t);
   if (!key) return null;
   const rows = recurringRowsOf(data).filter(
-    (r) => r.merchantKey === key && (!subscriptionOnly || r.subscription),
+    (r) =>
+      (r.merchantKey === key || r.merchantKeys?.includes(key)) &&
+      (!subscriptionOnly || r.subscription),
   );
   // The plan the charge is at (a merchant can have a monthly and a yearly one), else the dearest,
   // as the page lists it first.
