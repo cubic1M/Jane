@@ -130,7 +130,7 @@ test("a cancel sheet: asks, changes, copies, and marks done @critical", async ({
   await expect(async () => {
     const done = page.locator("[data-fill-sheet]").getByRole("button", { name: "I did it" });
     if (await done.isVisible()) await done.click({ timeout: 5_000 });
-    await expect(page.getByText(/You marked this done on/)).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/You marked this done/)).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
 });
 

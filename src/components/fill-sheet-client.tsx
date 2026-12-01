@@ -125,7 +125,9 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ blank: string; text: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [doneOn, setDoneOn] = useState(initial.doneOn);
+  const doneOn = initial.doneOn;
+  // Done just now: the day comes from the server on the next load, so it is not guessed here.
+  const [doneNow, setDoneNow] = useState(false);
   const [doneState, setDoneState] = useState<"idle" | "sending" | "error">("idle");
   const opened = useRef(false);
   const { sheet } = view;
@@ -171,7 +173,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
         return body.kept ? others : [...others, { blank, value }];
       });
       setNote(body.note ?? null);
-      setChanging(null);
+      setChanging((open) => (open === blank ? null : open));
       ping("answered");
     } catch {
       setError({ blank, text: "That wasn't saved. Try again." });
@@ -190,7 +192,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
       setDoneState("error");
       return;
     }
-    setDoneOn(view.today);
+    setDoneNow(true);
     setDoneState("idle");
     ping("done");
     router.refresh();
@@ -336,9 +338,12 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
       </div>
 
       {view.decisionId &&
-        (doneOn ? (
+        (doneOn || doneNow ? (
           <p role="status" className="rounded-lg bg-emerald-50 p-3 dark:bg-emerald-950">
-            You marked this done on {dayLabel(doneOn, { year: true })}. Nice work.
+            {doneOn
+              ? `You marked this done on ${dayLabel(doneOn, { year: true })}.`
+              : "You marked this done."}{" "}
+            Nice work.
           </p>
         ) : (
           <div data-no-print className="flex flex-col gap-2">

@@ -278,7 +278,19 @@ async function Card({
             {...(onlyItsPrice ? { showLabel: "Yes, show me how", noLabel: "No, it isn't" } : {})}
           />
         ) : diyDecision && sheet?.state === "ok" ? (
-          <FillSheet result={sheet} />
+          <>
+            {switchLink && (
+              <a
+                href={switchLink.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center self-start font-medium underline underline-offset-2 hover:no-underline"
+              >
+                {switchLink.label} ↗
+              </a>
+            )}
+            <FillSheet result={sheet} />
+          </>
         ) : diyDecision && kit ? (
           <>
             {sheet?.state === "failed" && <FillSheet result={sheet} />}
