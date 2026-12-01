@@ -11,7 +11,7 @@ import {
   checkSuggestions,
   savesMoreThanTheyPay,
 } from "@/detectors/check";
-import { suggestionCardId } from "@/config/card-status";
+import { isSilent, suggestionCardId } from "@/config/card-status";
 import { cardsOff, holdBack } from "@/lib/card-switch";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
@@ -587,13 +587,21 @@ export async function offeredToday(
     orderBy: { selectedOn: "desc" },
     select: { selectedOn: true },
   });
+  // A card type switched off by its answers, or registered silent, is not offered even if tonight's
+  // scan chose it before the switch (gate 4).
+  const off = await cardsOff(client);
   const rows = (
     latest?.selectedOn
       ? await db.suggestions.findMany({
           where: { status: "selected", selectedOn: latest.selectedOn },
         })
       : []
-  ).sort((a, b) => byRank({ ...a, id: a.key }, { ...b, id: b.key }));
+  )
+    .filter((r) => {
+      const id = suggestionCardId(r);
+      return !off.has(id) && !isSilent(id);
+    })
+    .sort((a, b) => byRank({ ...a, id: a.key }, { ...b, id: b.key }));
   // An idea's buttons are those of the suggestions it combines.
   const partKeys = rows.filter((r) => isIdea(r.key)).flatMap((r) => partsOfIdea(r.key));
   const parts =

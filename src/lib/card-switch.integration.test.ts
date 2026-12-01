@@ -10,7 +10,14 @@ vi.mock("@/config/card-status", async (original) => {
 });
 
 import { CARD_SWITCH_MIN_SHOWINGS } from "@/config/detection";
-import { cardsOff, cardsOffLine, evaluateCardSwitches, holdBack } from "./card-switch";
+import {
+  bringCardBack,
+  cardsOff,
+  cardsOffLine,
+  evaluateCardSwitches,
+  holdBack,
+} from "./card-switch";
+import { offeredToday } from "./suggestions";
 
 const url = process.env.TEST_DATABASE_URL;
 const NOW = new Date("2026-11-30T12:00:00Z");
@@ -80,16 +87,37 @@ describe.runIf(url)("a card type its people keep saying no to", () => {
   });
 
   it("is not switched off again by the same old answers once its row is set off", async () => {
-    await client.opsSwitch.update({ where: { name: `card_off:${id}` }, data: { on: false } });
+    await bringCardBack(id, { client, now: new Date(NOW.getTime() + 60_000) });
     expect((await cardsOff(client)).has(id)).toBe(false);
-    // Moved on: the row's time is later than every answer.
-    await client.opsSwitch.update({
-      where: { name: `card_off:${id}` },
-      data: { setAt: new Date(NOW.getTime() + 60_000) },
-    });
     expect((await evaluateCardSwitches({ client, now: NOW })).switchedOff).not.toContain(id);
     expect((await cardsOff(client)).has(id)).toBe(false);
     await client.opsSwitch.update({ where: { name: `card_off:${id}` }, data: { on: true } });
+  });
+
+  it("is not offered today even if tonight's scan chose it before the switch", async () => {
+    const row = (suffix: string, cap: string, top: string) => ({
+      userId,
+      key: `${cap}:${top}${suffix}`,
+      capability: cap,
+      topic: top,
+      title: "A made-up card",
+      worthCents: 1000,
+      worthKind: "saves",
+      confidencePercent: 70,
+      confidenceReason: "seen",
+      urgency: "soon",
+      why: "Because.",
+      actionLabel: "See",
+      actionHref: "/home",
+      status: "selected",
+      selectedOn: new Date("2026-11-30T00:00:00Z"),
+    });
+    await client.suggestion.createMany({
+      data: [row("", "zzcap", topic), row("", "zzcap", "other")],
+    });
+    const offered = await offeredToday(userId, { client, now: NOW });
+    expect(offered.map((o) => o.topic)).toEqual(["other"]);
+    await client.suggestion.deleteMany({ where: { userId } });
   });
 
   it("is held back by the scans, and comes back when its row is deleted", async () => {

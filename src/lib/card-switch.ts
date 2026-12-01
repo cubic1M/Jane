@@ -84,7 +84,7 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
       where: { ...real, capability: kind.capability, topic: kind.topic },
       orderBy: { lastShownAt: "desc" },
       take: CARD_SWITCH_READ_ROWS,
-      select: { answer: true, lastShownAt: true },
+      select: { answer: true, answeredAt: true, lastShownAt: true },
     });
     out.push(
       ...rows.map((r) => ({
@@ -97,7 +97,9 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
   for (const { type } of types) {
     const rows = await db.finding.findMany({
       where: { ...real, type, status: reached },
-      orderBy: { updatedAt: "desc" },
+      // By when the finding was made: a rescan that rewrites an approved finding's text moves its
+      // updatedAt, and must not push older answers out of the window.
+      orderBy: { createdAt: "desc" },
       take: CARD_SWITCH_READ_ROWS,
       select: { status: true, updatedAt: true },
     });
@@ -138,6 +140,7 @@ export async function evaluateCardSwitches({
   switchedOff: string[];
   checked: number;
 }> {
+  const switchedOff: string[] = [];
   try {
     const [feedback, already, rows] = await Promise.all([
       cardFeedback(client),
@@ -153,7 +156,6 @@ export async function evaluateCardSwitches({
     const all = verdicts(
       feedback.filter((f) => !f.at || !since.has(f.id) || f.at > since.get(f.id)!),
     );
-    const switchedOff: string[] = [];
     for (const v of all.filter((x) => x.off && !already.has(x.id))) {
       await systemDb(WHY, client).opsSwitch.upsert({
         where: { name: `${CARD_SWITCH_ROW_PREFIX}${v.id}` },
@@ -183,9 +185,23 @@ export async function evaluateCardSwitches({
     }
     return { switchedOff, checked: all.length };
   } catch (error) {
+    // What was switched off before the failure stays off, and is reported.
     log.error("Card switch check failed", { error: String(error) });
-    return { switchedOff: [], checked: 0 };
+    return { switchedOff, checked: 0 };
   }
+}
+
+// Bringing a switched-off card type back: the row stays, off, dated now, so only the answers from here
+// on are counted and the old ones do not switch it off again the next night. There is no admin
+// screen for it yet; it is run from a script or the database console.
+export async function bringCardBack(
+  id: string,
+  { client = defaultClient, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+): Promise<void> {
+  await systemDb(WHY, client).opsSwitch.updateMany({
+    where: { name: `${CARD_SWITCH_ROW_PREFIX}${id}` },
+    data: { on: false, setAt: now },
+  });
 }
 
 // The red line on /admin/health: the card types the people's answers switched off, with the share.
@@ -200,7 +216,7 @@ export async function cardsOffLine(client: PrismaClient = defaultClient): Promis
   const list = rows
     .map((r) => `${r.name.slice(CARD_SWITCH_ROW_PREFIX.length)} (${r.trigger})`)
     .join("; ");
-  return `Cards switched off by their answers (a no is counted; a separate "this is wrong" is not stored): ${list}. To bring one back, set its row in ops switches off (on = false): only answers after that count.`;
+  return `Cards switched off by their answers (a no is counted; a separate "this is wrong" is not stored): ${list}. To bring one back, run bringCardBack (src/lib/card-switch.ts): only answers after that count.`;
 }
 
 // What the scans may show: a card type that is silent in code, or switched off, is held back. The
