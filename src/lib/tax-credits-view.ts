@@ -1,5 +1,6 @@
 import { formatWholeDollars } from "@/lib/money";
 import type { TaxEstimateView } from "@/lib/tax-estimate";
+import { hasNoSign, worthAsking } from "@/planning/tax-engine/credits";
 import { TAX_RULES } from "@/planning/tax-engine/catalogue";
 import type { FactRef } from "@/planning/tax-engine/trace";
 import type { RuleResult, TaxRule } from "@/planning/tax-engine/rule";
@@ -96,10 +97,22 @@ export function buildCredits(
         range: null,
         reason: r.failed?.text ?? "A condition for it is not met this year.",
       };
-    if (r.outcome === "unknown") {
-      const waiting = missingLabels(r.missing);
+    if (hasNoSign(r))
+      // No tuition seen and no student fact told: folded with the ones that don't fit, no amount.
       return {
         ...base,
+        state: "doesnt_fit" as const,
+        range: null,
+        highCents: 0,
+        reason: "Doesn't fit so far: Jane has seen no tuition or other education payment.",
+      };
+    if (r.outcome === "unknown") {
+      const waiting = missingLabels(r.missing);
+      // A fact nobody can be asked for yet keeps no amount on the page.
+      const shown = worthAsking(r) ? {} : { range: null, highCents: 0 };
+      return {
+        ...base,
+        ...shown,
         state: "cant_tell" as const,
         reason: "Jane can't tell yet: it is waiting for an answer.",
         need: waiting[0] ?? "One more answer",

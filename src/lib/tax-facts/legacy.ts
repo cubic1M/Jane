@@ -73,6 +73,7 @@ export function factsFromTold(name: string, a: ToldAnswer, taxYear: number): Tax
     // shared with the question ranking, so the answer a card is worth is the answer the record holds.
     case "claimed_as_dependent":
     case "tax_residency":
+    case "first_visa_year":
     case "enrollment":
     case "college_year":
     case "aotc_years":

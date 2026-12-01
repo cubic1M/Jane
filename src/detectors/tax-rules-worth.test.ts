@@ -35,9 +35,9 @@ const STUDENT: FactSeed[] = [
   { key: "person.birth_date", value: "1998-06-01" },
 ];
 
-const person = (wages: number, children = 0): EstimateInput => ({
+const person = (wages: number, children = 0, joint = false): EstimateInput => ({
   year: 2026,
-  filingStatus: "single",
+  filingStatus: joint ? "married_joint" : "single",
   childrenUnder17: children,
   otherDependants: 0,
   state: null,
@@ -55,8 +55,8 @@ const person = (wages: number, children = 0): EstimateInput => ({
 
 // The same steps the loader takes (src/lib/tax-estimate-rules.ts, tax-estimate.ts): a first pass, the
 // rules priced on it, the estimate again with the results; the worth map is what the estimate counted.
-function run(wages: number, facts: FactSeed[] = STUDENT, children = 0) {
-  const input = person(wages, children);
+function run(wages: number, facts: FactSeed[] = STUDENT, children = 0, joint = false) {
+  const input = person(wages, children, joint);
   const first = estimateTaxes(input);
   const figures = firstPassFigures(first, input);
   const results = evaluateHousehold(
@@ -111,6 +111,29 @@ describe("a credit card's worth is the estimate's own figure", () => {
     const r = run(40_000);
     expect(r.estimate.ruleCredits?.nonrefundableCents).toBe($(1_500));
     expect(cardOf(r)!.worthCents).toBe($(2_500));
+  });
+
+  it("walker's case: $31,200 pay, $6,000 tuition, filing jointly owes no tax: the card says $1,000, as Taxes counts", () => {
+    // Joint standard deduction $32,200 > $31,200: tax $0. Credit $2,500 (expenses over $4,000 cap),
+    // refundable 40% = $1,000, the $1,500 nonrefundable part has no tax to take off.
+    const facts: FactSeed[] = [...STUDENT, { key: "edu.qualified_expenses_paid", value: 600_000 }];
+    const joint = run(31_200, facts, 0, true);
+    expect(joint.first.incomeTaxCents).toBe(0);
+    expect(joint.estimate.ruleCredits?.refundableCents).toBe($(1_000));
+    expect(joint.estimate.ruleCredits?.nonrefundableCents).toBe(0);
+    const card = cardOf(joint)!;
+    expect(card.worthCents).toBe($(1_000));
+    expect(card.why).not.toContain("$2,500");
+    // The page's "could change by up to": nothing more is waiting, so nothing is added.
+    expect(joint.estimate.ruleCredits?.mostCredits).toBeNull();
+  });
+
+  it("walker's case, single: tax $1,564 takes the $1,500; the card keeps $2,500 and Taxes counts $1,500 plus the $1,000 paid back", () => {
+    const facts: FactSeed[] = [...STUDENT, { key: "edu.qualified_expenses_paid", value: 600_000 }];
+    const single = run(31_200, facts);
+    expect(single.first.incomeTaxCents).toBe($(1_564));
+    expect(cardOf(single)!.worthCents).toBe($(2_500));
+    expect(single.estimate.ruleCredits?.nonrefundableCents).toBe($(1_500));
   });
 
   it("with no estimate figure (the stand-ins) the card keeps the rule's own amount", () => {

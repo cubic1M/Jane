@@ -38,6 +38,19 @@ export function toldTaxFacts(name: string, value: string | number | boolean): Ta
       return RESIDENCY_FROM_TOLD[text]
         ? [{ key: "residency.status", value: RESIDENCY_FROM_TOLD[text] }]
         : [];
+    case "first_visa_year": {
+      // A pair of years is stored as the earlier one (the answer that counts more years against the
+      // person); "before 2022" is far enough back that no supported year counts it as one of the five.
+      const FIRST_YEAR: Readonly<Record<string, number>> = {
+        "2025_or_2026": 2025,
+        "2023_or_2024": 2023,
+        "2022": 2022,
+        before_2022: 2000,
+      };
+      return text in FIRST_YEAR
+        ? [{ key: "residency.first_visa_year", value: FIRST_YEAR[text]! }]
+        : [];
+    }
     case "filing_status":
       return isFilingStatus(text) ? [{ key: "filing.status", value: text }] : [];
     case "college_year":

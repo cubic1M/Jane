@@ -46,14 +46,15 @@ describe("who a not-known fact is listed to", () => {
     const profile = buildProfile(input({ filing_status: "single" }));
     // With no months of data only what was told is known: every other row is not known yet.
     const all = Object.values(profile.facts).filter((f) => f.source !== "told" || f.value === null);
-    expect(splitFacts(profile).unknown).toHaveLength(all.length - SPOUSE.length);
+    // The year of the first visa is asked only of someone on a student visa.
+    expect(splitFacts(profile).unknown).toHaveLength(all.length - SPOUSE.length - 1);
   });
 });
 
 describe("the rule, as data beside the fact's spec", () => {
-  it("is declared for the two spouse facts, and only names facts and values that exist", () => {
+  it("is declared for the two spouse facts and the first visa year, and only names facts and values that exist", () => {
     const declared = FACT_SPECS.filter((f) => f.appliesWhen);
-    expect(declared.map((f) => f.key).sort()).toEqual([...SPOUSE].sort());
+    expect(declared.map((f) => f.key).sort()).toEqual([...SPOUSE, "first_visa_year"].sort());
     for (const spec of declared) {
       for (const [other, values] of Object.entries(spec.appliesWhen!)) {
         const target = FACT_SPECS.find((f) => f.key === other);

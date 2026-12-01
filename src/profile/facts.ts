@@ -144,6 +144,13 @@ export const FACT_SPECS = [
   F("tax_residency", "Your status for US tax", "choice", {
     choices: ["citizen", "student_visa", "other_visa", "unsure"],
   }),
+  // Asked of a student-visa holder: the year they first came on the visa, as a tap. A year within the
+  // last five calendar years is still exempt from the days test (IRS Publication 519, chapter 1,
+  // "Students"); the answers are stored as the earlier year of the pair (2025, 2023, 2022), and "before 2022" as year 2000, past the five for every supported year.
+  F("first_visa_year", "The year you first came to the US on a visa", "choice", {
+    choices: ["2025_or_2026", "2023_or_2024", "2022", "before_2022"],
+    appliesWhen: { tax_residency: ["student_visa"] },
+  }),
   F("school_deposit", "What your school's deposits are", "choice", {
     choices: ["fellowship", "wage", "aid_refund", "unsure"],
   }),

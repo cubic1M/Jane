@@ -102,6 +102,18 @@ export const QUESTIONS: readonly QuestionSpec[] = [
     decides: ["credit or form", "credits and forms"],
   },
   {
+    fact: "first_visa_year",
+    text: "What year did you first come to the US on your student visa?",
+    choices: [
+      { label: "2025 or 2026", value: "2025_or_2026" },
+      { label: "2023 or 2024", value: "2023_or_2024" },
+      { label: "2022", value: "2022" },
+      { label: "Before 2022", value: "before_2022" },
+    ],
+    topics: ["education_credit", "student_tax_residency"],
+    decides: ["credit or form", "credits and forms"],
+  },
+  {
     fact: "enrollment",
     text: "Are you in school this year, at least half time?",
     choices: [

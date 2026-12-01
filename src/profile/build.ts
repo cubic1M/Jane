@@ -981,6 +981,7 @@ function toldFacts(b: Builder) {
     "aotc_years",
     "ssn_valid_for_work",
     "tax_residency",
+    "first_visa_year",
     "school_deposit",
     "owed_tax_last_year",
     "age_25_plus",
