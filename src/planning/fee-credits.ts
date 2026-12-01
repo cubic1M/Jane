@@ -2,6 +2,7 @@ import {
   FEE_REFUND_WORDS,
   FEE_REVERSAL_DAYS,
   FEE_WORD_KINDS,
+  ISSUER_NAME,
   NOT_A_BANK_FEE,
 } from "@/config/detection";
 
@@ -37,9 +38,22 @@ function kindOfLine(line: FeeCreditLine): string | null {
 }
 const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
 
+// Clearly about something that is not a bank or card fee, the issuer's own name aside.
+export function notABankFee(description: string): boolean {
+  return NOT_A_BANK_FEE.test(description.replace(ISSUER_NAME, " "));
+}
+
+// An interest or finance charge given back: it is no bank fee, so it cancels none and confirms no fee refund.
+export const isInterestCredit = (description: string): boolean =>
+  kindOfLine({ date: "", amountCents: 0, description }) === "BANK_FEES_INTEREST_CHARGE";
+
 // Words that say a bank or card fee was given back, and are not about something else.
 export function wordsGiveFeeBack(description: string): boolean {
-  return FEE_REFUND_WORDS.test(description) && !NOT_A_BANK_FEE.test(description);
+  return (
+    FEE_REFUND_WORDS.test(description) &&
+    !notABankFee(description) &&
+    !isInterestCredit(description)
+  );
 }
 
 // Whole days from `from` to `to` (YYYY-MM-DD, the person's own days, never a UTC instant).
@@ -76,10 +90,13 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
     row.leftCents = Math.max(0, row.leftCents + credit.amountCents);
     free.splice(free.indexOf(credit), 1);
   };
-  // The fee of the credit's own kind first, then the oldest; the exact amount before any part credit.
+  // The fee of the credit's own kind first (and only, when there is one to take it: a $39 service-fee
+  // refund is not a late fee's), then the oldest; the exact amount before any part credit.
   const take = (credit: C, owing: (r: NetFee<F, C>) => boolean) => {
-    const open = rows.filter((r) => r.leftCents > 0 && owing(r) && canCredit(r.fee, credit));
-    const row = open.find((r) => kindOfLine(r.fee) === kindOfLine(credit)) ?? open[0];
+    const eligible = rows.filter((r) => r.leftCents > 0 && canCredit(r.fee, credit));
+    const own = eligible.filter((r) => kindOfLine(r.fee) === kindOfLine(credit));
+    const pool = kindOfLine(credit) !== null && own.length > 0 ? own : eligible;
+    const row = pool.find(owing);
     if (row) give(row, credit);
   };
   for (const credit of [...free])

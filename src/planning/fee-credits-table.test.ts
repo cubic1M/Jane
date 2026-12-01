@@ -79,7 +79,17 @@ const MUST_NET: readonly (readonly [fee: string, cents: number, credits: readonl
     ],
   ],
   ["PAPER STATEMENT FEE", 300, ["PAPER STATEMENT FEE REVERSAL", "STATEMENT FEE REFUND"]],
-  ["OVERDRAFT FEE", 3_400, ["OVERDRAFT FEE REVERSAL", "OVERDRAFT FEE REFUND", "OD FEE CREDIT"]],
+  [
+    "OVERDRAFT FEE",
+    3_400,
+    [
+      "OVERDRAFT FEE REVERSAL",
+      "OVERDRAFT FEE REFUND",
+      "OD FEE CREDIT",
+      "UNIVERSITY CREDIT UNION OVERDRAFT FEE REFUND",
+      "STANFORD FCU OVERDRAFT FEE REVERSAL",
+    ],
+  ],
   ["NSF FEE", 3_400, ["NSF FEE REVERSAL", "RETURNED ITEM FEE REFUND"]],
   ["NON-CHASE ATM FEE", 300, ["ATM FEE REFUND", "ATM FEE REVERSAL"]],
   ["FOREIGN TRANSACTION FEE", 300, ["FOREIGN TRANSACTION FEE REFUND"]],
@@ -137,4 +147,32 @@ describe("what is not a bank fee given back leaves the late fee owed", () => {
 it("a grocery refund filed under no fee category cancels nothing", () => {
   const [fee, c] = lines("LATE PAYMENT FEE", 3_900, "GROCERY REFUND", 2);
   expect(allocateFeeCredits([fee!, c!]).map((r) => r.leftCents)).toEqual([3_900]);
+});
+
+// CodeRabbit on #2491: a $39 service-fee refund is not a late fee's when a service fee is there to take it.
+it("a service fee's refund goes to the service fee, not to a late fee of the refund's exact size", () => {
+  const rows = allocateFeeCredits([
+    {
+      date: "2026-09-01",
+      amountCents: 3_900,
+      description: "LATE PAYMENT FEE",
+      pfc: "BANK_FEES_LATE_FEES",
+      accountId: "card",
+    },
+    {
+      date: "2026-09-05",
+      amountCents: 1_200,
+      description: "MONTHLY SERVICE FEE",
+      pfc: "BANK_FEES_OTHER_BANK_FEES",
+      accountId: "card",
+    },
+    {
+      date: "2026-09-10",
+      amountCents: -3_900,
+      description: "SERVICE FEE REFUND",
+      pfc: "BANK_FEES_OTHER_BANK_FEES",
+      accountId: "card",
+    },
+  ]);
+  expect(rows.map((r) => r.leftCents)).toEqual([3_900, 0]);
 });

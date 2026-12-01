@@ -30,6 +30,9 @@ export const FEE_REFUND_WORDS = new RegExp(
 // card's annual membership fee. A payment processor's fees are PROCESSOR_FEE_PAYEE.
 export const NOT_A_BANK_FEE =
   /\b(?:tuition|school|university|college|registration|application|enrol+ment|booking|ticket|delivery|gym|fitness|club|stripe|square|paypal)\b|\bmembership\b(?!\s+fees?)|(?<!annual\s)\bmembership\s+fees?\b/i;
+// The name of a bank or card issuer: "UNIVERSITY CREDIT UNION", "STANFORD FCU". Its words do not make a fee
+// refund something else (a credit union named for a school still gives overdraft fees back).
+export const ISSUER_NAME = /\b(?:\w+\s+){0,3}(?:credit union|bank|fcu|savings and loan)\b/gi;
 // The kind of fee a line is, by its words: a credit goes to a fee of its own kind first, and a hard kind
 // (late, overdraft, NSF, ATM, foreign, cash advance, interest) never to another. Interest and finance
 // charges are no bank fee, so a credit for one cancels none. Soft kinds (service, annual, paper statement)

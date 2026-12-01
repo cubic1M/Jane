@@ -51,6 +51,38 @@ describe("refunds seen in transactions", () => {
     );
   });
 
+  it("does not take an interest charge or a school's fee refund for a bank fee coming back", () => {
+    const on = { accountId: "checking", amountCents: -3_400 };
+    expect(
+      isRefundFor(
+        fees,
+        credit({ ...on, description: "INTEREST CHARGE REVERSAL", pfcPrimary: null }),
+      ),
+    ).toBe(false);
+    expect(
+      isRefundFor(
+        fees,
+        credit({ ...on, description: "INTEREST CHARGE REVERSAL", pfcPrimary: "BANK_FEES" }),
+      ),
+    ).toBe(false);
+    expect(
+      isRefundFor(
+        fees,
+        credit({ ...on, description: "TUITION FEE REFUND", pfcPrimary: "BANK_FEES" }),
+      ),
+    ).toBe(false);
+    expect(
+      isRefundFor(
+        fees,
+        credit({
+          ...on,
+          description: "UNIVERSITY CREDIT UNION OVERDRAFT FEE REFUND",
+          pfcPrimary: "BANK_FEES",
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("expects the card's amount, or for fees the total charged", () => {
     expect(expectedCents({ annualSavingsCents: 6_420 }, {})).toBe(6_420);
     expect(expectedCents({ annualSavingsCents: null }, { totalCents: 23_400 })).toBe(23_400);

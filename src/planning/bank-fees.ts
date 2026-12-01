@@ -1,6 +1,6 @@
 import { PAY_APP_NAMES } from "@/config/costly-borrowing";
-import { BANK_FEE_CATEGORIES, NOT_A_BANK_FEE, PROCESSOR_FEE_PAYEE } from "@/config/detection";
-import { netFeeCredits, wordsGiveFeeBack } from "./fee-credits";
+import { BANK_FEE_CATEGORIES, PROCESSOR_FEE_PAYEE } from "@/config/detection";
+import { netFeeCredits, notABankFee, wordsGiveFeeBack } from "./fee-credits";
 import { ANNUAL_FEE_WORDS, FEE_PACE_MIN_CHARGES } from "@/config/found-policies";
 
 // Bank fees in a year, the one definition (the brief's suggestion, the Today card's fees and
@@ -31,7 +31,7 @@ export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents
     t.amountCents < 0 &&
     !PROCESSOR_FEE_PAYEE.test(t.description) &&
     !PAY_APP_NAMES.test(t.description) &&
-    !NOT_A_BANK_FEE.test(t.description) &&
+    !notABankFee(t.description) &&
     (BANK_FEE_CATEGORIES.includes(t.pfc as never) || wordsGiveFeeBack(t.description))
   );
 }
