@@ -262,6 +262,15 @@ const MADE_SPENDING: Readonly<Record<string, MadeSet>> = {
       made("A late fee that came back", "money in, not a fee paid", [
         { ...LATE_FEE, ...CARD, daysAgo: 20, cents: -3_900 },
       ]),
+      made("A late fee paid, then refunded", "the fee and its refund both in the data: none paid", [
+        { ...LATE_FEE, ...CARD, daysAgo: 25, cents: 3_900 },
+        { ...LATE_FEE, ...CARD, daysAgo: 20, cents: -3_900 },
+      ]),
+      made("A late fee given back in two credits", "$39 paid, $19 and $20 returned: none paid", [
+        { ...LATE_FEE, ...CARD, daysAgo: 25, cents: 3_900 },
+        { ...LATE_FEE, ...CARD, daysAgo: 20, cents: -1_900 },
+        { ...LATE_FEE, ...CARD, daysAgo: 19, cents: -2_000 },
+      ]),
       made("No fees", "groceries only", everyMonth(3, 5_200, { ...GROCERY, ...CARD })),
     ],
   },

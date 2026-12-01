@@ -251,9 +251,33 @@ const lateFees: Detector = {
   topic: "late_fees",
   needs: [],
   detect({ profile, data }) {
-    const fees = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES" && t.amountCents > 0);
+    // Fees paid, net of the ones given back: a refund of the same amount cancels one fee (a fee
+    // refunded is not a fee paid: "You paid $39.00 in 1 late fee" for one that came back).
+    const lines = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES");
+    const refunds = lines.filter((t) => t.amountCents < 0).map((t) => -t.amountCents);
+    const exact = lines
+      .filter((t) => t.amountCents > 0)
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .filter((t) => {
+        const back = refunds.indexOf(t.amountCents);
+        if (back === -1) return true;
+        refunds.splice(back, 1);
+        return false;
+      });
+    // Credits that matched no fee exactly (a fee given back in two, or in part) are spread over the fees,
+    // the oldest first: each fee keeps what the credits did not cover; a fee left with nothing is not paid.
+    let credit = refunds.reduce((n, c) => n + c, 0);
+    const owed = [...exact]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((t) => {
+        const take = Math.min(credit, t.amountCents);
+        credit -= take;
+        return { t, left: t.amountCents - take };
+      })
+      .filter((x) => x.left > 0);
+    const fees = owed.map((x) => x.t);
     if (fees.length < R.lateFeesMin) return null;
-    const total = outCents(fees);
+    const total = owed.reduce((n, x) => n + x.left, 0);
     return suggestion("cost", "late_fees", {
       title: "Set up automatic minimum payments so nothing is late",
       headline: headlineOf("Pay at least the minimum automatically", total, "saves"),
