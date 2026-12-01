@@ -82,13 +82,19 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
   ];
 }
 
-// The card types that are switched off now.
+// The card types that are switched off now. A read that fails means none: the scans must not stop
+// because the table could not be read.
 export async function cardsOff(client: PrismaClient = defaultClient): Promise<Set<string>> {
-  const rows = await systemDb(WHY, client).opsSwitch.findMany({
-    where: { on: true, name: { startsWith: CARD_SWITCH_ROW_PREFIX } },
-    select: { name: true },
-  });
-  return new Set(rows.map((r) => r.name.slice(CARD_SWITCH_ROW_PREFIX.length)));
+  try {
+    const rows = await systemDb(WHY, client).opsSwitch.findMany({
+      where: { on: true, name: { startsWith: CARD_SWITCH_ROW_PREFIX } },
+      select: { name: true },
+    });
+    return new Set(rows.map((r) => r.name.slice(CARD_SWITCH_ROW_PREFIX.length)));
+  } catch (error) {
+    log.warn("Card switches: read failed", { error: String(error) });
+    return new Set();
+  }
 }
 
 export const opsCodeOf = (id: string): string => id.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
