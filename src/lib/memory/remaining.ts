@@ -23,7 +23,8 @@ export async function stillThere(
   const db = scopedFor(userId, client);
   const [learned, told, messages, record] = await Promise.all([
     db.userFacts.count({ where: { source: { not: FORGOTTEN } } }),
-    db.janePreferences.count(),
+    // Not the system's own row (the numbers kept for Claude), which is rewritten right after a delete.
+    db.janePreferences.count({ where: { kind: { not: "system" } } }),
     db.janeMessages.count({ where: { kind: { in: ["user", "reply"] } } }),
     countRecordFacts(userId, { client }),
   ]);
