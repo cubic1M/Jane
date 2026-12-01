@@ -144,7 +144,7 @@ describe("bankFeesYear", () => {
     };
     const lines = [
       annual,
-      fee("2026-09-04", -5_000, "BANK_FEES_OTHER_BANK_FEES"),
+      { ...fee("2026-09-04", -5_000, "BANK_FEES_OTHER_BANK_FEES"), description: "FEE REVERSAL" },
       fee("2026-09-10", 1_200),
       fee("2026-09-20", 1_200),
     ];

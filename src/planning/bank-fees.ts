@@ -36,14 +36,29 @@ export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents
   );
 }
 
-// A fee the bank itself charged, of the bank-fee categories.
-export function isBankFee(t: Pick<FeeTx, "description" | "pfc" | "onCash">): boolean {
+// A fee charged, of the bank-fee categories, whichever account it is on.
+function isCharged(t: Pick<FeeTx, "description" | "pfc">): boolean {
   return (
     BANK_FEE_CATEGORIES.includes(t.pfc as never) &&
     !PROCESSOR_FEE_PAYEE.test(t.description) &&
     // A pay advance app's tip is the advance's cost (costly borrowing), not a bank fee.
-    !PAY_APP_NAMES.test(t.description) &&
-    !(t.onCash && t.pfc === "BANK_FEES_LATE_FEES")
+    !PAY_APP_NAMES.test(t.description)
+  );
+}
+
+// A fee the bank itself charged, of the bank-fee categories.
+export function isBankFee(t: Pick<FeeTx, "description" | "pfc" | "onCash">): boolean {
+  return isCharged(t) && !(t.onCash && t.pfc === "BANK_FEES_LATE_FEES");
+}
+
+// Every credit set against exactly one fee, once, over ALL the fees charged: the late-fee card, the
+// bank-fees card, the report's finding and the fee list each read their own fees from this one allocation,
+// so a credit never comes off two cards (walker 12-01: $10 back on a $12 service fee came off the late
+// fee on one card and the service fee on the other). Each row: the fee, its credits, what it still owes.
+export function allocateFeeCredits<T extends FeeTx>(transactions: readonly T[]) {
+  return netFeeCredits(
+    transactions.filter((t) => t.amountCents > 0 && isCharged(t)),
+    transactions.filter(givesFeeBack),
   );
 }
 // What kind of fee a line is, in words: the chat's answer and the fee list say it alike.
@@ -103,10 +118,7 @@ export function bankFeesByAccount(
   // a year in one bank's layout and $34 in another, gate B). A fee given back whole is not paid; a part
   // credit comes off the oldest fee still owing; a credit no fee can take is no fee's refund (walker
   // 12-01: a February credit cancelled an unpaid November fee).
-  const net = netFeeCredits(
-    transactions.filter((t) => t.amountCents > 0 && isBankFee(t)),
-    transactions.filter(givesFeeBack),
-  ).filter((x) => x.leftCents > 0);
+  const net = allocateFeeCredits(transactions).filter((x) => x.leftCents > 0 && isBankFee(x.fee));
   const fees = net.map((x) => x.fee);
   const unpaired = net.flatMap((x) => x.credits);
   return [...new Set(fees.map((t) => t.accountId))].sort().flatMap((account) => {

@@ -43,6 +43,18 @@ export const FEE_REFUND_WORDS = new RegExp(
   `\\b(?:${BANK_FEE_KINDS})\\b.*\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b|\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b.*\\b(?:${BANK_FEE_KINDS})\\b|^\\W*(?:fees?\\s+(?:${FEE_GIVEN_BACK})|(?:${FEE_GIVEN_BACK})\\s+(?:of\\s+)?fees?)(?:\\s+[\\d/#*.-]+)*\\W*$`,
   "i",
 );
+// The fee kind a credit's words name, for a credit a bank files under other bank fees ("LATE FEE REVERSAL"):
+// it is set against a fee of that kind first, and a late, overdraft, NSF, ATM, foreign or cash-advance
+// credit only against that kind. Service, maintenance and annual wording is other bank fees (a preference).
+export const FEE_WORD_KINDS: readonly (readonly [RegExp, PfcDetailed])[] = [
+  [/\blate\b/i, "BANK_FEES_LATE_FEES"],
+  [/\b(?:overdraft|od fee)/i, "BANK_FEES_OVERDRAFT_FEES"],
+  [/\b(?:nsf|insufficient|returned item)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],
+  [/\batm\b/i, "BANK_FEES_ATM_FEES"],
+  [/\bforeign\b/i, "BANK_FEES_FOREIGN_TRANSACTION_FEES"],
+  [/\bcash advance\b/i, "BANK_FEES_CASH_ADVANCE"],
+  [/\b(?:maintenance|service|annual)\b/i, "BANK_FEES_OTHER_BANK_FEES"],
+];
 export const BANK_FEE_CATEGORIES: readonly PfcDetailed[] = [
   "BANK_FEES_ATM_FEES",
   "BANK_FEES_CASH_ADVANCE",

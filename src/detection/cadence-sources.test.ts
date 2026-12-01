@@ -184,3 +184,41 @@ describe("a 14-day plan with a late charge is still 26 a year", () => {
     });
   }
 });
+
+// Walker 12-01 on 192ff5a, flag 2: the median gap decides, not one late or skipped charge.
+describe("a 14-day plan with a slip or a skipped charge is still 26 a year", () => {
+  const CASES = [
+    {
+      name: "$50, the last charge two days late",
+      cents: 5_000,
+      gaps: [16, 14, 14, 14, 14, 14],
+      year: 130_000,
+    },
+    {
+      name: "$800, one two-day slip",
+      cents: 80_000,
+      gaps: [14, 14, 14, 16, 12, 14, 14],
+      year: 2_080_000,
+    },
+    {
+      name: "$50, one charge skipped",
+      cents: 5_000,
+      gaps: [14, 14, 14, 28, 14, 14],
+      year: 130_000,
+    },
+  ];
+  for (const c of CASES) {
+    it(`bank: ${c.name} is $${c.year / 100}`, () => {
+      const data = person("bank", "BIWEEKLY", daysOf(c.gaps, 24), [c.cents]);
+      const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+      expect(row!.annualCostCents).toBe(c.year);
+      const cards = detect(data).filter((x) => x.type === "subscription_review");
+      expect(cards[0]!.amountCents).toBe(c.year);
+    });
+  }
+  it("found: $50, the last charge two days late is $1,300.00", () => {
+    const data = person("found", "BIWEEKLY", daysOf([16, 14, 14, 14, 14, 14], 24), [5_000]);
+    const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+    expect(row!.annualCostCents).toBe(130_000);
+  });
+});
