@@ -155,6 +155,7 @@ describe("taxRuleDetectors", () => {
     expect(toldNeedsOf(STUDENT_RULE).sort()).toEqual([
       "enrollment",
       "filing_status",
+      "first_visa_year",
       "tax_residency",
     ]);
     const [detector] = taxRuleDetectors({ rules: [STUDENT_RULE] });

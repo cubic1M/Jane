@@ -1,5 +1,6 @@
 import { CHILD_CREDIT_LINE, CREDIT_LINES, type CreditLine, type CreditLineId } from "./catalogue";
 import type { FederalParams } from "@/config/tax-params";
+import { taxFactSpec } from "@/config/tax-facts";
 import type { AmountResult, RuleResult } from "./rule";
 import { repriceEducation } from "./rules/education";
 
@@ -37,9 +38,34 @@ export type PlacedCredits = Readonly<{
   unplaced: readonly string[];
 }>;
 
+// A credit with no sign it could apply to this person: Jane has seen no education payment and been told
+// no student fact, so there is nothing to price (a family, a freelancer, a borrower). Not counted
+// anywhere; the Taxes page folds it as "doesn't fit so far".
+const NO_SIGN: Readonly<Record<string, (r: RuleResult) => boolean>> = {
+  aotc: noSignOfEducation,
+  llc: noSignOfEducation,
+};
+
+function noSignOfEducation(r: RuleResult): boolean {
+  return (
+    r.outcome === "unknown" &&
+    r.missing.some((m) => m.key === "edu.qualified_expenses_paid") &&
+    !r.read.some((f) => f.key === "person.half_time" && f.value !== null && f.value !== undefined)
+  );
+}
+
+export const hasNoSign = (r: RuleResult): boolean => NO_SIGN[r.ruleId]?.(r) === true;
+
+// Whether a "can't tell yet" verdict is one the person can settle today: some fact it waits for can be
+// asked, and there is a sign it could apply. Without that it shows no amount and adds nothing to
+// "could change by up to" (a fact nobody asks would keep an amount on the page forever).
+export const worthAsking = (r: RuleResult): boolean =>
+  r.outcome !== "unknown" || (!hasNoSign(r) && r.missing.some((m) => taxFactSpec(m.key).askable));
+
 // What a rule's credit is at an end.
 export function creditAt(r: RuleResult, end: CreditEnd): number {
   if (!r.amount || r.outcome === "no") return 0;
+  if (!worthAsking(r)) return 0;
   if (end === "sure") return r.outcome === "yes" ? r.amount.lowCents : 0;
   return r.amount.highCents;
 }

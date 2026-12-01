@@ -32,6 +32,7 @@ const result = (
     refundable: number;
     nonrefundable: number;
     claimant: RuleResult["claimant"];
+    missing: RuleResult["missing"];
   }> = {},
 ): RuleResult => {
   const high = o.high ?? $(1_000);
@@ -43,7 +44,7 @@ const result = (
     claimant: o.claimant ?? "self",
     outcome: o.outcome ?? "yes",
     failed: null,
-    missing: [],
+    missing: o.missing ?? [],
     read: [],
     amount: {
       figure: figureOf(`credit.${ruleId}`, high, "test"),
@@ -180,7 +181,13 @@ describe("rule credits in the estimate", () => {
     const e = estimateTaxes(
       person(30_000, {
         ruleResults: [
-          result("t.edu", "credit_nonrefundable", { outcome: "unknown", low: 0, high: $(1_000) }),
+          result("t.edu", "credit_nonrefundable", {
+            outcome: "unknown",
+            low: 0,
+            high: $(1_000),
+            // Something the person can be asked: a fact nobody asks adds nothing to the range.
+            missing: [{ key: "filing.status", member: "self" }],
+          }),
         ],
       }),
     );

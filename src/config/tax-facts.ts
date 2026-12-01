@@ -47,9 +47,14 @@ export const TAX_FACT_SPECS = [
     sensitive: true,
     askable: true,
   }),
+  // Askable since 2026-12-01 (it was asked nowhere, so a student-visa credit stayed "can't tell yet"
+  // forever). A student is an exempt individual (not counted as a resident by the days test) unless
+  // exempt "for any part of more than 5 calendar years": IRS Publication 519 (2025), chapter 1,
+  // "Students", https://www.irs.gov/publications/p519, tax year 2025 edition, read 2026-12-01.
   spec("residency.first_visa_year", "number", "The year you first came to the US on a visa", {
     yearScoped: false,
     sensitive: true,
+    askable: true,
   }),
   spec("residency.visa_class", "choice", "Your visa class", {
     choices: ["F", "J", "M", "Q", "other"],

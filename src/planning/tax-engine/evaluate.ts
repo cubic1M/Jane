@@ -37,6 +37,10 @@ export type EvaluateOptions = Readonly<{
   magiCents: Figure;
   earnedCents: Figure;
   taxBeforeCreditsCents: Figure;
+  // What the estimate itself counts for each rule credit (rule id to cents), when the figures come
+  // from an estimate (src/lib/tax-rule-figures.ts). The rules never read it: the cards do, so a
+  // card's worth is the estimate's own number, never the rule's maximum. Absent: the rule's amount.
+  creditWorthCents?: Readonly<Record<string, number>>;
 }>;
 
 // A copy of the facts that remembers which were asked for, to catch a rule reading a fact it did

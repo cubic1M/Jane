@@ -27,7 +27,12 @@ import { cachedCopy } from "@/lib/read-cache";
 import { loadTaxTags } from "@/lib/tax-organizer";
 import { loadWorkingProfile } from "@/lib/tax-profile";
 import { ADDITIONAL_STANDARD_AGE, federalParams } from "@/config/tax-params";
-import { estimateTaxes, type EstimateInput, type TaxEstimate } from "@/planning/tax-estimate";
+import {
+  creditWorths,
+  estimateTaxes,
+  type EstimateInput,
+  type TaxEstimate,
+} from "@/planning/tax-estimate";
 import { deductibleMortgageInterest } from "@/planning/home-taxes";
 import { perPaycheckEffect, type W4Step } from "@/planning/withholding";
 import { homeOfficeDeduction, mileageFigure } from "@/planning/self-employed";
@@ -1065,7 +1070,12 @@ async function loadTaxEstimateFrom(
     input,
     // What the credit rules price on (the first pass, before any credit): the scan prices their cards
     // on the same figures the estimate used (src/lib/tax-rule-figures.ts).
-    ruleFigures: firstPassFigures(noCredits, input),
+    ruleFigures: {
+      ...firstPassFigures(noCredits, input),
+      // The estimate's own number for each credit (everything that might apply, at its high end, when
+      // that differs from what is counted), so a card never promises more than the estimate gives.
+      creditWorthCents: creditWorths(input, base),
+    },
     residency,
     paychecks: {
       count: paychecks.filter((t) => t.date <= today).length,
