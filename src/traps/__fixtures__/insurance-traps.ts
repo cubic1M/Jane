@@ -55,7 +55,10 @@ const RAW: Readonly<Record<string, MadeSet>> = {
       ),
     ],
     silent: [
-      built("A driver who pays GEICO", "a premium in the charges", () => onCover(undefined)),
+      built("A driver who pays GEICO", "fuel stops and a premium in the charges", () => ({
+        ...onCover(undefined),
+        transactions: [...driver().transactions!, ...onCover(undefined).transactions!],
+      })),
       built("Two fuel stops", "under the signs of a car it needs", () => ({
         accounts: [CHECK],
         transactions: monthly("chk", R.autoCoverMinCarSigns - 1, 4_500, "SHELL OIL 5741", GAS, 3),
@@ -197,6 +200,13 @@ const RAW: Readonly<Record<string, MadeSet>> = {
           ],
         }),
       ),
+      built("Health care insurance, slash-separated", "named in words only, with a slash", () => ({
+        accounts: [CHECK],
+        transactions: [
+          ...paychecks("chk", 400_000),
+          ...monthly("chk", 8, 45_000, "ACME HEALTHCARE/INSURANCE", null, 4),
+        ],
+      })),
       built("A salaried worker on a marketplace plan", "buys a health plan while employed", () => ({
         accounts: [CHECK],
         transactions: [...paychecks("chk", 400_000), ...premiumsOf("BLUE CROSS PREMIUM", 45_000)],
