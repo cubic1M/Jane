@@ -304,4 +304,22 @@ describe("kind words touch the noun, deposits stay deposits, 'for' reaches far, 
         `source ${i}`,
       ).toEqual([3_400]);
   });
+  it("an account reference after 'for' ends the phrase; a number before the item is skipped", () => {
+    for (const i of [0, 1, 2]) {
+      expect(
+        left([
+          fee("OVERDRAFT FEE", 3_400),
+          credit("OVERDRAFT FEE REFUND FOR ACCT ABC123", 3_400, i),
+        ]),
+        `acct ${i}`,
+      ).toEqual([0]);
+      expect(
+        left([
+          fee("OVERDRAFT FEE", 3_400),
+          credit("OVERDRAFT FEE REFUND FOR 2025 TUITION", 3_400, i),
+        ]),
+        `year ${i}`,
+      ).toEqual([3_400]);
+    }
+  });
 });

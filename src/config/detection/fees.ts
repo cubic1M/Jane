@@ -143,6 +143,19 @@ export const NOT_A_BANK_SUBJECT: ReadonlySet<string> = new Set([
   "paypal",
   "membership",
 ]);
+// Words that begin an account's or card's own reference ("FOR ACCT ABC123", "FOR CARD ENDING 4410"): what
+// follows them is an identifier, never what was refunded.
+export const ACCOUNT_MARKER_WORDS: ReadonlySet<string> = new Set([
+  "acct",
+  "account",
+  "accounts",
+  "card",
+  "cards",
+  "ref",
+  "no",
+  "checking",
+  "savings",
+]);
 export const SUBJECT_STOP_WORDS: ReadonlySet<string> = new Set([
   "checking",
   "savings",

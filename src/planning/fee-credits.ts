@@ -1,4 +1,5 @@
 import {
+  ACCOUNT_MARKER_WORDS,
   BANK_FEE_KIND_WORDS,
   FEE_CONNECTORS,
   FEE_NOUNS,
@@ -152,9 +153,17 @@ export function refundSubject(description: string | undefined): string[] {
     if (words[k] !== "for") continue;
     // Whatever "for" names that is no bank-fee kind or number is what was refunded ("FEE REFUND FOR SHIPPING",
     // "OVERDRAFT FEE REFUND ISSUED FOR TUITION").
-    // An account or street word is skipped ("FOR ACCT 1234" names nothing; "FOR STREET PARKING" names parking).
-    const w = words.slice(k + 1).find((x) => !FEE_CONNECTORS.has(x) && !SUBJECT_STOP_WORDS.has(x));
-    if (w && !BANK_FEE_KIND_WORDS.has(w) && !/^[0-9]+$/.test(w)) found.add(w);
+    // After "for": numbers and connectors are skipped, an account marker ends the phrase ("FOR ACCT ABC123" names
+    // nothing), a street or branch word is skipped ("FOR STREET PARKING" names parking), and the first other
+    // word is what was refunded unless it is a bank-fee kind.
+    for (const w of words.slice(k + 1)) {
+      if (FEE_CONNECTORS.has(w) || /^[0-9]+$/.test(w) || SUBJECT_STOP_WORDS.has(w)) {
+        if (ACCOUNT_MARKER_WORDS.has(w)) break;
+        continue;
+      }
+      if (!BANK_FEE_KIND_WORDS.has(w)) found.add(w);
+      break;
+    }
     break;
   }
   return [...found];
