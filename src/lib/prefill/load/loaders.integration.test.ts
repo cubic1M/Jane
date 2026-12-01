@@ -189,6 +189,21 @@ describe.runIf(url)("the prefill loaders", () => {
       expect(JSON.stringify(found)).not.toContain("help@unreviewedco");
     });
 
+    it("shows a directory cancel page without waiting for a review, as the kit does today (the founder's decision)", async () => {
+      await ownMerchant({
+        key: "cancelurlco",
+        name: "Cancelurlco",
+        cancelUrl: "https://www.cancelurlco.example/cancel",
+      });
+      const found = await loadMerchantContext(
+        { type: "subscription_review", evidence: { ...equinox(), merchant: "Cancelurlco" } },
+        { client },
+      );
+      expect(found.context["merchant.cancelUrl"]).toEqual({
+        value: "https://www.cancelurlco.example/cancel",
+      });
+    });
+
     it("leaves out steps it cannot name a source for, and a company it does not know", async () => {
       const found = await loadMerchantContext(
         {
@@ -455,6 +470,45 @@ describe.runIf(url)("the prefill loaders", () => {
       });
       expect(after!.sheet.blanks.find((b) => b.id === "holder")?.source).toBe("account");
       expect(await client.recordFact.count({ where: { userId } })).toBe(0);
+    });
+
+    it("writes a statement-like company name as the company's own name, in the subject and the body", async () => {
+      const userId = await person();
+      const f = await finding(userId, "subscription_review", {
+        ...equinox(),
+        merchant: "SQ *GYM 4821",
+      });
+      const loaded = await open(userId, "cancel-subscription-email", f.id);
+      const message = loaded!.sheet.parts.find((p) => p.kind === "message");
+      if (message?.kind !== "message") throw new Error("no message");
+      for (const text of [message.subject, message.body, loaded!.sheet.text]) {
+        expect(text).not.toMatch(/SQ|\*|4821/);
+      }
+      expect(message.subject).toMatch(/Please cancel my .*Gym.* subscription/);
+    });
+
+    it("is a sample person only when every bank is the demo bank: one demo and one real is real", async () => {
+      const item = (userId: string, demo: boolean) =>
+        client.plaidItem.create({
+          data: {
+            userId,
+            plaidItemId: `${demo ? "demo-" : "item-"}${crypto.randomUUID()}`,
+            accessTokenEncrypted: "x",
+          },
+        });
+      const kinds: [string, boolean[], boolean][] = [
+        ["only the demo bank", [true], true],
+        ["a demo bank and a real one", [true, false], false],
+        ["a real bank", [false], false],
+      ];
+      for (const [, banks, sample] of kinds) {
+        const userId = await person();
+        for (const demo of banks) await item(userId, demo);
+        const f = await finding(userId, "subscription_review", equinox());
+        const loaded = await open(userId, "cancel-subscription-email", f.id);
+        expect(loaded?.sample).toBe(sample);
+        expect(loaded?.canStore).toBe(!sample);
+      }
     });
 
     it("builds a sample person's sheet from their sample data and reads no record", async () => {
