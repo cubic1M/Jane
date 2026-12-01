@@ -49,6 +49,28 @@ describe.runIf(url)("inactive cleanup against a real database", () => {
     await client.$disconnect();
   });
 
+  it("removes an old Robinhood connection of someone who has been away, and records ids only", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const quiet = await person("rh-quiet", 55);
+    const connection = await client.robinhoodConnection.create({
+      data: { userId: quiet, secretsEncrypted: "sealed", clientId: "old-client" },
+    });
+    const send = vi.fn();
+    const remove = vi.fn();
+    await runInactiveCleanup({ client, now: NOW, send, remove, userIds: [quiet] });
+    const weekLater = new Date(NOW.getTime() + 7 * DAY);
+    await runInactiveCleanup({ client, now: weekLater, send, remove, userIds: [quiet] });
+    expect(await client.robinhoodConnection.count({ where: { id: connection.id } })).toBe(0);
+    const audit = await client.auditLog.findFirst({
+      where: { event: "robinhood_disconnected", targetId: connection.id },
+    });
+    expect(audit?.metadata).toMatchObject({
+      user_id: quiet,
+      reason: "inactive",
+      ended_at_robinhood: false,
+    });
+  });
+
   it("leaves alone someone who only chats, or only opens pages", async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const chats = await person("chats", 55);
