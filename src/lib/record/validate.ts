@@ -26,14 +26,22 @@ export function digitCount(text: string): number {
 export const hasTooManyDigits = (text: string): boolean =>
   digitCount(text) >= RECORD_LIMITS.digitsRefusedFrom;
 
-// Letters (any script), marks, and the three marks a name uses: . ' - (and the curly apostrophe).
-const NAME_CHARS = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
+// Letters (any script), marks, and the punctuation real names use: . ' (and the curly apostrophe) - , and
+// the middle dot (Ayşe·Gül). Digits and control characters are not in it.
+const NAME_CHARS = /^[\p{L}\p{M}][\p{L}\p{M} .'’\-,·]*$/u;
+// Characters that draw nothing: zero-width spaces and joiners, bidi marks, the soft hyphen, the
+// combining grapheme joiner (U+034F) and the Hangul and Halfwidth fillers (U+115F, U+1160, U+3164,
+// U+FFA0): Unicode's Default_Ignorable_Code_Point. A name holding one is refused, so a name that
+// renders as nothing, or reads differently from what was checked, cannot be stored.
+const HIDDEN = /\p{Default_Ignorable_Code_Point}/u;
 
 function checkName(raw: string): Checked {
   const value = raw.trim().replace(/\s+/g, " ");
   const { nameMinChars, nameMaxChars, nameMaxWords } = RECORD_LIMITS;
   if (value.length < nameMinChars || value.length > nameMaxChars) return fail("name");
-  if (!NAME_CHARS.test(value)) return fail("name");
+  if (HIDDEN.test(value) || !NAME_CHARS.test(value)) return fail("name");
+  // At least two letters you can see, so a name of only dots, dashes and marks is not a name.
+  if ((value.match(/\p{L}/gu) ?? []).length < nameMinChars) return fail("name");
   if (value.split(" ").length > nameMaxWords) return fail("name");
   return { ok: true, value };
 }
@@ -65,7 +73,15 @@ export function checkRecordValue(
   { choices = [] }: { choices?: readonly string[] } = {},
 ): Checked {
   if (typeof raw !== "string") return fail(type);
-  if (hasTooManyDigits(raw)) return fail("digits");
+  if (type === "email") {
+    // A number pasted into the box is not an address: refused for its digits. An address is refused
+    // for digits only when it holds a run of emailDigitRunRefusedFrom or more in a row (a card or an
+    // account number as the name before the @); user12345678@school.edu is an ordinary address.
+    const text = raw.normalize("NFKC");
+    const addressShaped = /^[^\s@]+@[^\s@]+$/.test(text.trim());
+    const run = new RegExp(`\\p{Nd}{${RECORD_LIMITS.emailDigitRunRefusedFrom},}`, "u");
+    if (addressShaped ? run.test(text) : hasTooManyDigits(raw)) return fail("digits");
+  } else if (hasTooManyDigits(raw)) return fail("digits");
   if (type === "name") return checkName(raw);
   if (type === "email") return checkEmail(raw);
   return choices.includes(raw) ? { ok: true, value: raw } : fail("choice");

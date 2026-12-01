@@ -206,6 +206,13 @@ async function merchantIsSensitive(
   return sensitiveCategory(text) !== null || sensitiveCategory(plain) !== null;
 }
 
+// LOCK ORDER. A write reads the person's own linked banks (subjectKnown) BEFORE it takes the record
+// lock, and inside the lock it takes no row lock on any other table (the bank re-check below is a
+// plain read). The bank replacement (src/lib/plaid/replace.ts) takes link, account and transaction
+// row locks first and the record lock last (moveBankFactsIn). So the two never wait on each other in
+// a circle: the order is always the other tables' rows, then the record lock, then record_facts
+// rows, and this write and the forget (forget.ts) only ever take the last two.
+//
 // Saves one fact, replacing the person's earlier value for the same fact, subject and origin.
 // Refuses (never throws) for a key not in the registry, a subject that does not fit, a value the
 // rules do not allow, a merchant in a sensitive category, a sample or trial person, and a person
@@ -264,6 +271,18 @@ export async function writeRecordFact(
     async (tx) => {
       // One write at a time per person, so two at once cannot both pass the cap.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${recordLockKey(userId)}, 0))`;
+      // A bank link replaced by a full-history link (src/lib/plaid/replace.ts) moves its facts to the
+      // new link in its own commit, under this same lock. A write that waited for that commit finds
+      // the link replaced and is refused (the next tap lands on the new link) instead of leaving a
+      // row on a link that is about to be removed. A plain read: no row lock, so it cannot join a
+      // lock cycle.
+      if (input.subject.kind === "bank") {
+        const live = await tx.plaidItem.findFirst({
+          where: { id: input.subject.key, userId, status: { notIn: ["replaced", "replacing"] } },
+          select: { id: true },
+        });
+        if (!live) return "subject" as const;
+      }
       const where = { userId, subjectKind: spec.subject, subjectKey, key, origin };
       const held = await tx.recordFact.findFirst({ where, select: { id: true } });
       const data = {
@@ -296,6 +315,6 @@ export async function writeRecordFact(
     },
     client,
   ).catch(failed);
-  if (result === "cap") return refuse("cap");
+  if (result === "cap" || result === "subject") return refuse(result);
   return { ok: true, outcome: result };
 }

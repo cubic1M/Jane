@@ -67,8 +67,14 @@ describe("the 8-digit rule", () => {
     expect(refused("email", "a@b.com\r\nBcc: x@y.com")).toBe("email");
   });
 
-  it("refuses an email whose address carries 8 digits", () => {
-    expect(refused("email", "user12345678@example.com")).toBe("digits");
+  it("an ordinary address with 8 digits in it is accepted; a card or account number in it is not", () => {
+    expect(checkRecordValue("email", "user12345678@school.edu").ok).toBe(true);
+    expect(checkRecordValue("email", "priya.raman2026@a1234567890.example").ok).toBe(true);
+    expect(refused("email", "4111111111111111@example.com")).toBe("digits");
+    expect(refused("email", "x.123456789012@example.com")).toBe("digits");
+    // A number pasted into the email box says "digits", not "not an address".
+    expect(refused("email", "4111 1111 1111 1111")).toBe("digits");
+    expect(refused("email", "021000021")).toBe("digits");
   });
 });
 
@@ -80,6 +86,10 @@ describe("a name", () => {
       "Jose  Garcia",
       "Dr. A. Li",
       "Zoë Çelik",
+      "Smith, Jr.",
+      "Ayşe·Gül Demir",
+      "Nguyễn Thị Hương",
+      "Dr. Ana María de la Cruz-O’Brien, PhD",
     ]) {
       const result = checkRecordValue("name", name);
       expect(result).toEqual({ ok: true, value: name.trim().replace(/\s+/g, " ") });
@@ -88,6 +98,17 @@ describe("a name", () => {
       ok: true,
       value: "Priya Raman",
     });
+  });
+
+  it("refuses a name that renders as nothing, or has hidden characters", () => {
+    // Hangul fillers (U+3164, U+115F, U+FFA0) and U+034F are Default_Ignorable_Code_Point.
+    expect(refused("name", "\u3164\u3164")).toBe("name");
+    expect(refused("name", "\u115F\u115F\u115F")).toBe("name");
+    expect(refused("name", "A\u034F\u034F")).toBe("name");
+    expect(refused("name", "Pri\u200Dya")).toBe("name");
+    // Only dots and dashes, or one letter among them, is not a name.
+    expect(refused("name", "..")).toBe("name");
+    expect(refused("name", "A.-")).toBe("name");
   });
 
   it("refuses digits, symbols, one letter and 81 characters", () => {

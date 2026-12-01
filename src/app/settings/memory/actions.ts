@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { correctFact, forgetEverything, forgetFact, MemoryError } from "@/lib/memory/facts";
+import { log } from "@/lib/log";
+import { stillThere, stillThereSentence } from "@/lib/memory/remaining";
+import { RecordStoreError } from "@/lib/record/subject";
 import { requireUser } from "@/lib/session";
 
 // "What Jane knows about you" (/settings/memory): correcting or forgetting one fact, or all of
@@ -32,11 +35,28 @@ export async function forgetMemoryFact(formData: FormData): Promise<void> {
   revalidatePath("/settings/memory");
 }
 
-// Only with the box ticked: it can't be undone.
-export async function forgetAllMemory(formData: FormData): Promise<void> {
+// Only with the box ticked: it can't be undone. When it fails part-way the person is told what is
+// still there (counts only), never "done".
+export type DeleteAllResult = { ok: boolean; message: string };
+export type DeleteAllState = DeleteAllResult | null;
+
+export async function forgetAllMemory(
+  _previous: DeleteAllState,
+  formData: FormData,
+): Promise<DeleteAllResult> {
   const user = await requireUser();
-  if (formData.get("confirm") !== "yes") return;
-  await forgetEverything(user.id);
+  if (formData.get("confirm") !== "yes") return { ok: false, message: "Tick the box first." };
+  try {
+    await forgetEverything(user.id);
+  } catch (error) {
+    log.error("Delete all memory failed", {
+      code: error instanceof RecordStoreError ? error.code : "unknown",
+      name: error instanceof Error ? error.name : "unknown",
+    });
+    const left = await stillThere(user.id).catch(() => null);
+    return { ok: false, message: stillThereSentence(left) };
+  }
   revalidatePath("/settings/memory");
   revalidatePath("/chat");
+  return { ok: true, message: "All of it is deleted." };
 }

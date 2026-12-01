@@ -116,6 +116,10 @@ const RECORD_CALLERS: Record<string, { calls: number; why: string }> = {
     why: "deletePreference (keys that copy the told fact)",
   },
   "lib/plaid/remove.ts": { calls: 1, why: "removePlaidItem (rows about that bank)" },
+  "app/settings/memory/record-actions.ts": {
+    calls: 1,
+    why: "the Forget button on What Jane knows (one fact of the signed-in person, by its row's id)",
+  },
 };
 
 describe("every delete of what Jane keeps to fill things in", () => {
@@ -202,6 +206,7 @@ describe("every delete of what Jane keeps to fill things in", () => {
       "lib/record/store.ts": "the writer and the reader",
       "lib/record/forget.ts": "the one deleter",
       "lib/record/rekey.ts": "moves a replaced bank's rows",
+      "lib/record/list.ts": "reads the person's own rows for What Jane knows",
       "lib/record/subject.ts": "names the lock every write and forget takes",
       "lib/db-scoped.ts": "the scoped helper",
       "lib/evidence/orphans.ts": "picks the people the nightly sweep looks at",
