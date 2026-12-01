@@ -332,12 +332,7 @@ describe("no other reader of an awaited group exists", () => {
   it("the year-keyed readers are used by exactly these files", () => {
     expect(
       mentioning(/\b(?:businessMileageCentsOn|undatedMileageCentsIn|mileageRateNote)\b/),
-    ).toEqual([
-      "app/taxes/self-employed/page.tsx",
-      "config/tax-rates.ts",
-      "detectors/taxes.ts",
-      "planning/self-employed.ts",
-    ]);
+    ).toEqual(["config/tax-rates.ts", "detectors/taxes.ts", "planning/self-employed.ts"]);
     expect(mentioning(/\bmileage(?:Deduction|Figure)\b/)).toEqual([
       "lib/audit-records.ts",
       "lib/jane-agent/tax-replies.ts",

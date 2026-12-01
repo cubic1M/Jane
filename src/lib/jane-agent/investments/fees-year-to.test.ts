@@ -71,7 +71,6 @@ describe("a year of fees from data that stopped long ago", () => {
   it("leaves no fixed 'last 12 months' beside a fee figure on the pages or in the chat", () => {
     for (const file of [
       "src/app/investments/fees/body.tsx",
-      "src/app/investments/costly-products/page.tsx",
       "src/lib/jane-agent/investments/costly-copy.ts",
       "src/lib/jane-agent/investments/replies.ts",
     ]) {

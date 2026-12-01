@@ -42,7 +42,7 @@ function coverWords(h: HealthTaxView["hsa"]): string {
 
 // With the cover assumed, what's already over the lower self-only limit, said beside the family
 // figures so a person on self-only cover isn't told they have room they don't.
-export function selfOnlyOver(h: HealthTaxView["hsa"]): string {
+function selfOnlyOver(h: HealthTaxView["hsa"]): string {
   if (!h.coverageAssumed) return "";
   const now = Math.max(0, h.contributedCents - h.selfLimitCents);
   const byDecember = Math.max(0, h.projectedCents - h.selfLimitCents);
