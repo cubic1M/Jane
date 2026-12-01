@@ -989,6 +989,6 @@ export const PRIVATE_COVER_WORDS =
   /\b(?:life|health(?:[\s-]?care)?)\b[\s/-]+(?:insurance|assurance|ins|plan|mutual)\b/i;
 
 // A venue or a car park beside an insurer's name ("METLIFE-STADIUM PARKING", "MET LIFE STADIUM",
-// "LINCOLN FINANCIAL FIELD", "PRUDENTIAL CENTER"): not cover, whatever the separator.
+// "LINCOLN FINANCIAL FIELD"): not cover, whatever the separator.
 export const PRIVATE_COVER_VENUE =
-  /\b(?:stadium|field|arena|center|centre|theat(?:er|re)|parking|garage|tickets?)\b/i;
+  /\b(?:stadium|field|arena|theat(?:er|re)|parking|garage|tickets?)\b/i;

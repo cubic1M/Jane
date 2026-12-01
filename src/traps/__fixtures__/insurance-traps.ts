@@ -230,6 +230,7 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         "ACME HEALTH CARE INSURANCE",
         "KAISER FOUNDATION HEALTH PLAN",
         "SUN LIFE FINANCIAL",
+        "SUN LIFE FINANCIAL PAYMENT CENTER",
         "ACME LIFE MUTUAL",
       ].map((n) =>
         built(
