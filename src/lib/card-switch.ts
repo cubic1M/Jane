@@ -90,7 +90,8 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
       ...rows.map((r) => ({
         id: suggestionCardId(kind),
         no: r.answer === "no",
-        at: r.lastShownAt,
+        // An answer counts from when it was given, an unanswered showing from when it was shown.
+        at: r.answer ? (r.answeredAt ?? r.lastShownAt) : r.lastShownAt,
       })),
     );
   }
@@ -101,14 +102,27 @@ export async function cardFeedback(client: PrismaClient = defaultClient): Promis
       // updatedAt, and must not push older answers out of the window.
       orderBy: { createdAt: "desc" },
       take: CARD_SWITCH_READ_ROWS,
-      select: { status: true, updatedAt: true },
+      select: {
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        decisions: { select: { choice: true, createdAt: true, undoneAt: true } },
+      },
     });
     out.push(
-      ...rows.map((r) => ({
-        id: findingCardId(type),
-        no: r.status === "declined",
-        at: r.updatedAt,
-      })),
+      ...rows.map((r) => {
+        // A "no" counts from when the person said it (the decision), not from a later rewrite of the
+        // finding's text; a finding not answered no counts from when it was made.
+        const said = r.decisions
+          .filter((d) => d.choice === "no" && d.undoneAt === null)
+          .map((d) => d.createdAt);
+        const no = r.status === "declined";
+        return {
+          id: findingCardId(type),
+          no,
+          at: no ? (said.sort((a, b) => b.getTime() - a.getTime())[0] ?? r.updatedAt) : r.createdAt,
+        };
+      }),
     );
   }
   return out;
