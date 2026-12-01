@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { alertError } from "@/lib/error-alerts";
 import { recordRun } from "@/lib/health";
 import { runInvariants } from "@/lib/invariants/nightly";
+import { evaluateCardFlags } from "@/lib/card-switch";
 import { log } from "@/lib/log";
 
 export const maxDuration = 120;
@@ -22,5 +23,8 @@ export async function GET(request: Request) {
       { client: db },
     );
   }
-  return NextResponse.json(summary);
+  // Gate 4 of the findings gates: a card type most people keep answering "no" to is flagged for the team.
+  const cards = await evaluateCardFlags();
+  if (cards.flagged.length > 0) log.warn("Card types flagged", { ids: cards.flagged });
+  return NextResponse.json({ ...summary, cardsFlagged: cards.flagged.length });
 }

@@ -6,8 +6,12 @@ vi.mock("@/lib/health", () => ({
 }));
 vi.mock("@/lib/error-alerts", () => ({ alertError: vi.fn(async () => true) }));
 vi.mock("@/lib/invariants/nightly", () => ({ runInvariants: vi.fn() }));
+vi.mock("@/lib/card-switch", () => ({
+  evaluateCardFlags: vi.fn(async () => ({ flagged: [], checked: 0 })),
+}));
 
 import { alertError } from "@/lib/error-alerts";
+import { evaluateCardFlags } from "@/lib/card-switch";
 import { recordRun } from "@/lib/health";
 import { runInvariants } from "@/lib/invariants/nightly";
 import { GET } from "./route";
@@ -37,7 +41,7 @@ describe("GET /api/cron/invariants", () => {
     vi.mocked(runInvariants).mockResolvedValue(summary([]));
     const response = await call("Bearer cron-secret");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ people: 2, broken: [] });
+    expect(await response.json()).toEqual({ people: 2, broken: [], cardsFlagged: 0 });
     expect(recordRun).toHaveBeenCalledWith("invariants", expect.any(Function));
     expect(alertError).not.toHaveBeenCalled();
   });
@@ -49,5 +53,15 @@ describe("GET /api/cron/invariants", () => {
       { message: "Nightly invariants: negativeSaving", path: "/api/cron/invariants" },
       expect.anything(),
     );
+  });
+
+  it("runs the card flag check after the invariants and counts what it flagged", async () => {
+    vi.mocked(runInvariants).mockResolvedValue(summary([]));
+    vi.mocked(evaluateCardFlags).mockResolvedValueOnce({
+      flagged: ["finding:trial_conversion"],
+      checked: 3,
+    });
+    const response = await call("Bearer cron-secret");
+    expect(await response.json()).toEqual({ people: 2, broken: [], cardsFlagged: 1 });
   });
 });

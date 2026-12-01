@@ -11,6 +11,8 @@ import {
   checkSuggestions,
   savesMoreThanTheyPay,
 } from "@/detectors/check";
+import { isSilent, suggestionCardId } from "@/config/card-status";
+import { cardsOff, holdBack } from "@/lib/card-switch";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
@@ -135,7 +137,14 @@ async function detectForWork(
       now,
     });
   }
-  return { suggestions: forTheBeta(kept), advice, today: input.today, profile, input };
+  // Silent first, and held back by hand (gate 4): a card type registered as silent, or held back by a
+  // person's row, is computed (and counted if silent) but not offered.
+  const live = await holdBack(kept, suggestionCardId, await cardsOff(client), {
+    client,
+    now,
+    userId,
+  });
+  return { suggestions: forTheBeta(live), advice, today: input.today, profile, input };
 }
 
 // A suggestion the report has one finding for says the report's % for it: its own, kept inside
@@ -578,13 +587,21 @@ export async function offeredToday(
     orderBy: { selectedOn: "desc" },
     select: { selectedOn: true },
   });
+  // A card type held back by hand, or registered silent, is not offered even if tonight's
+  // scan chose it before the switch (gate 4).
+  const off = await cardsOff(client);
   const rows = (
     latest?.selectedOn
       ? await db.suggestions.findMany({
           where: { status: "selected", selectedOn: latest.selectedOn },
         })
       : []
-  ).sort((a, b) => byRank({ ...a, id: a.key }, { ...b, id: b.key }));
+  )
+    .filter((r) => {
+      const id = suggestionCardId(r);
+      return !off.has(id) && !isSilent(id);
+    })
+    .sort((a, b) => byRank({ ...a, id: a.key }, { ...b, id: b.key }));
   // An idea's buttons are those of the suggestions it combines.
   const partKeys = rows.filter((r) => isIdea(r.key)).flatMap((r) => partsOfIdea(r.key));
   const parts =
