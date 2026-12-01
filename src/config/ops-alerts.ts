@@ -36,7 +36,10 @@ export const OPS_EVENT_KINDS = {
   // The nightly sweep could not remove what a person told Jane about a merchant or bank that is gone
   // (src/lib/evidence/orphans.ts): their rows stay until it works. One event per person that failed,
   // so the count in the email is how many.
-  record_sweep_failed: { label: "told-about merchants or banks that could not be cleaned up", urgent: true },
+  record_sweep_failed: {
+    label: "told-about merchants or banks that could not be cleaned up",
+    urgent: true,
+  },
   // A card whose claim failed its own check (src/detection/check.ts, src/detectors/check.ts) was held
   // back, not shown. The code is the card type. A count that grows means a detector is wrong.
   card_check_failed: { label: "cards held back by their own check", urgent: false },
