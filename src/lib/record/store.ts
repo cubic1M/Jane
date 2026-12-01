@@ -29,7 +29,7 @@ import { todayOf } from "@/lib/today";
 // (prefill system). One interface: read with what the person told beating what came from their
 // account, and a write that REPLACES the one row in place, so a corrected value leaves no old copy
 // in the table or the export. Sample and trial people write nothing. Values are checked by
-// src/lib/record/validate.ts; rows are removed by src/lib/record/forget.ts (a later PR).
+// src/lib/record/validate.ts; rows are removed by src/lib/record/forget.ts.
 
 type Options = { client?: PrismaClient; now?: Date };
 

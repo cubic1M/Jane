@@ -289,6 +289,11 @@ async function dailyWork(startedAt: number) {
     // Spec step 142: each person's nightly controller run, through the jobs table. Last.
     controller: await step("controller", () => controller(startedAt)),
   };
+  // The orphans job counts the people it could not clean up after and says so itself (an urgent ops
+  // event for the record's part); the night ends as failed too, so the run shows it.
+  if (night.orphans && night.orphans.recordFailed > 0) {
+    failedSteps.push(`orphans (${night.orphans.recordFailed} people's record sweeps failed)`);
+  }
   if (failedSteps.length > 0) throw new Error(`Nightly steps failed: ${failedSteps.join(", ")}`);
   return night;
 }

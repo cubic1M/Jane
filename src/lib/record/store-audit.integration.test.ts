@@ -23,6 +23,7 @@ vi.mock("@/lib/audit", async (importOriginal) => {
 });
 
 import { systemDb } from "@/lib/system-db";
+import { forgetRecordFacts } from "./forget";
 import { writeRecordFact } from "./store";
 
 // What is REALLY written to audit_log when a fact is saved: the row, read back from the table, holds
@@ -73,6 +74,36 @@ describe.runIf(url)("the audit rows of the record's store", () => {
     // The whole row, every column, as the database holds it.
     for (const secret of ["zzdistinctive", "streamflix", "cancel-subscription-email"]) {
       expect(rows[0].text).not.toContain(secret);
+    }
+  });
+
+  it("holds the key and area of a forget, and nothing of the subject or the value", async () => {
+    const user = await client.user.create({
+      data: { email: `record-audit-${crypto.randomUUID()}@example.com` },
+    });
+    try {
+      await writeRecordFact(
+        user.id,
+        {
+          key: "merchant.support_email",
+          subject: { kind: "merchant", key: "zzdistinctivemerchant" },
+          value: "zzdistinctive.help@example.com",
+          origin: "told",
+        },
+        { client },
+      );
+      await forgetRecordFacts(user.id, { subject: "all" }, { client });
+      const rows = await client.$queryRaw<{ event: string; metadata: unknown; text: string }[]>`
+        SELECT event, metadata, row_to_json(audit_log)::text AS text
+        FROM audit_log WHERE actor_id = ${user.id} ORDER BY created_at, id`;
+      expect(rows.map((r) => r.event)).toEqual(["record_fact_saved", "record_fact_forgotten"]);
+      for (const row of rows) {
+        expect(row.metadata).toEqual({ key: "merchant.support_email", area: "merchant" });
+        expect(row.text).not.toContain("zzdistinctive");
+      }
+    } finally {
+      await client.auditLog.deleteMany({ where: { actorId: user.id } });
+      await client.user.delete({ where: { id: user.id } });
     }
   });
 });

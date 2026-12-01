@@ -295,9 +295,10 @@ export type AuditEvent =
   // A sensitive tax fact written to the household record (src/lib/tax-facts/write.ts): its key and
   // where it came from, never its value.
   | "tax_fact_recorded"
-  // A fact kept to fill things in for the person was saved (src/lib/record/): its key
+  // A fact kept to fill things in for the person was saved or forgotten (src/lib/record/): its key
   // and area, never the merchant or bank it is about and never the value.
   | "record_fact_saved"
+  | "record_fact_forgotten"
   // What the tax rule engine found for someone moved (src/lib/tax-findings.ts): the rule, the year and
   // the outcome before and after (yes, unknown, no), never a figure or a fact's value.
   | "tax_finding_changed"

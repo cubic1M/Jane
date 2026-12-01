@@ -88,3 +88,155 @@ describe("every delete of what a person told Jane clears the tax record too", ()
     expect(functionBody(text, "forgetEverything")).toContain("forgetToldRecord(");
   });
 });
+
+// What Jane keeps to fill things in (record_facts, src/lib/record/) has its own doors, scanned the
+// same way: one function deletes its rows, and each door that has to forget them calls it, never
+// swallowing a failure. A new delete, or a new caller, outside these lists is a failing test.
+const RECORD_DELETE =
+  /\brecordFacts?\s*\.\s*(?:delete|deleteMany)\s*\(|DELETE\s+FROM\s+"?record_facts"?/gi;
+const RECORD_DELETERS: Record<string, { deletes: number; why: string }> = {
+  "lib/record/forget.ts": {
+    deletes: 1,
+    why: "forgetRecordFacts, the one function that deletes record_facts rows; it throws on failure",
+  },
+};
+// Who calls the forget (a definition is not a call: the `function` keyword is skipped).
+const RECORD_CALL = /(?<!function\s)\bforgetRecordFacts\s*\(/g;
+const RECORD_CALLERS: Record<string, { calls: number; why: string }> = {
+  "lib/record/forget.ts": {
+    calls: 2,
+    why: "the sweeps (a merchant gone from the data, a bank no longer linked)",
+  },
+  "lib/memory/facts.ts": {
+    calls: 2,
+    why: "forgetFact (keys that copy the told fact) and forgetEverything (everything)",
+  },
+  "lib/jane-agent/preferences.ts": {
+    calls: 1,
+    why: "deletePreference (keys that copy the told fact)",
+  },
+  "lib/plaid/remove.ts": { calls: 1, why: "removePlaidItem (rows about that bank)" },
+};
+
+describe("every delete of what Jane keeps to fill things in", () => {
+  it("only the listed file deletes from record_facts", () => {
+    const found: Record<string, number> = {};
+    for (const file of sources(SRC)) {
+      const count = (readFileSync(file, "utf8").match(RECORD_DELETE) ?? []).length;
+      if (count > 0) found[relative(SRC, file)] = count;
+    }
+    expect(found).toEqual(
+      Object.fromEntries(Object.entries(RECORD_DELETERS).map(([f, k]) => [f, k.deletes])),
+    );
+  });
+
+  it("only the listed files call the forget, as often as listed", () => {
+    const found: Record<string, number> = {};
+    for (const file of sources(SRC)) {
+      const count = (readFileSync(file, "utf8").match(RECORD_CALL) ?? []).length;
+      if (count > 0) found[relative(SRC, file)] = count;
+    }
+    expect(found).toEqual(
+      Object.fromEntries(Object.entries(RECORD_CALLERS).map(([f, k]) => [f, k.calls])),
+    );
+  });
+
+  it("every door wires it, and none swallows a failure", () => {
+    const facts = readFileSync(join(SRC, "lib/memory/facts.ts"), "utf8");
+    expect(functionBody(facts, "forgetEverything")).toContain(
+      'forgetRecordFacts(userId, { subject: "all" }',
+    );
+    // The record's rows go BEFORE the told row: if they fail, the told fact is still there for the
+    // person's retry to find. Done after, a retry finds nothing and the rows stay for good.
+    const fact = functionBody(facts, "forgetFact");
+    expect(fact).toContain("recordKeysFor(");
+    expect(fact.indexOf("forgetRecordFacts(")).toBeGreaterThan(-1);
+    expect(fact.indexOf("forgetRecordFacts(")).toBeLessThan(fact.indexOf("db.transaction("));
+    const prefs = readFileSync(join(SRC, "lib/jane-agent/preferences.ts"), "utf8");
+    const preference = functionBody(prefs, "deletePreference");
+    expect(preference).toContain("recordKeysFor(");
+    expect(preference.indexOf("forgetRecordFacts(")).toBeGreaterThan(-1);
+    expect(preference.indexOf("forgetRecordFacts(")).toBeLessThan(
+      preference.indexOf("db.transaction("),
+    );
+    // A bank's rows go before its item row, so a failure leaves both for the retry.
+    const remove = functionBody(
+      readFileSync(join(SRC, "lib/plaid/remove.ts"), "utf8"),
+      "removePlaidItem",
+    );
+    expect(remove).toContain('subject: { kind: "bank", key: item.id }');
+    expect(remove.indexOf("forgetRecordFacts(")).toBeLessThan(
+      remove.indexOf("plaidItems.deleteMany"),
+    );
+    // The nightly orphans sweep runs the record's sweeps, and the person is counted as failed if they throw.
+    const orphans = readFileSync(join(SRC, "lib/evidence/orphans.ts"), "utf8");
+    const nightly = functionBody(orphans, "removeAllOrphans");
+    expect(nightly).toContain("forgetOrphanedRecordFacts(");
+    // In its own try, so it runs whether or not the other sweep worked, and a failure is an alarm.
+    expect(nightly.match(/\btry \{/g)).toHaveLength(2);
+    expect(nightly).toContain('recordOpsEvent("record_sweep_failed"');
+    // Nothing in the record's own forget swallows an error: the only catch rethrows a plain one.
+    const forget = readFileSync(join(SRC, "lib/record/forget.ts"), "utf8");
+    expect(forget.replaceAll(".catch(failed)", "")).not.toMatch(/\.catch\s*\(|\bcatch\s*[({]/);
+  });
+
+  it("nothing but the store writes record_facts", () => {
+    const writers = sources(SRC)
+      .filter((file) =>
+        /\brecordFacts?\s*\.\s*(?:create|createMany|update|updateMany|upsert)\s*\(/.test(
+          readFileSync(file, "utf8"),
+        ),
+      )
+      .map((file) => relative(SRC, file));
+    // The store writes; rekey.ts moves a replaced bank's rows to its new item id.
+    expect(writers).toEqual(["lib/record/rekey.ts", "lib/record/store.ts"]);
+  });
+
+  // The scans above are text matches and can be walked around: an alias (`const t = tx.recordFact`),
+  // a bracket (`tx["recordFact"]`), a destructured method, a raw TRUNCATE or a quoted schema name. So
+  // the model and the table are named, outside comments, only where they are listed: any other file
+  // that mentions either on a line of code fails, whatever it does with it.
+  it("no other file touches the model or the table, however it spells it", () => {
+    const MENTION = /\.\s*recordFacts?\b|\brecordFacts\s*:|["'`]recordFacts?["'`]|record_facts/;
+    const ALLOWED: Record<string, string> = {
+      "lib/record/store.ts": "the writer and the reader",
+      "lib/record/forget.ts": "the one deleter",
+      "lib/record/rekey.ts": "moves a replaced bank's rows",
+      "lib/record/subject.ts": "names the lock every write and forget takes",
+      "lib/db-scoped.ts": "the scoped helper",
+      "lib/evidence/orphans.ts": "picks the people the nightly sweep looks at",
+    };
+    const code = (file: string) =>
+      readFileSync(file, "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line));
+    const found: string[] = [];
+    const roots = [SRC, join(process.cwd(), "scripts"), join(process.cwd(), "prisma")];
+    for (const root of roots) {
+      const files = (function walk(dir: string): string[] {
+        return readdirSync(dir).flatMap((name) => {
+          const path = join(dir, name);
+          if (statSync(path).isDirectory()) {
+            return ["generated", "migrations", "node_modules"].includes(name) ? [] : walk(path);
+          }
+          return /\.(?:[cm]?[jt]sx?|sql)$/.test(name) && !/\.test\.[jt]sx?$/.test(name)
+            ? [path]
+            : [];
+        });
+      })(root);
+      for (const file of files) {
+        const name = relative(process.cwd(), file).replace(/^src\//, "");
+        if (name in ALLOWED) continue;
+        if (code(file).some((line) => MENTION.test(line))) found.push(name);
+      }
+    }
+    expect(found).toEqual([]);
+    // The listed files exist and really do mention it (a stale list guards nothing).
+    for (const name of Object.keys(ALLOWED)) {
+      expect(
+        code(join(SRC, name)).some((line) => MENTION.test(line)),
+        name,
+      ).toBe(true);
+    }
+  });
+});

@@ -12,7 +12,13 @@ import { log } from "@/lib/log";
 import { DEMO_ASSETS } from "@/lib/plaid/demo-assets";
 import { stayingPeople, type OnlyPeople } from "@/lib/only-people";
 import { hasDemoBank } from "@/lib/plaid/demo";
+import {
+  forgetMerchantFactsNotIn,
+  forgetOrphanedBankFacts,
+  hasMerchantFacts,
+} from "@/lib/record/forget";
 import { SAMPLE_WIN_KEY } from "@/lib/sample-wins";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import { systemDb } from "@/lib/system-db";
 
 // Derived data never outlives its evidence (card-chat mismatch; design in the shared notes,
@@ -310,12 +316,53 @@ async function hasDerived(userId: string, client: PrismaClient): Promise<boolean
   return facts + policies + proposals + open > 0;
 }
 
+// What the person told Jane (src/lib/record/) about a merchant that no transaction or recurring
+// stream names any more, or about a bank that is no longer linked: gone with the data it was about.
+// The merchants still named are worked out the way findings name them (the merchant directory, then
+// the description), over EVERY transaction: pending ones and ones dated later count too, so a
+// merchant seen only that way keeps its rows. Throws on failure, so a caller that matters retries.
+// How many rows went.
+export async function forgetOrphanedRecordFacts(
+  userId: string,
+  { client = defaultClient }: Options = {},
+): Promise<number> {
+  let removed = await forgetOrphanedBankFacts(userId, { client });
+  if (!(await hasMerchantFacts(userId, { client }))) return removed;
+  const db = scopedFor(userId, client);
+  const [rows, pending, streams] = await Promise.all([
+    loadTransactionsBetween(userId, { client, from: "2000-01-01", to: "2999-12-31" }),
+    db.transactions.findMany({
+      where: { pending: true },
+      select: { merchantName: true, description: true },
+    }),
+    db.recurringStreams.findMany({ select: { merchantName: true } }),
+  ]);
+  const seen = new Set<string>();
+  for (const t of [...rows, ...pending]) {
+    const key = merchantOf(t)?.key;
+    if (key) seen.add(key);
+  }
+  for (const s of streams) {
+    const key = s.merchantName
+      ? merchantOf({ merchantName: s.merchantName, description: s.merchantName })?.key
+      : null;
+    if (key) seen.add(key);
+  }
+  removed += await forgetMerchantFactsNotIn(userId, seen, { client });
+  return removed;
+}
+
 // The nightly sweep, for everyone with derived rows: also the one-off cleanup of what was
 // orphaned before this existed (it ships with the deploy; nothing connects to production).
 export async function removeAllOrphans({
   client = defaultClient,
   userIds,
-}: Options & OnlyPeople = {}): Promise<{ users: number; removed: Removed; failed: number }> {
+}: Options & OnlyPeople = {}): Promise<{
+  users: number;
+  removed: Removed;
+  failed: number;
+  recordFailed: number;
+}> {
   // A system job across all users: it reads ids only, and removeOrphans scopes each one.
   const users = await systemDb("Cron: finds who to run for, across people", client).user.findMany({
     where: {
@@ -327,6 +374,8 @@ export async function removeAllOrphans({
         { planProposals: { some: {} } },
         { userFacts: { some: { source: { in: ["upload", "detector"] } } } },
         { insurancePolicies: { some: { status: "found" } } },
+        // What they told Jane about a merchant or a bank that may be gone.
+        { recordFacts: { some: { subjectKind: { in: ["merchant", "bank"] } } } },
       ],
       ...stayingPeople(userIds),
     },
@@ -335,16 +384,35 @@ export async function removeAllOrphans({
   });
   const removed: Removed = { findings: 0, outcomes: 0, alerts: 0 };
   let failed = 0;
+  let recordFailed = 0;
   for (const user of users) {
+    let personFailed = false;
     try {
       const r = await removeOrphans(user.id, { client });
       removed.findings += r.findings;
       removed.outcomes += r.outcomes;
       removed.alerts += r.alerts;
     } catch (error) {
-      failed += 1;
+      personFailed = true;
       log.error("Removing orphaned rows failed", { userId: user.id, error: String(error) });
     }
+    // What they told Jane about a merchant no transaction or stream names, or a bank no longer linked.
+    // Its own try: it does not wait on the sweep above, and the sweep above does not wait on it. A
+    // failure is an urgent ops event (the kind and nothing about the person: an event carries no id,
+    // no merchant, no value) so the team hears of rows that cannot be removed; tonight's run was not
+    // the last, and tomorrow's tries again.
+    try {
+      await forgetOrphanedRecordFacts(user.id, { client });
+    } catch (error) {
+      personFailed = true;
+      recordFailed += 1;
+      log.error("Removing what was told about a gone merchant or bank failed", {
+        userId: user.id,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      await recordOpsEvent("record_sweep_failed", { userId: user.id, client });
+    }
+    if (personFailed) failed += 1;
   }
-  return { users: users.length, removed, failed };
+  return { users: users.length, removed, failed, recordFailed };
 }

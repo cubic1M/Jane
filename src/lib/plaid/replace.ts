@@ -52,6 +52,7 @@ import { isDemoToken } from "./demo";
 import { ITEM_STATUS } from "./sync";
 import { touchedIds } from "./hangs-on";
 import { LEGACY_PENDING_PREFIX } from "./legacy-pending";
+import { moveBankFacts } from "@/lib/record/rekey";
 
 // One tap for the whole history, losing nothing. Plaid's docs: days_requested has no effect on an Item
 // that already has Transactions, and update mode can't change it (it only repairs a sign-in, adds
@@ -819,6 +820,11 @@ export async function replaceWithFullHistory(
   // The old Item goes at Plaid so it is not billed twice and cannot sync again. If that fails the
   // old row stays as "replaced" (no accounts, never synced, hidden) and the nightly job tries again.
   // It has committed: a failure here only leaves the old link to the nightly job.
+  // What the person told Jane about this bank stays with it under the new item id. A failure leaves
+  // those rows to the nightly orphans sweep, which removes rows about a bank no longer linked.
+  await moveBankFacts(userId, old.id, result.newRowId, { client }).catch((error: unknown) =>
+    log.error("Moving what was told about a replaced bank failed", { error: String(error) }),
+  );
   const oldRemoved = await removeReplaced(userId, old.id, client, api).catch((error: unknown) => {
     log.error("Cleaning up a replaced bank link failed", { error: String(error) });
     return false;

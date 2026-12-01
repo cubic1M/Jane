@@ -4,6 +4,8 @@ import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
 import { isTaxToldFact } from "@/lib/tax-facts/told";
+import { recordKeysFor } from "@/config/record-facts";
+import { forgetRecordFacts } from "@/lib/record/forget";
 import { takeBackMirrors, toldKeyOf, toldValueOf } from "@/lib/told-mirrors";
 import { preferenceRef, recordFact, type FactDraft, type FactValue } from "@/lib/memory/facts";
 
@@ -129,6 +131,17 @@ export async function deletePreference(
   // forgotten answer would still be used there (src/lib/told-mirrors.ts). The row is read inside
   // the transaction and deleted only while it still says what was read, so the copy taken back is
   // always the copy of the answer that went (a new answer saved in between is read again).
+  // What Jane keeps to fill things in, where it holds a copy of this told fact (none in v1), goes
+  // FIRST, for every subject: if that fails the preference is still here, so the person's retry does
+  // the whole thing again. Done after the preference was gone, a retry would find nothing to delete
+  // and the rows would stay for good.
+  const before = await db.janePreferences.findFirst({
+    where: { id },
+    select: { kind: true, key: true },
+  });
+  const toldBefore = before?.kind === "fact" ? toldKeyOf(before.key) : null;
+  const copies = toldBefore ? recordKeysFor(toldBefore) : [];
+  if (copies.length > 0) await forgetRecordFacts(userId, { keys: copies }, { client });
   const taken: { told: string | null } = { told: null };
   const count = await db.transaction(async (tx) => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
