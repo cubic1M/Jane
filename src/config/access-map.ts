@@ -155,6 +155,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/settings/chat-notify-actions.ts": "signed-in",
   "src/app/settings/memory-actions.ts": "signed-in",
   "src/app/settings/memory/actions.ts": "signed-in",
+  "src/app/settings/memory/record-actions.ts": "signed-in",
   "src/app/settings/rules-actions.ts": "signed-in",
   "src/app/settings/sector-actions.ts": "signed-in",
   "src/app/settings/session-actions.ts": "signed-in",

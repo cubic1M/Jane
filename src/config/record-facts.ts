@@ -86,3 +86,20 @@ export const recordKeysFor = (toldFact: string): readonly RecordFactKey[] =>
   Object.prototype.hasOwnProperty.call(RECORD_KEYS_OF_TOLD, toldFact)
     ? RECORD_KEYS_OF_TOLD[toldFact]
     : [];
+
+// How each fact reads on What Jane knows (/settings/memory): plain words, no advice.
+export const RECORD_FACT_LABELS: Record<RecordFactKey, string> = {
+  "contact.full_name": "Your name",
+  "contact.email": "Your email for letters",
+  "merchant.account_holder_name": "Name on the account",
+  "merchant.account_email": "Email on the account",
+  "merchant.support_email": "Their support email",
+  "bank.support_email": "Their support email",
+};
+
+// Where a value came from, in the person's words. A copy of their account's name or email is held
+// lower and shown with "check it".
+export const RECORD_ORIGIN_WORDS: Record<RecordOrigin, (type: RecordValueType) => string> = {
+  told: () => "Your answer",
+  account: (type) => (type === "email" ? "From your account email" : "From your account name"),
+};

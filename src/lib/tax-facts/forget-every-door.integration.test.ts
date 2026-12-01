@@ -157,7 +157,7 @@ describe.runIf(url)("every door that forgets a told fact clears the household re
   it("Settings > Memory > Delete all memory (forgetAllMemory) leaves no row", async () => {
     const id = await person();
     for (const [key, value] of TOLD) await tell(id, key, value);
-    await forgetAllMemory(form({ confirm: "yes" }));
+    await forgetAllMemory(null, form({ confirm: "yes" }));
     await readAgain(id);
     expect(await memberRows(id)).toBe(0);
     expect(await ownWordRows(id)).toBe(0);

@@ -125,6 +125,8 @@ export const RATE_LIMITS = {
   tryFeedbackDay: { limit: 200, windowSeconds: 24 * 60 * 60 },
   // Household invites, per person: each emails an address they typed.
   householdInvites: { limit: 5, windowSeconds: 60 * 60 },
+  // Saving or forgetting a name or email Jane keeps to fill things in (What Jane knows), per person.
+  recordFacts: { limit: 30, windowSeconds: 10 * 60 },
   // Rows, not requests (hit's `by`): what one temporary person may hold, however many uploads run at
   // once, and what all of them may add in a UTC day.
   statementRows: {

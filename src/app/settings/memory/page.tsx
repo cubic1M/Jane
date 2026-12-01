@@ -8,8 +8,10 @@ import { sinceLabel } from "@/lib/memory/since";
 import { requireUser } from "@/lib/session";
 import { timezoneOf } from "@/lib/today";
 import { factSpec } from "@/profile/facts";
-import { forgetAllMemory, forgetMemoryFact } from "./actions";
+import { forgetMemoryFact } from "./actions";
 import { CorrectMemoryForm } from "./correct-form";
+import { DeleteAllMemory } from "./record-forms";
+import { RecordSection } from "./record-section";
 import { PageShell } from "@/components/page-shell";
 
 // What Jane knows about you (src/lib/memory/): every fact Jane learned from the person's
@@ -113,6 +115,8 @@ async function MemoryContent() {
         </ul>
       )}
 
+      <RecordSection user={user} />
+
       <section
         aria-labelledby="forget-all"
         className="flex flex-col gap-3 rounded-xl border-2 border-zinc-900 p-4 dark:border-zinc-100"
@@ -121,18 +125,10 @@ async function MemoryContent() {
           Delete all memory
         </h2>
         <p className={MUTED}>
-          Forgets everything above and every chat message, with Jane&apos;s answers. Your accounts,
+          Forgets everything above, including the names and emails kept to fill things in, and every chat message with Jane&apos;s answers. Your accounts,
           suggestions and decisions stay. Jane starts learning again from what you do next.
         </p>
-        <form action={forgetAllMemory} className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-            <input type="checkbox" name="confirm" value="yes" required className="h-4 w-4" />I
-            understand this can&apos;t be undone
-          </label>
-          <SubmitButton className="relative h-10 rounded-full bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">
-            Delete all memory
-          </SubmitButton>
-        </form>
+        <DeleteAllMemory />
       </section>
 
       <p className={MUTED}>
