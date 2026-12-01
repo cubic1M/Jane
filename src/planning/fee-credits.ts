@@ -1,4 +1,9 @@
-import { FEE_REVERSAL_DAYS, FEE_WORD_KINDS } from "@/config/detection";
+import {
+  FEE_REFUND_WORDS,
+  FEE_REVERSAL_DAYS,
+  FEE_WORD_KINDS,
+  NOT_A_BANK_FEE,
+} from "@/config/detection";
 
 // Money given back for a fee, set against the fee it was for: the one place the late-fee card, the
 // bank-fees card and the fee list decide what a credit cancels. A credit counts against a fee only on
@@ -21,13 +26,20 @@ export type FeeCreditLine = {
 export const specificFeeKind = (pfc: string | null | undefined): string | null =>
   pfc?.startsWith("BANK_FEES_") && pfc !== "BANK_FEES_OTHER_BANK_FEES" ? pfc : null;
 
-// The kind a credit is for: its category, else what its words name.
-function kindOfLine(credit: FeeCreditLine): string | null {
+// The kind a line is for: its category, else what its words name (a hard kind is a bank-fee category or
+// interest; a soft one, service, annual or paper statement, is only a preference).
+function kindOfLine(line: FeeCreditLine): string | null {
   return (
-    specificFeeKind(credit.pfc) ??
-    FEE_WORD_KINDS.find(([words]) => words.test(credit.description ?? ""))?.[1] ??
+    specificFeeKind(line.pfc) ??
+    FEE_WORD_KINDS.find(([words]) => words.test(line.description ?? ""))?.[1] ??
     null
   );
+}
+const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
+
+// Words that say a bank or card fee was given back, and are not about something else.
+export function wordsGiveFeeBack(description: string): boolean {
+  return FEE_REFUND_WORDS.test(description) && !NOT_A_BANK_FEE.test(description);
 }
 
 // Whole days from `from` to `to` (YYYY-MM-DD, the person's own days, never a UTC instant).
@@ -39,7 +51,7 @@ export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
   const kind = kindOfLine(credit);
   return (
     fee.accountId === credit.accountId &&
-    (kind === null || kind === "BANK_FEES_OTHER_BANK_FEES" || kind === kindOfLine(fee)) &&
+    (!isHard(kind) || kind === kindOfLine(fee)) &&
     credit.date >= fee.date &&
     daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
   );

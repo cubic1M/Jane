@@ -1,5 +1,5 @@
 import { REFUND_ACTION_TYPES, REFUND_MATCH_MIN_SHARE } from "@/config/agent";
-import { FEE_REFUND_WORDS } from "@/config/detection";
+import { wordsGiveFeeBack } from "@/planning/fee-credits";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionStatus, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
@@ -41,7 +41,7 @@ export function isRefundFor(action: RefundAction, credit: Credit): boolean {
   if (action.type === "recover_bank_fees") {
     return (
       credit.accountId === evidence.accountId &&
-      (credit.pfcPrimary === "BANK_FEES" || FEE_REFUND_WORDS.test(credit.description))
+      (credit.pfcPrimary === "BANK_FEES" || wordsGiveFeeBack(credit.description))
     );
   }
   const want =

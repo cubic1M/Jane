@@ -10,50 +10,41 @@ import type { PfcDetailed } from "@/categorize/taxonomy";
 // with the fee anywhere in it, so a courtesy credit lands within a cycle plus the days it takes to
 // post. Past that it is a different event (a dispute taking two cycles is the exception this leaves out).
 export const FEE_REVERSAL_DAYS = 45;
-// How a bank words money given back for a fee ("LATE FEE REVERSAL", "FEE REFUND", "REVERSAL OF LATE FEE",
-// "FEE REBATE", "OVERDRAFT FEE WAIVED"): the one pattern (named bank-fee kinds, see below), so a refund reads the same wherever it is read
-// (src/planning/fee-credits.ts, the refund check). Jane's own category rule files such a money-in line
-// under other bank fees (src/categorize/rule-lists/1-bank-loans-income.ts); a linked bank's category for
-// it is not set: Plaid's category list (plaid.com/documents/transactions-personal-finance-category-
-// taxonomy.csv, read 2026-12-01) has no category for a fee given back, only BANK_FEES_* for the fees.
-// A credit is about a BANK or CARD fee being given back only when its words name one of these kinds of
-// fee (never "fee" and "refund" near each other in a line about something else: a school's, a merchant's
-// or a gym's fee; walker 12-01, "TUITION FEE REFUND" removed a late-fee card), or say a bare "fee" given
-// back at the start of the line ("FEE REVERSAL", "REVERSAL OF FEE").
-const BANK_FEE_KINDS = [
-  "late (?:payment )?fees?",
-  "overdraft(?: fees?)?",
-  "od fees?",
-  "nsf(?: fees?)?",
-  "insufficient funds(?: fees?)?",
-  "returned item(?: fees?)?",
-  "(?:monthly|account) (?:maintenance |service )?(?:fees?|charges?)",
-  "maintenance fees?",
-  "service charges?",
-  "atm (?:fees?|surcharges?)",
-  "annual card fees?",
-  "foreign (?:transaction|exchange) fees?",
-  "cash advance fees?",
-  "finance charges?",
-  "interest charges?",
-].join("|");
-const FEE_GIVEN_BACK =
-  "refund(?:ed)?|reversal|reversed|credit(?:ed)?|rebate|waived|waiver|adjustment";
+// Money in is a fee given back when, on the same account inside the window, it is (a) filed under a
+// bank-fee category (Jane's own rule files every "FEE REFUND" / "FEE REVERSAL" under other bank fees; a
+// linked bank files a reversal by no category of its own: Plaid's category list, plaid.com/documents/
+// transactions-personal-finance-category-taxonomy.csv read 2026-12-01, has none for a fee given back) or
+// (b) its words say a fee was given back, UNLESS it is clearly about something that is not a bank or card
+// fee (NOT_A_BANK_FEE). Then the KIND says which fee it goes to (FEE_WORD_KINDS).
+// (b): a fee (or a named kind of charge) and a word for giving it back, in either order.
+const FEE_WORD =
+  "fees?|(?:service|finance|interest|maintenance|late|overdraft|nsf|returned item) charges?";
+const GIVEN_BACK =
+  "refund(?:ed)?|revers(?:al|ed)|credit(?:ed)?|rebate|waived|waiver|adjust(?:ment|ed)|courtesy";
 export const FEE_REFUND_WORDS = new RegExp(
-  `\\b(?:${BANK_FEE_KINDS})\\b.*\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b|\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b.*\\b(?:${BANK_FEE_KINDS})\\b|^\\W*(?:fees?\\s+(?:${FEE_GIVEN_BACK})|(?:${FEE_GIVEN_BACK})\\s+(?:of\\s+)?fees?)(?:\\s+[\\d/#*.-]+)*\\W*$`,
+  `\\b(?:${FEE_WORD})\\b.*\\b(?:${GIVEN_BACK})\\b|\\b(?:${GIVEN_BACK})\\b.*\\b(?:${FEE_WORD})\\b`,
   "i",
 );
-// The fee kind a credit's words name, for a credit a bank files under other bank fees ("LATE FEE REVERSAL"):
-// it is set against a fee of that kind first, and a late, overdraft, NSF, ATM, foreign or cash-advance
-// credit only against that kind. Service, maintenance and annual wording is other bank fees (a preference).
-export const FEE_WORD_KINDS: readonly (readonly [RegExp, PfcDetailed])[] = [
+// Clearly not a bank or card fee, whatever it is filed under (walker 12-01: "TUITION FEE REFUND" removed a
+// late-fee card): a school's, a merchant's, a booking's, a gym's or club's, and a membership that is not a
+// card's annual membership fee. A payment processor's fees are PROCESSOR_FEE_PAYEE.
+export const NOT_A_BANK_FEE =
+  /\b(?:tuition|school|university|college|registration|application|enrol+ment|booking|ticket|delivery|gym|fitness|club|stripe|square|paypal)\b|\bmembership\b(?!\s+fees?)|(?<!annual\s)\bmembership\s+fees?\b/i;
+// The kind of fee a line is, by its words: a credit goes to a fee of its own kind first, and a hard kind
+// (late, overdraft, NSF, ATM, foreign, cash advance, interest) never to another. Interest and finance
+// charges are no bank fee, so a credit for one cancels none. Soft kinds (service, annual, paper statement)
+// are only a preference.
+export const FEE_WORD_KINDS: readonly (readonly [RegExp, string])[] = [
+  [/\b(?:interest|finance)\b/i, "BANK_FEES_INTEREST_CHARGE"],
   [/\blate\b/i, "BANK_FEES_LATE_FEES"],
   [/\b(?:overdraft|od fee)/i, "BANK_FEES_OVERDRAFT_FEES"],
   [/\b(?:nsf|insufficient|returned item)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],
   [/\batm\b/i, "BANK_FEES_ATM_FEES"],
   [/\bforeign\b/i, "BANK_FEES_FOREIGN_TRANSACTION_FEES"],
   [/\bcash advance\b/i, "BANK_FEES_CASH_ADVANCE"],
-  [/\b(?:maintenance|service|annual)\b/i, "BANK_FEES_OTHER_BANK_FEES"],
+  [/\b(?:maintenance|service)\b/i, "service"],
+  [/\bannual\b/i, "annual"],
+  [/\bstatement\b/i, "paper statement"],
 ];
 export const BANK_FEE_CATEGORIES: readonly PfcDetailed[] = [
   "BANK_FEES_ATM_FEES",
