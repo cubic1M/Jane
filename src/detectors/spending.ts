@@ -488,7 +488,7 @@ const lowBalance: Detector = {
           ? `${covers}, against about ${formatCents(monthly)} a month in regular bills`
           : `${covers}: ${formatCents(checking)} against about ${formatCents(monthly)} a month`,
       headline: headlineOf(
-        checking < 0 ? "Check your overdraft against bills" : "Check your cash against your bills",
+        checking < 0 ? "Note your account is overdrawn" : "Note your cash against bills",
         shortBy,
         "risk",
       ),
