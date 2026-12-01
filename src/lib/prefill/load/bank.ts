@@ -3,6 +3,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { scopedFor } from "@/lib/db-scoped";
 import { db as defaultClient } from "@/lib/db";
 import { prepareExplainInput } from "@/lib/explain-input";
+import { allocateFeeCredits } from "@/planning/bank-fees";
 import { feeContext } from "@/lib/prefill/fee-lines";
 import { ISO_DAY, list, obj, text, wholeCents, type Loaded } from "@/lib/prefill/load/shared";
 import type { FeeLine } from "@/lib/prefill/types";
@@ -43,6 +44,37 @@ export function annualFeeOnly(evidence: unknown): boolean {
   return rows.length > 0 && rows.every((d) => ANNUAL_FEE_WORDS.test(d));
 }
 
+// The fees still open, each at what the bank has not given back: the finding's evidence keeps a part
+// refunded fee at its FULL amount and lists the credit as a row of its own, so the amounts come from
+// the same allocation the card's figure comes from (allocateFeeCredits), run over the evidence's own
+// rows. A fee given back whole has no line. The explain input's rows pair with the evidence's by
+// position (same list, same order, no filter: pinned by a test); a label is read from the pair. Null
+// when a row cannot be read or the two lists do not pair, so the old kit stays rather than a guess.
+export function openFeeLines(
+  evidence: Record<string, unknown>,
+  prepared: readonly { date: string; kind?: string }[],
+): FeeLine[] | null {
+  const rows = list(evidence.transactions).map(obj);
+  if (rows.length !== prepared.length) return null;
+  const accountId = text(evidence.accountId) ?? undefined;
+  const read = rows.map((row, idx) => ({
+    idx,
+    date: typeof row.date === "string" ? row.date : "",
+    amountCents: wholeCents(row.amountCents) ?? Number.NaN,
+    description: text(row.description) ?? "",
+    pfc: text(row.category),
+    accountId,
+  }));
+  if (read.some((r) => !ISO_DAY.test(r.date) || Number.isNaN(r.amountCents))) return null;
+  return allocateFeeCredits(read)
+    .filter((net) => net.leftCents > 0)
+    .map((net) => ({
+      date: net.fee.date,
+      cents: net.leftCents,
+      label: prepared[net.fee.idx].kind ?? "fee",
+    }));
+}
+
 export async function loadBankContext(
   userId: string,
   finding: FindingRow,
@@ -50,21 +82,12 @@ export async function loadBankContext(
 ): Promise<Loaded | null> {
   if (annualFeeOnly(finding.evidence)) return null;
   const evidence = obj(finding.evidence);
-  // The explain input's lines are in the evidence's order; the amounts' signs are read from the
-  // evidence itself, because the explain input shows an amount without one and a credit set against
-  // the fees is not a fee.
   const prepared = prepareExplainInput(
     { type: finding.type, evidence: finding.evidence, annualSavingsCents: null },
     { allCharges: true },
   ).input.charges;
-  const rows = list(evidence.transactions).map(obj);
-  const lines: FeeLine[] = prepared.flatMap((line, i): FeeLine[] => {
-    const cents = wholeCents(rows[i]?.amountCents);
-    return cents !== null && cents > 0 && ISO_DAY.test(line.date)
-      ? [{ date: line.date, cents, label: line.kind ?? "fee" }]
-      : [];
-  });
-  if (lines.length === 0) return null;
+  const lines = openFeeLines(evidence, prepared);
+  if (!lines || lines.length === 0) return null;
 
   const context = feeContext(lines);
   let subject: Loaded["subject"] = null;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { accountPhrase, annualFeeOnly } from "@/lib/prefill/load/bank";
+import { prepareExplainInput } from "@/lib/explain-input";
+import { accountPhrase, annualFeeOnly, openFeeLines } from "@/lib/prefill/load/bank";
 
 describe("accountPhrase", () => {
   it("says the kind and the last four, and never an account's name", () => {
@@ -29,5 +30,52 @@ describe("annualFeeOnly", () => {
     expect(annualFeeOnly(rows("ANNUAL MEMBERSHIP FEE", "OVERDRAFT FEE"))).toBe(false);
     expect(annualFeeOnly(rows())).toBe(false);
     expect(annualFeeOnly(null)).toBe(false);
+  });
+});
+
+describe("the pairing of the explain input's rows with the evidence's", () => {
+  const fee = (
+    id: string,
+    date: string,
+    amountCents: number,
+    description: string,
+    category: string,
+  ) => ({
+    id,
+    date,
+    amountCents,
+    description,
+    category,
+  });
+  const transactions = [
+    fee("a", "2026-10-09", 3400, "OVERDRAFT FEE", "BANK_FEES_OVERDRAFT_FEES"),
+    fee("c", "2026-10-25", -1000, "FEE REFUND", "BANK_FEES_OTHER_BANK_FEES"),
+    fee("b", "2026-10-21", 3400, "LATE FEE", "BANK_FEES_LATE_FEES"),
+  ];
+  const prepared = (rows: unknown[]) =>
+    prepareExplainInput(
+      { type: "bank_fees", evidence: { transactions: rows }, annualSavingsCents: null },
+      { allCharges: true },
+    ).input.charges;
+
+  it("has one row for each of the evidence's rows, in the same order (the loader relies on it)", () => {
+    const rows = prepared([...transactions, null, "x"]);
+    expect(rows).toHaveLength(5);
+    expect(rows.slice(0, 3).map((r) => r.date)).toEqual(transactions.map((t) => t.date));
+  });
+
+  it("lists the open amounts, oldest first, with each fee's own kind word", () => {
+    expect(openFeeLines({ transactions }, prepared(transactions))).toEqual([
+      { date: "2026-10-09", cents: 2400, label: "overdraft fee" },
+      { date: "2026-10-21", cents: 3400, label: "late fee" },
+    ]);
+  });
+
+  it("gives nothing, so the old kit stays, when a row cannot be read or the lists do not pair", () => {
+    const withNull = [...transactions, null];
+    expect(openFeeLines({ transactions: withNull }, prepared(withNull))).toBeNull();
+    expect(openFeeLines({ transactions }, prepared(transactions).slice(1))).toBeNull();
+    const text = [{ ...transactions[0], amountCents: "34" }];
+    expect(openFeeLines({ transactions: text }, prepared(text))).toBeNull();
   });
 });

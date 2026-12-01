@@ -118,17 +118,8 @@ describe.runIf(url)("the prefill loaders", () => {
       accountName: account.name,
       totalCents: 6800,
       months: 3,
-      transactions: [
-        ...fees(n),
-        // A credit set against the fees is not a fee line.
-        {
-          id: "credit",
-          date: "2026-10-25",
-          amountCents: -1000,
-          description: `FEE REFUND ${SECRET}`,
-          category: "BANK_FEES_OTHER_BANK_FEES",
-        },
-      ],
+      // (Part credits are in fee-credits.integration.test.ts, from the detector's own output.)
+      transactions: fees(n),
     });
     return { f, item, account };
   };
@@ -244,7 +235,7 @@ describe.runIf(url)("the prefill loaders", () => {
         source: "bank",
       });
       expect(found?.context["fees.shown"]?.value).toBe(3);
-      // 3400 + 3401 + 3402: the credit set against the fees is not one of the lines.
+      // 3400 + 3401 + 3402.
       expect(found?.context["fees.total"]?.value).toBe(10203);
       expect(found?.subject).toEqual({ kind: "bank", key: item.id });
     });
