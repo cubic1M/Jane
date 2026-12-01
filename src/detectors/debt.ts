@@ -1,5 +1,5 @@
 import { plural } from "@/lib/plural";
-import { DEBT_DETECTOR_RATES as D } from "@/config/detectors-debt";
+import { DEBT_DETECTOR_RATES as D, collectorKind } from "@/config/detectors-debt";
 import { DETECTOR_RATES as R } from "@/config/detectors";
 import { ADDON_RULES } from "@/config/car-loan";
 import { DAY_MS } from "@/lib/dates";
@@ -465,25 +465,42 @@ const collections: Detector = {
   topic: "credit_report_errors",
   needs: [],
   detect({ profile, data }) {
-    const paid = tx(
-      data,
-      (t) =>
-        t.amountCents > 0 &&
-        (D.collectorNamed.test(t.description) ||
-          (D.collectorPayee.test(t.description) && !D.notCollectorPayee.test(t.description))),
-    );
+    const kinds = tx(data, (t) => t.amountCents > 0).map((t) => ({
+      t,
+      kind: collectorKind(t.description, t.pfc),
+    }));
+    const named = kinds.filter((k) => k.kind === "named").map((k) => k.t);
+    // A payee known by name is a collector. One known only by the word "collection" in its name,
+    // on a line with no category that says otherwise, is a guess: low confidence, never urgent.
+    const guessed = named.length === 0;
+    const paid = guessed ? kinds.filter((k) => k.kind === "words").map((k) => k.t) : named;
     if (paid.length === 0) return null;
     const total = outCents(paid);
+    const months = plural(profile.months, "month");
     return suggestion("debt", "credit_report_errors", {
-      title:
-        "Check the collection on your credit report before you pay more, and ask for it in writing",
-      headline: headlineOf("Check a collection before paying", total, "risk"),
-      short: `You've paid ${formatCents(total)} to a collection agency in ${plural(profile.months, "month")}.`,
+      title: guessed
+        ? "A payee with collection in its name: check whether it is a collector on your credit report"
+        : "Check the collection on your credit report before you pay more, and ask for it in writing",
+      headline: headlineOf(
+        guessed ? "Check a payee named collection" : "Check a collection before paying",
+        total,
+        "risk",
+      ),
+      short: guessed
+        ? `You've paid ${formatCents(total)} in ${months} to a payee with collection in its name.`
+        : `You've paid ${formatCents(total)} to a collection agency in ${months}.`,
       worthCents: total,
       worthKind: "risk",
-      confidence: evidence("seen", profile.months, paid.length, "payments to a collector"),
-      urgency: "now",
-      why: `You've paid ${formatCents(total)} to a collection agency in ${plural(profile.months, "month")}. Collections can be wrong or too old to collect, and a validation letter makes the collector prove the debt; Jane writes it.`,
+      confidence: guessed
+        ? {
+            percent: D.collectorWordsOnlyPercent,
+            reason: "only the payee's name says collection; I can't see what it is",
+          }
+        : evidence("seen", profile.months, paid.length, "payments to a collector"),
+      urgency: guessed ? "later" : "now",
+      why: guessed
+        ? `You've paid ${formatCents(total)} in ${months} to a payee with collection in its name. That can be a debt collector, or a shop, a hauler or a toll road. If it is a collector, it can be wrong or too old to collect, and a validation letter makes it prove the debt; Jane writes it.`
+        : `You've paid ${formatCents(total)} to a collection agency in ${months}. Collections can be wrong or too old to collect, and a validation letter makes the collector prove the debt; Jane writes it.`,
       action: { label: "Check your report", href: "/loans/report" },
     });
   },

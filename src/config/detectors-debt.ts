@@ -58,9 +58,17 @@ export const DEBT_DETECTOR_RATES = {
     /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance)\b/i,
   collectorPayee:
     /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance|collections|collection (?:agenc(?:y|ies)|bureau|services?|svcs?|co|corp|corporation|inc|llc|ltd|systems|consultants|associates|assoc|group|partners|solutions|recovery)|(?:debt|credit|account|medical) collection|recovery (?:assoc|services)|credit collection)\b/i,
-  // A name that is a shop, museum or product line even if a business word follows "collection".
+  // Words before or after "collection" that make it a collection OF things, not of debts: a
+  // museum's, a shop's, a hauler's, a toll road's. Applied to words only, never to a named agency.
   notCollectorPayee:
-    /\b(?:museum|gallery|membership|boutique|fashion|apparel|furniture|antiques?)\b/i,
+    /\b(?:museum|gallery|membership|boutique|fashion|apparel|furniture|antiques?|trash|garbage|refuse|waste|recycling|sewer|sewage|hauling|disposal|toll|tolls|shoes?|rugs?|cars?|art|coins?|stamps?|records?|jewelry|wine)\b/i,
+  // What the bank files a payment under, when it says. Words alone read as a debt collector only on a
+  // line with no category or one a lender or a fee would have; a line filed as utilities, waste,
+  // shopping, transport, tolls, entertainment or anything else is not a collection payment whatever
+  // follows "collection" (walker, 12-01: "ACE TRASH COLLECTION INC" filed as sewage and waste).
+  collectorCategoryPrefixes: ["LOAN_PAYMENTS", "BANK_FEES"] as readonly string[],
+  // A match on words only is a guess about the payee: never urgent, and this sure at most.
+  collectorWordsOnlyPercent: 40,
   // Public Service Loan Forgiveness: a public-service employer, and the number of payments. DFAS
   // pays the whole US military ("DFAS-CLEVELAND MIL PAY"; debugger 11-06). A school district's
   // payroll is written short: "SPRINGFIELD SCH DIST", "HOUSTON ISD", "DAYTON BD OF ED".
@@ -68,11 +76,22 @@ export const DEBT_DETECTOR_RATES = {
   // non-profits (studentaid.gov/manage-loans/forgiveness-cancellation/public-service; page not
   // reachable when this was written, Dec 1 2026, so the rule is as the builder knew it). A name can
   // show a government body, not a 501(c)(3): "public radio" is left out, and the card stays a
-  // hedged "may". "public" alone is not enough ("PUBLIC STORAGE"); a public office is.
+  // hedged "may". "public" alone is not enough ("PUBLIC STORAGE", "PUBLIC AFFAIRS", "PUBLIC RELATIONS", "PUBLIC ASSISTANCE", "PUBLIC HOUSE"); a public office is.
   publicEmployer:
-    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation|advocates?|attorneys?|prosecutors?|administrators?|guardians?|counsel|authority|agency|assistance|affairs)|dfas|mil pay)\b/i,
+    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation|advocates?|attorneys?|prosecutors?|administrators?|guardians?|counsel|authority)|dfas|mil pay)\b/i,
   pslfPayments: 120,
   // Money sent through a payment app that might be a loan to family or friends: this much or more.
   familyLoanMinCents: 20_000,
   paymentApp: /\b(?:venmo|zelle|cash ?app|paypal)\b/i,
 } as const;
+
+// How a payment reads against the collection words: "named" (a known agency), "words" (the name reads
+// like a collector and the line's category does not say otherwise), or null. `pfc` is the line's
+// own category, when it has one.
+export function collectorKind(description: string, pfc: string | null): "named" | "words" | null {
+  const D = DEBT_DETECTOR_RATES;
+  if (D.collectorNamed.test(description)) return "named";
+  if (!D.collectorPayee.test(description) || D.notCollectorPayee.test(description)) return null;
+  const filed = pfc === null || D.collectorCategoryPrefixes.some((p) => pfc.startsWith(p));
+  return filed ? "words" : null;
+}
