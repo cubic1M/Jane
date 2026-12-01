@@ -265,7 +265,9 @@ const lateFees: Detector = {
         return false;
       });
     if (fees.length < R.lateFeesMin) return null;
-    const total = outCents(fees);
+    // What came back in credits that matched no fee exactly (a fee given back in two) comes off too.
+    const total = outCents(fees) - refunds.reduce((n, c) => n + c, 0);
+    if (total <= 0) return null;
     return suggestion("cost", "late_fees", {
       title: "Set up automatic minimum payments so nothing is late",
       headline: headlineOf("Pay at least the minimum automatically", total, "saves"),
