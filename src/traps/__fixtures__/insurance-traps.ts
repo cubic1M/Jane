@@ -211,8 +211,48 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         accounts: [CHECK],
         transactions: [...paychecks("chk", 400_000), ...premiumsOf("BLUE CROSS PREMIUM", 45_000)],
       })),
+      // Insurers whose names do not say insurance, on a line with no insurance category.
+      ...[
+        "METLIFE",
+        "NEW YORK LIFE",
+        "NORTHWESTERN MUTUAL LIFE",
+        "KAISER PERMANENTE",
+        "UNITED HEALTHCARE",
+        "AETNA",
+        "CIGNA",
+        "HUMANA",
+        "ANTHEM BLUE CROSS",
+        "GUARDIAN LIFE",
+        "LINCOLN FINANCIAL",
+        "PRUDENTIAL FINANCIAL",
+        "HEALTH PLAN PMT",
+        "ACME LIFE MUTUAL",
+      ].map((n) =>
+        built(
+          `A salaried worker paying ${n}`,
+          "a known insurer or life/health beside a cover word",
+          () => ({
+            accounts: [CHECK],
+            transactions: [...paychecks("chk", 400_000), ...monthly("chk", 8, 30_000, n, null, 4)],
+          }),
+        ),
+      ),
     ],
     silent: [
+      ...[
+        "LIFE TIME FITNESS",
+        "LIFE STORAGE",
+        "HEALTHY PLANET",
+        "WHOLE HEALTH YOGA",
+        "PRUDENTIAL CENTER PARKING",
+        "ANTHEM THEATRE",
+        "METLIFE STADIUM",
+      ].map((n) =>
+        built(`A salaried worker paying ${n}`, "a gym, shop or venue, not private cover", () => ({
+          accounts: [CHECK],
+          transactions: [...paychecks("chk", 400_000), ...monthly("chk", 8, 30_000, n, null, 4)],
+        })),
+      ),
       built("A gym called Life Inspired", "life and ins-, a fitness club", () => ({
         accounts: [CHECK],
         transactions: [

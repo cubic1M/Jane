@@ -1,5 +1,6 @@
 import { plural } from "@/lib/plural";
 import { DETECTOR_RATES as R } from "@/config/detectors";
+import { PRIVATE_COVER_INSURERS, PRIVATE_COVER_WORDS } from "@/config/insurance";
 import { RISK_ANNUAL_PROBABILITY as CHANCE } from "@/config/suggestions";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput } from "@/profile/build";
@@ -502,11 +503,16 @@ const employerBenefits: Detector = {
     const pattern = profile.facts.income_pattern;
     const employer = profile.facts.employer;
     if (pattern.value !== "salary" || typeof employer.value !== "string") return null;
-    const paid = charges(data, PRIVATE_PLAN).filter(
-      // Not a gym called Life Time: the word life or health must come with insurance or assurance.
+    // Not a gym called Life Time: a line counts with the insurance category and a private-plan
+    // word, a named life or health insurer, or life / health beside insurance, assurance, ins,
+    // plan or mutual.
+    const paid = tx(
+      data,
       (t) =>
-        t.pfc === "GENERAL_SERVICES_INSURANCE" ||
-        /\b(?:LIFE|HEALTH|HEALTHCARE)[\s/-]+(?:INSURANCE|ASSURANCE|INS)\b/i.test(t.description),
+        t.amountCents > 0 &&
+        ((t.pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN.test(t.description)) ||
+          PRIVATE_COVER_INSURERS.test(t.description) ||
+          PRIVATE_COVER_WORDS.test(t.description)),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;

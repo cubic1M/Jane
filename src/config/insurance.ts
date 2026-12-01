@@ -961,3 +961,29 @@ export const BUSINESS_EQUIPMENT_MIN_CENTS = 50_000;
 // Stand-in yearly prices for the checkup (the partner quotes the policy itself).
 export const BUSINESS_PROFESSIONAL_YEARLY_CENTS = 60_000;
 export const BUSINESS_CAR_USE_YEARLY_CENTS = 30_000;
+
+// Insurers whose names do not say "insurance" on a bank line ("METLIFE", "AETNA"), so a charge
+// to them counts as private life or health cover (src/detectors/insurance.ts, employer_benefits)
+// even when the bank gave it no insurance category. LIFE_INSURERS: newyorklife.com,
+// northwesternmutual.com, guardianlife.com, prudential.com (life insurance, read 2026-12-01).
+// HEALTH_INSURERS: aetna.com, cigna.com, humana.com, hioscar.com, anthem.com, bcbs.com (health
+// plans, read 2026-12-01). UNREAD_INSURERS: their sites refused an automated read on 2026-12-01
+// (403, redirect loop, no content); they are well-known life and health insurers. Life and health
+// insurers only: a car insurer is not private cover to compare with an employer's. Words that are also venues or shops carry a second word
+// ("PRUDENTIAL CENTER" is an arena, "ANTHEM" a theatre).
+const LIFE_INSURERS =
+  "new york life|ny life|northwestern mutual|guardian life|prudential (?:financial|ins|life|premium|prem)";
+const HEALTH_INSURERS =
+  "aetna|cigna|humana|oscar health|anthem (?:blue|bc|ins|health|premium)|blue cross|blue shield|bcbs";
+const UNREAD_INSURERS =
+  "metlife(?! stadium)|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation|health)|lincoln (?:financial|national)|massmutual|mass mutual|transamerica";
+export const PRIVATE_COVER_INSURERS = new RegExp(
+  `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
+  "i",
+);
+
+// A line that says life or health with a word that makes it cover: "LIFE INSURANCE", "HEALTH
+// PLAN", "TERM LIFE ASSURANCE", "HEALTHCARE/INS", "LIFE MUTUAL". Not "LIFE TIME FITNESS",
+// "LIFE STORAGE" or "WHOLE HEALTH YOGA".
+export const PRIVATE_COVER_WORDS =
+  /\b(?:life|health|healthcare)\b[\s/-]+(?:insurance|assurance|ins|plan|mutual)\b/i;
