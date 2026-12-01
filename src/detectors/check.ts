@@ -35,13 +35,17 @@ export function yearlyOutflowCents(data: ProfileInput): number | null {
   return Math.round((out.reduce((s, t) => s + t.amountCents, 0) * 365) / span);
 }
 
+// Whether a saving is more than the person pays out in the years the check allows. A strategist idea
+// (its worth is the sum of its parts') and a stored one are held to this too.
+export function savesMoreThanTheyPay(worthCents: number, data: ProfileInput): boolean {
+  const outflow = yearlyOutflowCents(data);
+  return outflow !== null && worthCents > outflow * CHECK_SAVING_MAX_SHARE_OF_OUTFLOW;
+}
+
 export function checkSuggestion(s: Suggestion, data: ProfileInput): SuggestionCheck {
   if (!Number.isInteger(s.worthCents) || s.worthCents < 0) return { ok: false, reason: "worth" };
-  if (s.worthKind === "saves" && !s.factOnly) {
-    const outflow = yearlyOutflowCents(data);
-    if (outflow !== null && s.worthCents > outflow * CHECK_SAVING_MAX_SHARE_OF_OUTFLOW) {
-      return { ok: false, reason: "saves more than the person pays out in a year" };
-    }
+  if (s.worthKind === "saves" && !s.factOnly && savesMoreThanTheyPay(s.worthCents, data)) {
+    return { ok: false, reason: "saves more than the person pays out in a year" };
   }
   if (s.capability === "taxes" && s.topic === "student_loan_interest") {
     try {

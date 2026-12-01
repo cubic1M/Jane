@@ -111,6 +111,13 @@ describe("the checker drops what the data does not support", () => {
     }));
   });
 
+  it("a price rise whose steady price before is not the one the charges show", () => {
+    dropsWhen("price_increase", (c) => ({
+      ...c,
+      evidence: { ...c.evidence, priorAverageCents: Number(c.evidence.priorAverageCents) + 150 },
+    }));
+  });
+
   it("a double charge that names one transaction twice", () => {
     dropsWhen("duplicate_charge", (c) => {
       const [first] = c.evidence.charges as Candidate["evidence"][];

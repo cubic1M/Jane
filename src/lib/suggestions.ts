@@ -5,7 +5,12 @@ import { promisesHiddenPage } from "@/config/hidden-pages";
 import { ADVICE_TOPICS, rankValue } from "@/config/suggestions";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import { runDetectors } from "@/detectors";
-import { checkCodeOf, checkSuggestion, checkSuggestions } from "@/detectors/check";
+import {
+  checkCodeOf,
+  checkSuggestion,
+  checkSuggestions,
+  savesMoreThanTheyPay,
+} from "@/detectors/check";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
@@ -397,13 +402,22 @@ async function scanSuggestionsWork(
   );
   if (chosen.length > 0) {
     const firing = new Set(found.map((f) => f.id));
-    const { keep, outdated } = stillChosen(chosen, firing);
+    // An idea kept from before is held to the outflow ceiling too (its worth is the sum of its parts').
+    const tooMuch = (e: { key: string; worthKind: string; worthCents: number }) =>
+      isIdea(e.key) && e.worthKind === "saves" && savesMoreThanTheyPay(e.worthCents, input);
+    const first = stillChosen(chosen, firing);
+    const keep = first.keep.filter((e) => !tooMuch(e));
+    const outdated = [...first.outdated, ...first.keep.filter(tooMuch)];
     // What's waiting shows on the area pages today too, so it's kept just as current (debugger
     // 11-04: "$4,019 a month" from the first file, all day, beside "$4,788" from the second).
-    const waiting = stillChosen(
+    const waitingNow = stillChosen(
       existing.filter((e) => e.status === "waiting"),
       firing,
     );
+    const waiting = {
+      keep: waitingNow.keep.filter((e) => !tooMuch(e)),
+      outdated: [...waitingNow.outdated, ...waitingNow.keep.filter(tooMuch)],
+    };
     const stale = [...outdated, ...waiting.outdated];
     if (stale.length > 0) {
       await db.suggestions.updateMany({

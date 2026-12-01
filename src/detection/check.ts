@@ -1,5 +1,6 @@
 import {
   CHECK_DAYS_PER_YEAR,
+  PRICE_INCREASE_MAX_PRIOR_SPREAD,
   CHECK_MONTHS_PER_YEAR,
   CHECK_PAIR_CHARGES,
   CHECK_RECURRING_MAX_GAP_DAYS,
@@ -140,21 +141,29 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
     case "price_increase": {
       const r = recurs(charges, e.frequency);
       if (!r.ok) return r;
-      // Both figures re-read from the ordered charges: the last charge is the one the card names, and
-      // the steady price before it lies among the earlier charges and is below it.
+      // Both figures re-read from the ordered charges, as the rule works them: the last charge is the
+      // one the card names, and the steady price before it is the average of the charges ahead of
+      // the run at the latest price (the last few, all near it).
       const ordered = [...charges].sort((a, b) => a.date.localeCompare(b.date));
-      const last = ordered[ordered.length - 1];
-      const earlier = ordered.slice(0, -1).map((x) => x.amountCents);
-      const [claimedLast, prior] = [num(e.lastAmountCents), num(e.priorAverageCents)];
-      if (!last || earlier.length === 0 || claimedLast !== last.amountCents || prior === null) {
+      const amounts = ordered.map((x) => x.amountCents);
+      const latest = amounts[amounts.length - 1];
+      const [claimedLast, claimedPrior] = [num(e.lastAmountCents), num(e.priorAverageCents)];
+      if (latest === undefined || claimedLast !== latest || claimedPrior === null) {
         return fail("the last charge is not the one named");
       }
-      if (
-        prior >= last.amountCents ||
-        prior < Math.min(...earlier) ||
-        prior > Math.max(...earlier)
+      let since = 1;
+      while (
+        since < amounts.length &&
+        Math.abs(amounts[amounts.length - 1 - since]! - latest) <=
+          latest * PRICE_INCREASE_MAX_PRIOR_SPREAD
       ) {
-        return fail("the last charge is not higher than the ones before");
+        since += 1;
+      }
+      const before = amounts.slice(0, amounts.length - since);
+      if (before.length === 0) return fail("no steady price before the last one");
+      const prior = Math.round(before.reduce((n, a) => n + a, 0) / before.length);
+      if (Math.abs(prior - claimedPrior) > 1 || prior >= latest) {
+        return fail("the steady price before is not the one named");
       }
       return savingWithin(saving, yearOfCharges(charges) ?? num(e.annualCostCents));
     }
