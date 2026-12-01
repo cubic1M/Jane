@@ -31,7 +31,7 @@ describe("who writes the record", () => {
     expect(callers).toEqual(Object.keys(WRITERS).sort());
   });
 
-  it("the two contact keys are named by the store's registry and that one edit, nowhere else", () => {
+  it("the two contact keys are named only by the registry, the one edit that writes them, the page that lists them and the prefill entries that read them", () => {
     const named = sources("src")
       .filter((file) => /["']contact\.(full_name|email)["']/.test(readFileSync(file, "utf8")))
       .sort();
@@ -41,6 +41,11 @@ describe("who writes the record", () => {
         "src/config/record-facts.ts",
         // The page lists them under their own names.
         "src/app/settings/memory/record-section.tsx",
+        // Prefill entries READ them to fill a blank (src/config/prefill/, and the made-up people the
+        // tests fill them with); only writeRecordFact writes, and the test above names its callers.
+        "src/config/prefill/cancel-subscription-email.ts",
+        "src/config/prefill/fee-refund-request.ts",
+        "src/lib/prefill/__fixtures__/people.ts",
       ].sort(),
     );
   });
