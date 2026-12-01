@@ -79,7 +79,7 @@ export const SAMPLE_REACH: Readonly<Record<string, readonly PersonId[]>> = {
   "safe_to_spend:aid_priority_date": [],
   "safe_to_spend:bill_gap_ahead": [],
   "safe_to_spend:emergency_fund": ["renter", "family", "freelancer", "debt", "owner"],
-  "safe_to_spend:low_balance": [],
+  "safe_to_spend:low_balance": ["renter", "debt"],
   "safe_to_spend:stanford_bill_due": [],
   "spending:budget_overrun": ["family"],
   "steady_pay:income_smoothing": [],

@@ -53,6 +53,8 @@ export const SPENDING_DETECTOR_RATES = {
   ] as readonly string[],
   // Low balance: checking and savings hold less than this share of a month's regular bills.
   lowBalanceShare: 1,
+  // Weeks in a month, to say cash as weeks of bills.
+  weeksPerMonth: 52 / 12,
   // Under this share of a month's bills in cash is urgent, and counts for this share of what is
   // short when ranking.
   lowCashUrgentShare: 0.5,

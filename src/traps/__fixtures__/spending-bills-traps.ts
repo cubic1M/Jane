@@ -439,12 +439,8 @@ const BUDGET_BILLING: MadeSet = {
   ],
 };
 
-// The low balance card's page (/loans/tight) is hidden in the beta, so no real person gets the card
-// (src/config/hidden-pages.ts) and these people are tried at the detector, not at what a person is
-// shown: src/traps/hidden-page-traps.test.ts. When the page comes back they move into the set below.
-export const LOW_BALANCE_PEOPLE = LOW_BALANCE;
-
 export const MADE_SPENDING_BILLS: Readonly<Record<string, MadeSet>> = {
+  "safe_to_spend:low_balance": LOW_BALANCE,
   "spending:budget_overrun": BUDGET_OVERRUN,
   "debt:card_from_cash": CARD_FROM_CASH,
   "debt:rent_increase": RENT_INCREASE,
