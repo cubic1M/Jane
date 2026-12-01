@@ -68,18 +68,15 @@ describe.runIf(url)("a card type its people keep saying no to", () => {
     await client.suggestionOutcome.createMany({
       data: Array.from({ length: CARD_SWITCH_MIN_SHOWINGS }, (_, i) => outcome(userId, i, "no")),
     });
-    const before = await client.opsEvent.count({ where: { kind: "card_switched_off" } });
+    const mine = { kind: "card_switched_off", code: `ZZCAP_${topic.toUpperCase()}` };
+    expect(await client.opsEvent.count({ where: mine })).toBe(0);
     expect((await evaluateCardSwitches({ client, now: NOW })).switchedOff).toContain(id);
     expect((await cardsOff(client)).has(id)).toBe(true);
     expect(await cardsOffLine(client)).toContain(id);
-    const event = await client.opsEvent.findFirst({
-      where: { kind: "card_switched_off" },
-      orderBy: { createdAt: "desc" },
-    });
-    expect(event?.code).toBe(`ZZCAP_${topic.toUpperCase()}`);
+    expect(await client.opsEvent.count({ where: mine })).toBe(1);
     // The next night it is already off: no second alert.
     expect((await evaluateCardSwitches({ client, now: NOW })).switchedOff).not.toContain(id);
-    expect(await client.opsEvent.count({ where: { kind: "card_switched_off" } })).toBe(before + 1);
+    expect(await client.opsEvent.count({ where: mine })).toBe(1);
   });
 
   it("is not switched off again by the same old answers once its row is set off", async () => {
