@@ -16,7 +16,11 @@ describe("the checker's mode today", () => {
 
 describe.runIf(url)("the line on /admin/health about the checker", () => {
   let client: PrismaClient;
-  const code = `ZZ${crypto.randomUUID().slice(0, 6).toUpperCase().replace(/[^A-Z0-9]/g, "A")}`;
+  const code = `ZZ${crypto
+    .randomUUID()
+    .slice(0, 6)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "A")}`;
 
   beforeAll(async () => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
