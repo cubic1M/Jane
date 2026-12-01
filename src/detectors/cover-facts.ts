@@ -332,7 +332,15 @@ export function cheaperPlansOf(data: ProfileInput) {
     // "OpenAI" is one row: held-deploy 82739de, fault 1).
     const rows = [
       recurringRowFor(data, latest, false),
-      ...p.keys.map((key) => recurringRowFor(data, { merchantName: key, description: key }, false)),
+      // Another name's row counts only as a subscription (an OpenAI API row is not ChatGPT's plan), at
+      // the charge's own amount.
+      ...p.keys.map((key) =>
+        recurringRowFor(
+          data,
+          { merchantName: key, description: key, amountCents: latest.amountCents },
+          true,
+        ),
+      ),
     ];
     if (!rows.some((row) => row && row.lastAmountCents === latest.amountCents)) return [];
     if (latest.amountCents <= Math.round(p.cents * CHEAPER_PLAN_TAX_ROOM)) return [];

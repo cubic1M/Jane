@@ -99,6 +99,17 @@ describe("a cheaper plan is found whichever spelling the charges have", () => {
     });
   }
 
+  it("does not take an OpenAI API usage row for the ChatGPT plan", () => {
+    // $20 a month of API usage (a developer's bill), not the subscription.
+    const api: Spelling = { description: "OPENAI API USAGE", merchantName: "OpenAI" };
+    const data = person(
+      [api, api, api, api, api],
+      2_000,
+      "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+    );
+    expect(cheaperPlansOf(data)).toEqual([]);
+  });
+
   it("still says nothing for one charge", () => {
     expect(
       cheaperPlansOf(person([OPENAI], 2_000, "GENERAL_SERVICES_OTHER_GENERAL_SERVICES")),
