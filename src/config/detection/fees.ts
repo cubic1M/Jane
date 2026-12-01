@@ -18,7 +18,7 @@ export const FEE_REVERSAL_DAYS = 45;
 // the fee it is set against, or at most the open fees of that kind when one line gives several back:
 // src/planning/fee-credits.ts) and (d) what it says it refunds is not something else (SUBJECT below).
 // The words, (b): a word for giving back (GIVEN_BACK_*) and a fee or charge (FEE_NOUN) that is a bank's: a
-// BANK_FEE_KIND_WORD in the two words before the noun ("overdraft fee", "monthly service fee", "ATM fee"),
+// BANK_FEE_KIND_WORD right in front of the noun (or one filler word before it) ("overdraft fee", "monthly service fee", "ATM fee"),
 // or the noun alone ("FEE REVERSAL", "REVERSAL OF FEE": nothing before it that names another thing, and
 // only a strong word). "credit" and "adjustment" are weak: they count only beside a bank-fee kind, never
 // in a deposit's own text (INCOME_CREDIT_PHRASES) or after a noun that is not a bank-fee kind ("CONSULTING
@@ -108,8 +108,8 @@ export const INCOME_CREDIT_PHRASES =
 // STATEMENT") are never the subject; a hard bank-fee category on the credit is not overridden by them.
 // "membership" after "annual" is the card's own annual membership fee.
 export const SUBJECT_WINDOW = 3;
-// How many words before the fee noun may name a bank-fee kind.
-export const KIND_WINDOW = 2;
+// A word that may sit between a bank-fee kind and the fee noun ("LATE PAYMENT FEE"); any other noun there ends the kind.
+export const FEE_FILLER_WORDS: ReadonlySet<string> = new Set(["payment"]);
 // A word in front of the noun that carries no meaning of its own ("REVERSAL OF FEE").
 export const FEE_CONNECTORS: ReadonlySet<string> = new Set([
   "of",

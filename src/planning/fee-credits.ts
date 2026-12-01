@@ -7,7 +7,7 @@ import {
   GIVEN_BACK_STRONG,
   GIVEN_BACK_WEAK,
   INCOME_CREDIT_PHRASES,
-  KIND_WINDOW,
+  FEE_FILLER_WORDS,
   NOT_A_BANK_SUBJECT,
   SUBJECT_STOP_WORDS,
   SUBJECT_WINDOW,
@@ -56,9 +56,25 @@ const wordsOf = (text: string): string[] =>
     .split(" ")
     .filter(Boolean);
 
+// A deposit's own "ACH CREDIT" / "WIRE CREDIT" wording: no category brings it back as a refund without
+// refund words of its own.
+const hasDepositPhrase = (description: string): boolean =>
+  new RegExp(INCOME_CREDIT_PHRASES.source, "i").test(description);
+
 // An interest or finance charge given back: it is no bank fee, so it cancels none and confirms no fee refund.
 export const isInterestCredit = (description: string): boolean =>
   kindOfLine({ date: "", amountCents: 0, description }) === "BANK_FEES_INTEREST_CHARGE";
+
+// Whether the words in front of the fee noun at `i` name a bank-fee kind: the word right in front of it, or
+// that one after a filler ("LATE PAYMENT FEE"). A kind word across another noun does not count
+// ("MONTHLY PARKING FEE" is a parking fee).
+function kindTouches(words: readonly string[], i: number): boolean {
+  const one = words[i - 1];
+  if (one === undefined) return false;
+  if (BANK_FEE_KIND_WORDS.has(one)) return true;
+  const two = words[i - 2];
+  return FEE_FILLER_WORDS.has(one) && two !== undefined && BANK_FEE_KIND_WORDS.has(two);
+}
 
 // Words that say a BANK fee was given back (FEE_NOUNS in src/config/detection/fees.ts): a fee or charge that
 // a bank-fee kind names, or none named at all, and a word for giving it back; "credit" and "adjustment"
@@ -70,8 +86,7 @@ export function wordsGiveFeeBack(description: string): boolean {
   if (!strong && !words.some((w) => GIVEN_BACK_WEAK.has(w))) return false;
   return words.some((w, i) => {
     if (!FEE_NOUNS.has(w)) return false;
-    if (words.slice(Math.max(0, i - KIND_WINDOW), i).some((x) => BANK_FEE_KIND_WORDS.has(x)))
-      return true;
+    if (kindTouches(words, i)) return true;
     const before = words[i - 1];
     return (
       strong &&
@@ -89,8 +104,7 @@ export function namesOtherFee(description: string): boolean {
   if (nouns.length === 0) return false;
   return nouns.every((i) => {
     const before = words[i - 1];
-    if (words.slice(Math.max(0, i - KIND_WINDOW), i).some((x) => BANK_FEE_KIND_WORDS.has(x)))
-      return false;
+    if (kindTouches(words, i)) return false;
     return (
       before !== undefined &&
       !/^[0-9]+$/.test(before) &&
@@ -108,7 +122,10 @@ export function namesOtherFee(description: string): boolean {
 export function creditMayGiveFeeBack(description: string, pfc: string | null | undefined): boolean {
   if (isInterestCredit(description)) return false;
   if (specificFeeKind(pfc) !== null && pfc !== "BANK_FEES_INTEREST_CHARGE") return true;
-  if (pfc === "BANK_FEES_OTHER_BANK_FEES") return !namesOtherFee(description);
+  if (pfc === "BANK_FEES_OTHER_BANK_FEES")
+    return hasDepositPhrase(description)
+      ? wordsGiveFeeBack(description)
+      : !namesOtherFee(description);
   return wordsGiveFeeBack(description);
 }
 
@@ -130,11 +147,14 @@ export function refundSubject(description: string | undefined): string[] {
     if (w === "membership" && words[j - 1] === "annual") continue;
     if (NOT_A_BANK_SUBJECT.has(w)) found.add(w);
   }
-  for (let k = anchor + 1; k <= anchor + 2 && k < words.length; k++) {
+  for (let k = anchor + 1; k < words.length; k++) {
+    if (SUBJECT_STOP_WORDS.has(words[k]!)) break;
     if (words[k] !== "for") continue;
-    // Whatever "for" names that is no bank-fee kind or number is what was refunded ("FEE REFUND FOR SHIPPING").
+    // Whatever "for" names that is no bank-fee kind or number is what was refunded ("FEE REFUND FOR SHIPPING",
+    // "OVERDRAFT FEE REFUND ISSUED FOR TUITION").
     const w = words.slice(k + 1).find((x) => !FEE_CONNECTORS.has(x));
     if (w && !BANK_FEE_KIND_WORDS.has(w) && !/^[0-9]+$/.test(w)) found.add(w);
+    break;
   }
   return [...found];
 }
@@ -206,9 +226,13 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
   }
   // One line giving several fees back: at most what they still owe, oldest first.
   for (const credit of [...free]) {
-    const pool = poolOf(credit);
     let rest = -credit.amountCents;
-    if (rest > pool.reduce((n, r) => n + r.leftCents, 0)) continue;
+    // Fees of ONE kind: the first kind, oldest fee first, whose open fees add up to the credit.
+    const all = poolOf(credit);
+    const pool = [...new Set(all.map((r) => kindOfLine(r.fee)))]
+      .map((kind) => all.filter((r) => kindOfLine(r.fee) === kind))
+      .find((group) => group.reduce((n, r) => n + r.leftCents, 0) >= rest);
+    if (!pool) continue;
     for (const row of pool) {
       const cents = Math.min(rest, row.leftCents);
       if (cents <= 0) break;

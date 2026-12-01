@@ -73,6 +73,8 @@ export const LOST: Record<string, Record<string, string>> = {
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "CONSULTING FEE ADJUSTMENT":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
+    "ACH CREDIT ACME SERVICE FEE":
+      "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "WIRE CREDIT LEGAL FEE REIMBURSEMENT":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "ACH CREDIT ARTIST BOOKING FEE":
@@ -86,6 +88,8 @@ export const LOST: Record<string, Record<string, string>> = {
     "ACH CREDIT FINDERS FEE ADJUSTMENT":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "WIRE CREDIT CONSULTING FEES":
+      "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
+    "ACH CREDIT PAYROLL ADJUSTMENT":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "SPEAKING FEE ADJUSTMENT":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
@@ -143,6 +147,8 @@ export const LOST: Record<string, Record<string, string>> = {
     "PROCESSING FEE REFUND AMAZON":
       "another party's fee (a shop, airline, doctor): the fee noun follows a word that is no bank fee kind",
     "LEGAL FEES REFUND":
+      "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
+    "DIRECT DEPOSIT ACME PAYROLL":
       "income or another payer's fee worded like a refund; no bank fee kind in front of its fee noun (20a850350 item 2a)",
     "INTEREST PAYMENT":
       "an interest or finance charge given back cancels no bank fee (f305334 item 2, kept)",

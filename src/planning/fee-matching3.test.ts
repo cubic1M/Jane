@@ -228,3 +228,53 @@ describe("what a refund says it is for, and whose fees are already closed", () =
     expect(left(txs)).toEqual([3_900, 0]);
   });
 });
+
+// CodeRabbit on the first push, round two.
+describe("kind words touch the noun, deposits stay deposits, 'for' reaches far, one kind at a time", () => {
+  it("a kind word across another noun is no kind: MONTHLY PARKING FEE REFUND clears no service fee", () => {
+    for (const i of [0, 1, 2])
+      expect(
+        left([fee("MONTHLY SERVICE FEE", 1_200), credit("MONTHLY PARKING FEE REFUND", 1_200, i)]),
+        `source ${i}`,
+      ).toEqual([1_200]);
+    expect(
+      left([fee("MONTHLY SERVICE FEE", 1_200), credit("MONTHLY SERVICE FEE REFUND", 1_200, 2)]),
+    ).toEqual([0]);
+    expect(
+      left([fee("LATE PAYMENT FEE", 3_900), credit("LATE PAYMENT FEE REVERSAL", 3_900, 2)]),
+    ).toEqual([0]);
+  });
+  it("a deposit's own wording is not a refund under other bank fees either", () => {
+    for (const text of ["ACH CREDIT ACME SERVICE FEE", "WIRE CREDIT MONTHLY SERVICE FEE"])
+      expect(left([fee("MONTHLY SERVICE FEE", 1_200), credit(text, 1_200, 1)]), text).toEqual([
+        1_200,
+      ]);
+    expect(
+      left([fee("MONTHLY SERVICE FEE", 1_200), credit("ACH CREDIT SERVICE FEE REFUND", 1_200, 1)]),
+    ).toEqual([0]);
+  });
+  it("a 'for' phrase after other return words still names what was refunded", () => {
+    for (const i of [0, 1, 2])
+      expect(
+        left([
+          fee("OVERDRAFT FEE", 3_400),
+          credit("OVERDRAFT FEE REFUND ISSUED FOR TUITION", 3_400, i),
+        ]),
+        `source ${i}`,
+      ).toEqual([3_400]);
+  });
+  it("one credit never clears fees of two kinds together", () => {
+    const txs = [
+      fee("OVERDRAFT FEE", 3_400),
+      fee("NON-CHASE ATM FEE", 300, { date: "2026-10-02" }),
+      credit("FEE REFUND", 3_700, 2),
+    ];
+    expect(left(txs)).toEqual([3_400, 300]);
+    const twoOverdraft = [
+      fee("OVERDRAFT FEE", 3_400),
+      fee("OVERDRAFT FEE", 3_400, { date: "2026-10-02" }),
+      credit("FEE REFUND", 6_800, 2),
+    ];
+    expect(left(twoOverdraft)).toEqual([0, 0]);
+  });
+});
