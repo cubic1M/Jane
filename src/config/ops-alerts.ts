@@ -33,6 +33,9 @@ export const OPS_EVENT_KINDS = {
   // A bank link that was replaced (or never moved in) could not be removed at Plaid for several nights: a
   // billed Item nobody can see.
   plaid_removal_stuck: { label: "replaced bank links Plaid would not remove", urgent: true },
+  // A card whose claim failed its own check (src/detection/check.ts, src/detectors/check.ts) was held
+  // back, not shown. The code is the card type. A count that grows means a detector is wrong.
+  card_check_failed: { label: "cards held back by their own check", urgent: false },
 } as const;
 
 export type OpsEventKind = keyof typeof OPS_EVENT_KINDS;

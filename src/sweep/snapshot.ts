@@ -7,6 +7,8 @@ import { loadDetectionInput } from "@/detection/input";
 import { withAreaStatus } from "@/lib/hub/area-status";
 import { loadAreaTrees } from "@/lib/hub/area-trees";
 import { loadHubAreas, loadHubTop } from "@/lib/hub/load";
+import { checkCandidates, pageKeyOf } from "@/detection/check";
+import { recurringCharges } from "@/detection/subscriptions";
 import { netWorthHistory } from "@/lib/hub/net-worth-history";
 import { loadStudentLoans } from "@/lib/student-loans";
 import { loadNetWorthInputs } from "@/lib/net-worth-history";
@@ -230,6 +232,16 @@ export async function snapshotAt(
     dock,
     loansStudent: student.loan ? { agiCents: student.agiCents, plans: studentPlans } : null,
     close: { month: closeMonth, netWorthCents: closeWorth.netWorthCents },
+    // The rows of the Subscriptions and regular bills page, and the page row each stream card
+    // names: the findings gates hold every such card to a row (./invariants.ts cardsNamePageRows).
+    gates: {
+      pageRows: recurringCharges(input).map((r) => r.key),
+      // The cards the scan keeps (src/detection/check.ts), as it stores them.
+      cardRows: checkCandidates(input, detected).kept.flatMap((c) => {
+        const row = pageKeyOf(c);
+        return row === null ? [] : [`${c.type}|${row}`];
+      }),
+    },
     chat,
     decides: {
       checkingAsShown: statementCents,

@@ -5,6 +5,13 @@ import { promisesHiddenPage } from "@/config/hidden-pages";
 import { ADVICE_TOPICS, rankValue } from "@/config/suggestions";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import { runDetectors } from "@/detectors";
+import {
+  checkCodeOf,
+  checkSuggestion,
+  checkSuggestions,
+  savesMoreThanTheyPay,
+} from "@/detectors/check";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import type { MarketPrices, Suggestion } from "@/detectors/contract";
 import { liveOffers } from "@/lib/offers/catalog";
 import { ideaShortForms } from "@/detectors/helpers";
@@ -120,7 +127,18 @@ async function detectForWork(
   )
     .filter((s) => advice || forRealAccount(s))
     .map((s) => inReportsBand(s, input));
-  return { suggestions: forTheBeta(suggestions), advice, today: input.today, profile, input };
+  // Gate 2 (findings gates): a card whose claim fails its own re-check is not shown, and is counted
+  // (the card's capability and topic, nothing else).
+  const { kept, dropped } = checkSuggestions(input, suggestions);
+  for (const d of dropped) {
+    await recordOpsEvent("card_check_failed", {
+      code: checkCodeOf(d.suggestion),
+      userId,
+      client,
+      now,
+    });
+  }
+  return { suggestions: forTheBeta(kept), advice, today: input.today, profile, input };
 }
 
 // A suggestion the report has one finding for says the report's % for it: its own, kept inside
@@ -384,13 +402,22 @@ async function scanSuggestionsWork(
   );
   if (chosen.length > 0) {
     const firing = new Set(found.map((f) => f.id));
-    const { keep, outdated } = stillChosen(chosen, firing);
+    // An idea kept from before is held to the outflow ceiling too (its worth is the sum of its parts').
+    const tooMuch = (e: { key: string; worthKind: string; worthCents: number }) =>
+      isIdea(e.key) && e.worthKind === "saves" && savesMoreThanTheyPay(e.worthCents, input);
+    const first = stillChosen(chosen, firing);
+    const keep = first.keep.filter((e) => !tooMuch(e));
+    const outdated = [...first.outdated, ...first.keep.filter(tooMuch)];
     // What's waiting shows on the area pages today too, so it's kept just as current (debugger
     // 11-04: "$4,019 a month" from the first file, all day, beside "$4,788" from the second).
-    const waiting = stillChosen(
+    const waitingNow = stillChosen(
       existing.filter((e) => e.status === "waiting"),
       firing,
     );
+    const waiting = {
+      keep: waitingNow.keep.filter((e) => !tooMuch(e)),
+      outdated: [...waitingNow.outdated, ...waitingNow.keep.filter(tooMuch)],
+    };
     const stale = [...outdated, ...waiting.outdated];
     if (stale.length > 0) {
       await db.suggestions.updateMany({
@@ -448,7 +475,11 @@ async function scanSuggestionsWork(
       blocked.add(e.key);
     }
   }
-  const ideas = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now);
+  // A strategist idea's worth is the sum of its parts', so it is held to the same re-check as a card
+  // (src/detectors/check.ts): two parts that each pass can add up to more than the person pays out.
+  const ideas = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now).filter(
+    (idea) => checkSuggestion(idea, input).ok,
+  );
   const ranked = mergeOverlaps(
     rankSuggestions([...found, ...ideas], {
       history: history as TopicHistory,

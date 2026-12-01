@@ -886,3 +886,23 @@ function suggestionPages(flat: Flat): string[] {
     ];
   });
 }
+
+// The findings gates (gate 2, page agreement): a subscription, price-rise, bill or covered-plan card
+// names a row of the Subscriptions and regular bills page, the one source of truth for "this charge
+// recurs" (founder 11-28: two coffees a year apart as a trial; 11-30: a MasterClass trial card with
+// MasterClass not on the page). The card's key is the page row's key.
+export function cardsNamePageRows(flat: Flat): string[] {
+  const rows = new Set(
+    Object.entries(flat)
+      .filter(([k]) => k.startsWith("gates.pageRows.") && !k.endsWith(".length"))
+      .map(([, v]) => String(v)),
+  );
+  return Object.entries(flat)
+    .filter(([k]) => k.startsWith("gates.cardRows.") && !k.endsWith(".length"))
+    .flatMap(([k, v]) => {
+      const [type, row] = String(v).split("|");
+      return rows.has(row ?? "")
+        ? []
+        : [`${k}: a ${type} card names ${row}, which the page does not list`];
+    });
+}

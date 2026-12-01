@@ -17,6 +17,7 @@ import { addSpend, overChatLimits, overDailyCap } from "@/lib/jane-agent/spend";
 import { isTrialUser } from "@/lib/trial-ids";
 import { formatCents } from "@/lib/money";
 import { vetIdea } from "@/planning/strategist";
+import { savesMoreThanTheyPay } from "@/detectors/check";
 import { detectFor } from "@/lib/suggestions";
 import { DAY_MS, isoDay as dayOf } from "@/lib/dates";
 import { UNTRUSTED_TEXT_RULE } from "@/lib/untrusted-text";
@@ -149,7 +150,7 @@ export async function runStrategist(
   if (await overChatLimits(userId, { client, now })) return { status: "capped" };
   // Loaded here, not at the top: the chat tools reach this file again through the jobs.
   const { CHAT_TOOLS, runChatTool } = await import("@/lib/jane-agent/claude-tools");
-  const { suggestions, advice } = await detectFor(userId, { client, now });
+  const { suggestions, advice, input } = await detectFor(userId, { client, now });
   if (suggestions.length < 2) return { status: "nothing_to_combine" };
   const current = new Map(suggestions.map((s) => [s.id, s]));
   const shown = suggestionsText(suggestions);
@@ -224,6 +225,8 @@ export async function runStrategist(
   }
   // Ideas wait in the same table as any suggestion, tagged by their capability.
   for (const idea of kept.values()) {
+    // An idea's worth is the sum of its parts': held to the same ceiling as a card (gate 2).
+    if (idea.worthKind === "saves" && savesMoreThanTheyPay(idea.worthCents, input)) continue;
     const data = {
       capability: idea.capability,
       topic: idea.topic,

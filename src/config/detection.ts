@@ -24,3 +24,4 @@ export * from "./detection/unusual";
 export * from "./detection/rent-to-a-person";
 export * from "./detection/live";
 export * from "./detection/same-account";
+export * from "./detection/checks";
