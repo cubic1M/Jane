@@ -1,5 +1,5 @@
 import {
-  CHECK_DAYS_PER_YEAR,
+  DAYS_PER_YEAR,
   PRICE_INCREASE_MAX_PRIOR_SPREAD,
   CHECK_MONTHS_PER_YEAR,
   CHECK_PAIR_CHARGES,
@@ -109,7 +109,7 @@ function yearOfCharges(charges: readonly Charge[]): number | null {
   const days = [...new Set(charges.map((c) => c.date))].sort();
   const gaps = days.slice(1).map((d, i) => daysBetween(days[i]!, d));
   const closest = gaps.length > 0 ? Math.max(Math.min(...gaps), 1) : null;
-  const perYear = closest === null ? 1 : Math.ceil(CHECK_DAYS_PER_YEAR / closest);
+  const perYear = closest === null ? 1 : Math.ceil(DAYS_PER_YEAR / closest);
   return Math.max(...charges.map((c) => c.amountCents)) * perYear;
 }
 

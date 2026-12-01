@@ -33,6 +33,8 @@ import {
   SHORT_RUN_FREQUENCIES,
   PAUSE_GAP_MULTIPLE,
   PAUSE_MAX_SKIPPED,
+  BIWEEKLY_GAP_DAYS,
+  DAYS_PER_YEAR,
   PAUSE_MIN_REGULAR_GAPS,
   FIXED_PRICE_SUBSCRIPTION_MAX_STEP,
   SUBSCRIPTION_BOX_MERCHANTS,
@@ -85,6 +87,20 @@ function priorStats(charges: DetectionTransaction[]) {
     priorAverageCents: prior.length > 0 ? Math.round(average(prior)) : null,
     priorCount: prior.length,
   };
+}
+
+// Every two weeks is gaps of 13 to 16 days; a plan that comes every 15 days comes 24.3 times a year,
+// not 26. For that cadence the year is the charges' own median gap (the page, the card and the
+// checker all read this one figure); every other cadence keeps its frequency's count.
+function pacedCost(
+  amountCents: number,
+  frequency: Frequency | null,
+  medianGapDays: number,
+): number | null {
+  if (frequency === "BIWEEKLY" && medianGapDays > 0 && medianGapDays !== BIWEEKLY_GAP_DAYS) {
+    return Math.round((amountCents * DAYS_PER_YEAR) / medianGapDays);
+  }
+  return annualCost(amountCents, frequency);
 }
 
 function annualCost(amountCents: number, frequency: Frequency | null): number | null {
@@ -396,7 +412,7 @@ function detectRun(charges: DetectionTransaction[], asOf: string): Stream | null
     ...priorStats(run),
     annualCostCents: fourWeekly(run, frequency)
       ? last.amountCents * FOUR_WEEKLY_CHARGES_PER_YEAR
-      : annualCost(last.amountCents, frequency),
+      : pacedCost(last.amountCents, frequency, usualGap),
     pfcPrimary: mostCommon(run.map((c) => c.pfcPrimary)),
     pfcDetailed: mostCommon(run.map((c) => c.pfcDetailed)),
     active: daysBetween(last.date, asOf) <= usualGap * ACTIVE_WITHIN_INTERVALS,

@@ -165,3 +165,8 @@ export const ACTIVE_WITHIN_INTERVALS = 1.5;
 
 // Stream confidence: Plaid's own status, or for our fallback, how many charges we saw.
 export const HIGH_CONFIDENCE_MIN_CHARGES = 6;
+
+// A plan every two weeks is gaps of exactly this many days; other gaps the rule still calls every two
+// weeks (13 to 16) are counted by their own median gap, not as 26 a year (src/detection/streams.ts).
+export const BIWEEKLY_GAP_DAYS = 14;
+export const DAYS_PER_YEAR = 365;
