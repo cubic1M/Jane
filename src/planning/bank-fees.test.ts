@@ -88,9 +88,10 @@ describe("bankFeesYear", () => {
       fee("2026-09-26", -3400),
     ];
     expect(bankFeesYear(twoFeesOneBack, 12)).toMatchObject({ seenCents: 3400, count: 1 });
-    // A refund months later is still money back, but not a reversal of that fee.
+    // A refund months later is not a reversal of that fee, and it came before the next one: both fees
+    // were paid (walker 12-01: a February credit cancelled an unpaid November fee).
     const late = [fee("2026-01-10", 3400), fee("2026-05-01", -3400), fee("2026-07-01", 3400)];
-    expect(bankFeesYear(late, 12)).toMatchObject({ seenCents: 3400, count: 2 });
+    expect(bankFeesYear(late, 12)).toMatchObject({ seenCents: 6800, count: 2 });
   });
 
   it("takes a partial refund off the total", () => {

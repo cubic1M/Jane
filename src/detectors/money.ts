@@ -3,6 +3,7 @@ import { DEBT_DETECTOR_RATES as D } from "@/config/detectors-debt";
 import { rateMonthsOf } from "@/profile/build";
 import { BANK_FEE_CATEGORIES, IDLE_CASH_MONTHS_OF_SPENDING } from "@/config/detection";
 import { isBankFee } from "@/planning/bank-fees";
+import { givesLateFeeBack, netFeeCredits } from "@/planning/fee-credits";
 import { bankFeesOf, FEE_LIST_PATH } from "./bank-fees-of";
 import { LOOKBACK_MONTHS } from "@/config/detection";
 import { paceOf } from "@/detection/rules/fee-totals";
@@ -251,33 +252,17 @@ const lateFees: Detector = {
   topic: "late_fees",
   needs: [],
   detect({ profile, data }) {
-    // Fees paid, net of the ones given back: a refund of the same amount cancels one fee (a fee
-    // refunded is not a fee paid: "You paid $39.00 in 1 late fee" for one that came back).
-    const lines = tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES");
-    const refunds = lines.filter((t) => t.amountCents < 0).map((t) => -t.amountCents);
-    const exact = lines
-      .filter((t) => t.amountCents > 0)
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .filter((t) => {
-        const back = refunds.indexOf(t.amountCents);
-        if (back === -1) return true;
-        refunds.splice(back, 1);
-        return false;
-      });
-    // Credits that matched no fee exactly (a fee given back in two, or in part) are spread over the fees,
-    // the oldest first: each fee keeps what the credits did not cover; a fee left with nothing is not paid.
-    let credit = refunds.reduce((n, c) => n + c, 0);
-    const owed = [...exact]
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .map((t) => {
-        const take = Math.min(credit, t.amountCents);
-        credit -= take;
-        return { t, left: t.amountCents - take };
-      })
-      .filter((x) => x.left > 0);
-    const fees = owed.map((x) => x.t);
+    // Fees paid, net of the ones given back: a fee refunded is not a fee paid. A credit counts against a
+    // fee only on its own account, on or after it and within FEE_REVERSAL_DAYS (src/planning/fee-credits.ts),
+    // filed as a late fee or worded as a fee given back ("LATE FEE REVERSAL"), which Jane's category rule
+    // files under other bank fees.
+    const owed = netFeeCredits(
+      tx(data, (t) => t.pfc === "BANK_FEES_LATE_FEES" && t.amountCents > 0),
+      tx(data, givesLateFeeBack),
+    ).filter((x) => x.leftCents > 0);
+    const fees = owed.map((x) => x.fee);
     if (fees.length < R.lateFeesMin) return null;
-    const total = owed.reduce((n, x) => n + x.left, 0);
+    const total = owed.reduce((n, x) => n + x.leftCents, 0);
     return suggestion("cost", "late_fees", {
       title: "Set up automatic minimum payments so nothing is late",
       headline: headlineOf("Pay at least the minimum automatically", total, "saves"),

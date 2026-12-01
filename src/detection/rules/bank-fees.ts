@@ -1,5 +1,5 @@
 import { formatCents } from "@/lib/money";
-import { bankFeesByAccount, isBankFee } from "@/planning/bank-fees";
+import { bankFeesByAccount, type FeeTx } from "@/planning/bank-fees";
 import { byDate, evidenceOf, inLookback } from "../helpers";
 import { feeMonthsOf, lastMonths } from "./fee-totals";
 import type { Candidate } from "../types";
@@ -23,14 +23,15 @@ export const bankFees: Rule = (input) => {
       onCash: cash.has(t.accountId),
     },
   }));
-  const fees = rows.filter((r) => isBankFee(r.fee)).map((r) => r.t);
+  const byLine = new Map<FeeTx, (typeof rows)[number]["t"]>(rows.map((r) => [r.fee, r.t]));
   const counted = bankFeesByAccount(
     rows.map((r) => r.fee),
     (accountId) => feeMonthsOf(input, [accountId]),
   );
-  return counted.flatMap(({ accountId, seenCents, yearCents, months }): Candidate[] => {
+  return counted.flatMap(({ accountId, seenCents, yearCents, months, lines }): Candidate[] => {
     const account = input.accounts.find((a) => a.id === accountId);
-    const charges = fees.filter((t) => t.accountId === accountId).sort(byDate);
+    // The lines the figure is: each fee counted and the credits set against them, so the proof adds up.
+    const charges = lines.flatMap((line) => byLine.get(line) ?? []).sort(byDate);
     // Keyword rules and Plaid are reliable on fee lines; an LLM guess is less certain.
     const sure = charges.every((c) => c.categorySource === "rule" || c.categorySource === "plaid");
     return [

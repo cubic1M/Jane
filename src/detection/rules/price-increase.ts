@@ -1,5 +1,4 @@
 import {
-  CHARGES_PER_YEAR,
   PRICE_INCREASE_EXCLUDED_CATEGORIES,
   PRICE_INCREASE_EXCLUDED_PRIMARIES,
   PRICE_INCREASE_HIGH_CONFIDENCE_PRIOR_CHARGES,
@@ -65,7 +64,9 @@ export const priceIncrease: Rule = (_input, streams) =>
     }
     const { priorAverageCents, priorCount } = step;
 
-    const annual = (lastAmountCents - priorAverageCents) * CHARGES_PER_YEAR[frequency];
+    // At the stream's own pace (a plan every 15 days is 24.3 a year, as its page row counts it).
+    if (stream.chargesPerYear === null) return [];
+    const annual = Math.round((lastAmountCents - priorAverageCents) * stream.chargesPerYear);
     const fromHistory =
       priorCount >= PRICE_INCREASE_HIGH_CONFIDENCE_PRIOR_CHARGES ? "high" : "medium";
     return [

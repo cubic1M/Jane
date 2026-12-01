@@ -1,0 +1,183 @@
+import { categorizeByRules } from "@/categorize/rules";
+import { addDays } from "@/detection/units";
+import type { ProfileInput } from "@/profile/build";
+import { SAMPLE_TODAY, inputFor } from "@/profile/sample";
+
+// Trap people for two walker faults (12-01): a late fee given back still read as paid, and a credit
+// of the wrong date or account cancelled an unpaid fee. Made-up people on the renter's facts with only
+// the lines given (as detector-traps.ts's `made`, kept apart so it stays out of that file).
+
+type Line = {
+  daysAgo: number;
+  cents: number;
+  description: string;
+  // The account: the card (default) or the checking account.
+  on?: "card" | "checking";
+  // The category: from Jane's own rules for an uploaded line, as given for a linked bank's line.
+  pfc?: string | null;
+  merchant?: string;
+};
+
+export type FeePerson = {
+  name: string;
+  why: string;
+  // How the lines got here: a statement uploaded (Jane's own category rules) or a linked bank (its
+  // category as Plaid gives it, a merchant name on the line).
+  source: "uploaded" | "linked";
+  data: () => ProfileInput;
+  // What the late-fee card must say, or null for no card.
+  owed: { cents: number; count: number } | null;
+};
+
+const CARD_ID = "fx-card";
+const CHECKING_ID = "fx-checking";
+
+function build(lines: readonly Line[], source: FeePerson["source"]): () => ProfileInput {
+  return () => ({
+    ...inputFor("renter"),
+    liabilities: [],
+    accounts: [
+      {
+        id: CHECKING_ID,
+        name: "Everyday Checking",
+        type: "depository",
+        subtype: "checking",
+        balanceCents: 300_000,
+      },
+      {
+        id: CARD_ID,
+        name: "Rewards Card",
+        type: "credit",
+        subtype: "credit card",
+        balanceCents: 0,
+      },
+    ],
+    transactions: lines.map((l) => ({
+      date: addDays(SAMPLE_TODAY, -l.daysAgo),
+      amountCents: l.cents,
+      description: l.description,
+      // An uploaded line is categorised by Jane's own rules, as the importer does.
+      pfc:
+        l.pfc !== undefined
+          ? l.pfc
+          : source === "uploaded"
+            ? (categorizeByRules({ description: l.description, amountCents: l.cents, hints: {} })
+                ?.detailed ?? null)
+            : null,
+      accountId: l.on === "checking" ? CHECKING_ID : CARD_ID,
+      merchantName: source === "linked" ? (l.merchant ?? null) : null,
+    })),
+  });
+}
+
+const FEE = { description: "LATE PAYMENT FEE", pfc: "BANK_FEES_LATE_FEES" };
+export const FEE_REVERSAL_WORDS = [
+  "LATE FEE REVERSAL",
+  "LATE FEE REFUND",
+  "LATE FEE REVERSED",
+  "LATE FEE REBATE",
+  "LATE PAYMENT FEE REVERSAL",
+  "FEE REVERSAL",
+  "LATE FEE CREDIT",
+  "LATE FEE ADJUSTMENT",
+  "LATE FEE WAIVED",
+  "REVERSAL OF LATE FEE",
+] as const;
+
+const person = (
+  name: string,
+  why: string,
+  source: FeePerson["source"],
+  owed: FeePerson["owed"],
+  lines: readonly Line[],
+): FeePerson => ({ name, why, source, owed, data: build(lines, source) });
+
+// One paid $39 fee (30 days ago on the card) and the bank's own words for giving it back 25 days ago.
+const refunded = (description: string, source: FeePerson["source"], pfc?: string | null) =>
+  person(
+    `A late fee and "${description}" (${source})`,
+    "the fee and its reversal, same card, five days apart: none paid",
+    source,
+    null,
+    [
+      { ...FEE, daysAgo: 30, cents: 3_900, merchant: "Rewards Card" },
+      { description, daysAgo: 25, cents: -3_900, ...(pfc !== undefined ? { pfc } : {}) },
+    ],
+  );
+
+export const FEE_PEOPLE: readonly FeePerson[] = [
+  ...(["uploaded", "linked"] as const).flatMap((source) => [
+    ...FEE_REVERSAL_WORDS.map((w) =>
+      // A linked bank gives its reversal no category of its own: any, here one that is not a fee.
+      refunded(w, source, source === "linked" ? "TRANSFER_IN_OTHER_TRANSFER_IN" : undefined),
+    ),
+    person(
+      "Three late fees, one given back whole and $20 of another",
+      "$117.00 charged, $39.00 and $20.00 back: $58.00 in 2",
+      source,
+      { cents: 5_800, count: 2 },
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        { ...FEE, daysAgo: 35, cents: 3_900 },
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "LATE FEE REVERSAL", daysAgo: 28, cents: -3_900 },
+        { description: "FEE REFUND", daysAgo: 20, cents: -2_000 },
+      ],
+    ),
+    person(
+      "An unpaid November fee and a February credit",
+      "the credit is from before the fee: it cancels nothing",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { description: "LATE FEE CREDIT", daysAgo: 290, cents: -3_900 },
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+      ],
+    ),
+    person(
+      "An unpaid fee and a credit three months after it",
+      "a credit past the window is not that fee's refund",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 120, cents: 3_900 },
+        { description: "LATE FEE REVERSAL", daysAgo: 30, cents: -3_900 },
+      ],
+    ),
+    person(
+      "A late fee on the card and a reversal on the checking account",
+      "the credit is on another account: it cancels nothing",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "LATE FEE REVERSAL", daysAgo: 25, cents: -3_900, on: "checking" },
+      ],
+    ),
+    person(
+      "A late fee on the card and a late-fee credit on the checking account",
+      "the credit is filed as a late fee but is on another account: it cancels nothing",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { ...FEE, description: "LATE FEE CREDIT", daysAgo: 25, cents: -3_900, on: "checking" },
+      ],
+    ),
+    person(
+      "A late fee and an overdraft reversal of the same amount",
+      "a credit for another kind of fee is not this fee's refund",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        {
+          description: "OVERDRAFT FEE REVERSAL",
+          daysAgo: 25,
+          cents: -3_900,
+          pfc: "BANK_FEES_OVERDRAFT_FEES",
+        },
+      ],
+    ),
+  ]),
+];

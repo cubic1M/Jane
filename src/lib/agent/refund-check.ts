@@ -1,4 +1,5 @@
 import { REFUND_ACTION_TYPES, REFUND_MATCH_MIN_SHARE } from "@/config/agent";
+import { FEE_REFUND_WORDS } from "@/config/detection";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionStatus, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
@@ -33,9 +34,6 @@ type RefundAction = {
   evidence: unknown;
 };
 
-const FEE_REFUND =
-  /\b(fee|overdraft|od)\b.*\b(refund|reversal|reversed|credit)\b|\b(refund|reversal|courtesy credit)\b.*\bfee\b/i;
-
 // Pure: whether a credit is this action's refund coming back.
 export function isRefundFor(action: RefundAction, credit: Credit): boolean {
   if (credit.amountCents >= 0 || dayOf(credit.date) < dayOf(action.createdAt)) return false;
@@ -43,7 +41,7 @@ export function isRefundFor(action: RefundAction, credit: Credit): boolean {
   if (action.type === "recover_bank_fees") {
     return (
       credit.accountId === evidence.accountId &&
-      (credit.pfcPrimary === "BANK_FEES" || FEE_REFUND.test(credit.description))
+      (credit.pfcPrimary === "BANK_FEES" || FEE_REFUND_WORDS.test(credit.description))
     );
   }
   const want =

@@ -166,7 +166,12 @@ export const ACTIVE_WITHIN_INTERVALS = 1.5;
 // Stream confidence: Plaid's own status, or for our fallback, how many charges we saw.
 export const HIGH_CONFIDENCE_MIN_CHARGES = 6;
 
-// A plan every two weeks is gaps of exactly this many days; other gaps the rule still calls every two
-// weeks (13 to 16) are counted by their own median gap, not as 26 a year (src/detection/streams.ts).
+// A plan every two weeks (gaps of 13 to 16 days) is counted by how often it really comes: 26 a year
+// when its gaps straddle BIWEEKLY_GAP_DAYS and none is more than BIWEEKLY_JITTER_DAYS from it, otherwise
+// 365 over the median gap ($14.25 every 15 days is 24.3 charges, $346.75 a year, not 26). Why one day:
+// a charge that slips a day over a weekend gives gaps of 13 and 14 (or 14 and 15) in turn, still a
+// two-week plan, while gaps of 15 all through are a different plan.
+// One function reads this for every source (src/detection/streams.ts chargesPerYear).
 export const BIWEEKLY_GAP_DAYS = 14;
+export const BIWEEKLY_JITTER_DAYS = 1;
 export const DAYS_PER_YEAR = 365;
