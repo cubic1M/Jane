@@ -25,7 +25,6 @@ vi.mock("@/lib/system-db", () => ({
   }),
 }));
 vi.mock("@/lib/plaid/sync", () => ({ syncItem: vi.fn(), ITEM_STATUS: { active: "active" } }));
-vi.mock("@/lib/robinhood/refresh", () => ({ refreshAllRobinhood: stand("robinhood") }));
 vi.mock("@/lib/plaid/inactive", () => ({
   runInactiveCleanup: stand("inactive", { warned: 0, removed: 0, failed: 0 }),
 }));
@@ -108,7 +107,7 @@ describe("one step of the night failing", () => {
     await call();
     const at = (step: string) => order.indexOf(step);
     expect(at("trials")).toBeLessThan(at("retention"));
-    for (const later of ["banks", "inactive", "robinhood", "snapshots", "jobs"]) {
+    for (const later of ["banks", "inactive", "snapshots", "jobs"]) {
       expect(at("retention")).toBeLessThan(at(later));
     }
   });

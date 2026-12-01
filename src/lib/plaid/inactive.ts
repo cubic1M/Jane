@@ -1,17 +1,26 @@
 import { ACTIVITY_EVENTS, INACTIVE_ITEM_DAYS, REMOVAL_WARNING_DAYS } from "@/config/retention";
 import { HIDDEN_ITEM_STATUSES } from "@/config/plaid";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { SYSTEM_ACTOR } from "@/lib/audit";
+import { SYSTEM_ACTOR, type AuditActor } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
+import { scopedFor } from "@/lib/db-scoped";
 import { sendEmail } from "@/lib/email";
 import { appBase } from "@/lib/digest/links";
 import { removePlaidItem } from "./remove";
-import { removeConnection } from "@/lib/robinhood/connection";
 import { log } from "@/lib/log";
 import { peopleIn, type OnlyPeople } from "@/lib/only-people";
 import { systemDb } from "@/lib/system-db";
 
 const WHY = "Cron: finds inactive people across everyone";
+
+// An old Robinhood connection (the link was removed from the app): its row and tokens go by table.
+type RemoveRobinhood = (
+  userId: string,
+  reason: "inactive",
+  options: { client?: PrismaClient; actor?: AuditActor },
+) => Promise<boolean>;
+const removeRobinhoodRows: RemoveRobinhood = async (userId, _reason, { client = defaultClient }) =>
+  (await scopedFor(userId, client).robinhoodConnections.deleteMany({})).count > 0;
 
 // Daily: people who haven't used the app for INACTIVE_ITEM_DAYS lose their Plaid and Robinhood
 // connections, with an email REMOVAL_WARNING_DAYS before. Using the app at any point
@@ -99,14 +108,14 @@ export async function runInactiveCleanup({
   now = new Date(),
   send = sendEmail,
   remove = removePlaidItem,
-  removeRobinhood = removeConnection,
+  removeRobinhood = removeRobinhoodRows,
   userIds,
 }: {
   client?: PrismaClient;
   now?: Date;
   send?: typeof sendEmail;
   remove?: typeof removePlaidItem;
-  removeRobinhood?: typeof removeConnection;
+  removeRobinhood?: RemoveRobinhood;
 } & OnlyPeople = {}): Promise<InactiveRun> {
   // A system job across users: reads who has linked banks and when they were last active.
   const people = await systemDb(WHY, client).user.findMany({

@@ -17,8 +17,6 @@ import { runInactiveCleanup } from "@/lib/plaid/inactive";
 import { itemsStillCatchingUp } from "@/lib/plaid/history";
 import { removeLeftoverReplaced } from "@/lib/plaid/replace";
 import { ITEM_STATUS, syncItem } from "@/lib/plaid/sync";
-import { ROBINHOOD_LIMITS } from "@/config/robinhood";
-import { refreshAllRobinhood } from "@/lib/robinhood/refresh";
 import { alertError } from "@/lib/error-alerts";
 import { recordRun, reportMissedJobs } from "@/lib/health";
 import { deleteTrialsPastTheirTime } from "@/lib/trial-delete";
@@ -103,20 +101,6 @@ const jobsBudget = (startedAt: number) =>
     Math.min(
       CRON_JOBS_BUDGET_MS,
       maxDuration * 1000 - CONTROLLER_RUN_RESERVE_MS - (Date.now() - startedAt),
-    ),
-  );
-
-// Robinhood's reads, if there's time for one more person's and the rest of the night: it runs early,
-// and a slow Robinhood mustn't use up what retention and the deadlines need.
-const robinhoodBudget = (startedAt: number) =>
-  Math.max(
-    0,
-    Math.min(
-      ROBINHOOD_LIMITS.cronBudgetMs,
-      maxDuration * 1000 -
-        CONTROLLER_RUN_RESERVE_MS -
-        ROBINHOOD_LIMITS.personBudgetMs -
-        (Date.now() - startedAt),
     ),
   );
 
@@ -272,9 +256,6 @@ async function dailyWork(startedAt: number) {
   const night = {
     ...(banks ?? { synced: 0, failed: 0, deferred: 0 }),
     inactive,
-    robinhood: await step("robinhood", () =>
-      refreshAllRobinhood({ budgetMs: robinhoodBudget(startedAt) }),
-    ),
     snapshots: await step("snapshots", () => takeSnapshots()),
     jobs: await step("jobs", () => runDueJobs({ budgetMs: jobsBudget(startedAt) })),
     agent: await step("agent", () => runAgentFollowUps()),
