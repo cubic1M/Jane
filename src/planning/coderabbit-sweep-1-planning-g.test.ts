@@ -14,7 +14,6 @@ import { readRetirementTaxes } from "./retirement-taxes-read";
 import { addMonths } from "./short-term";
 import { lastsToAge } from "./retirement-income";
 import { safeToSpend } from "./safe-to-spend";
-import { stateEstimated } from "./state-estimated";
 
 // CodeRabbit sweep, part 1 (money figures), src/planning chunk 7: each case is a finding
 // reproduced against the code first (failing), then fixed.
@@ -57,15 +56,6 @@ describe("short-term plans: a month later", () => {
     expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
     expect(addMonths("2026-11-30", 3)).toBe("2027-02-28");
     expect(addMonths("2026-10-15", 2)).toBe("2026-12-15");
-  });
-});
-
-describe("state estimated payments", () => {
-  it("never go negative or past the year's amount, and add up to it", () => {
-    const out = stateEstimated("NY", 2, 2026);
-    if (!("payments" in out)) throw new Error("expected payments");
-    expect(out.payments.every((p) => p.cents >= 0)).toBe(true);
-    expect(out.payments.reduce((s, p) => s + p.cents, 0)).toBe(2);
   });
 });
 

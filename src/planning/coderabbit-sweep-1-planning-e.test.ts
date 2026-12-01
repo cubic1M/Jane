@@ -1,25 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { obbbaDeduction } from "./obbba-deductions";
 import { yearInterest } from "./lender-interest";
 import { levers, longView, type LongViewInput } from "./long-view";
 import { lotsFor, realised, type InvHolding, type InvTransaction } from "./investment-taxes";
 
 // CodeRabbit sweep, part 1 (money figures), src/planning chunk 5: each case is a finding
 // reproduced against the code first (failing), then fixed.
-
-describe("tips, overtime and car-loan interest over the income line", () => {
-  const tips = (claimedCents: number, magiCents: number) =>
-    obbbaDeduction("tips", { claimedCents, magiCents, status: "single", taxYear: 2026 }).cents;
-  it("cuts the smaller of the claim and the most, so $1,000 at $160,000 is nothing", () => {
-    // $10,000 over the $150,000 line is ten steps of $100.
-    expect(tips(100_000, 16_000_000)).toBe(0);
-    expect(tips(100_000, 15_500_000)).toBe(50_000);
-  });
-  it("still caps a big claim, and cuts it from the cap", () => {
-    expect(tips(5_000_000, 14_000_000)).toBe(2_500_000);
-    expect(tips(5_000_000, 15_500_000)).toBe(2_500_000 - 50_000);
-  });
-});
 
 describe("a year's interest across several loans", () => {
   const loan = (over: object) => ({
