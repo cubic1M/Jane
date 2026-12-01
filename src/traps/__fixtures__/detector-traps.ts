@@ -1,8 +1,7 @@
-import { PERSON_IDS, type PersonId } from "@/config/people";
-import { addDays } from "@/detection/units";
-import type { ProfileInput } from "@/profile/build";
-import { SAMPLE_TODAY, inputFor } from "@/profile/sample";
+import { PERSON_IDS } from "@/config/people";
+import { MADE_DEBT } from "./debt-traps";
 import { SAMPLE_REACH } from "./sample-reach";
+import { type DetectorPerson, type DetectorTrapSet, everyMonth, made, sample } from "./people-kit";
 
 // Gate 1 (findings gates) for the suggestion detectors (src/detectors): the people each one MUST
 // fire for and the ones it MUST stay silent for. The people are the eight sample people (the same
@@ -10,77 +9,6 @@ import { SAMPLE_REACH } from "./sample-reach";
 // settle it, made-up people built from them with their charges replaced (`made`). A detector is
 // trapped when it has at least two firing and three silent people; the ones that do not yet are on
 // NO_TRAPS_YET (src/traps/__fixtures__/no-traps-yet.ts).
-
-export type DetectorPerson = { name: string; why: string; data: () => ProfileInput };
-export type DetectorTrapSet = {
-  fires: readonly DetectorPerson[];
-  silent: readonly DetectorPerson[];
-};
-
-const sample = (id: PersonId): DetectorPerson => ({
-  name: `sample person ${id}`,
-  why: "one of the eight sample people (src/config/people.ts)",
-  data: () => inputFor(id),
-});
-
-type Row = {
-  daysAgo: number;
-  cents: number;
-  description: string;
-  merchant?: string;
-  pfc?: string | null;
-  // Which of the person's own accounts it is on, when `book` gives them one of each.
-  on?: "checking" | "card";
-};
-
-// Accounts of their own, so a card's balance reads as theirs: one checking account with this much
-// in it, one credit card owing this much.
-type Book = { checkingCents: number; cardOwedCents?: number };
-
-// A person with the renter's accounts and facts and only the charges given: what the transaction
-// readers see. Nothing else of the renter's changes, so no other card's cause is added.
-function made(name: string, why: string, rows: readonly Row[], book?: Book): DetectorPerson {
-  return {
-    name,
-    why,
-    data: () => {
-      const base = inputFor("renter");
-      const own = book
-        ? [
-            {
-              id: "made-checking",
-              name: "Everyday Checking",
-              type: "depository",
-              subtype: "checking",
-              balanceCents: book.checkingCents,
-            },
-            {
-              id: "made-card",
-              name: "Rewards Card",
-              type: "credit",
-              subtype: "credit card",
-              balanceCents: book.cardOwedCents ?? 0,
-            },
-          ]
-        : null;
-      const accountId =
-        base.accounts.find((a) => a.type === "credit")?.id ?? base.accounts[0]?.id ?? "acct";
-      return {
-        ...base,
-        liabilities: [],
-        ...(own ? { accounts: own } : {}),
-        transactions: rows.map((r) => ({
-          date: addDays(SAMPLE_TODAY, -r.daysAgo),
-          amountCents: r.cents,
-          description: r.description,
-          pfc: r.pfc ?? null,
-          accountId: own ? (r.on === "checking" ? "made-checking" : "made-card") : accountId,
-          merchantName: r.merchant ?? null,
-        })),
-      };
-    },
-  };
-}
 
 const NETFLIX = {
   description: "NETFLIX.COM",
@@ -118,18 +46,6 @@ const POWER = {
   pfc: "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY",
 };
 const SHOP = { description: "BEST BUY 0044", merchant: "Best Buy", pfc: null };
-
-// Charges a month apart, newest today.
-const everyMonth = (
-  n: number,
-  cents: number | readonly number[],
-  who: Omit<Row, "daysAgo" | "cents">,
-) =>
-  Array.from({ length: n }, (_, i): Row => ({
-    ...who,
-    daysAgo: (n - 1 - i) * 30,
-    cents: typeof cents === "number" ? cents : cents[i]!,
-  }));
 
 // Three people with nothing recurring in their charges: the near-misses for every card that reads
 // "this charge comes back".
@@ -381,7 +297,11 @@ const MADE_SPENDING: Readonly<Record<string, MadeSet>> = {
   },
 };
 
-export const MADE_PEOPLE: Readonly<Record<string, MadeSet>> = { ...MADE_BASE, ...MADE_SPENDING };
+export const MADE_PEOPLE: Readonly<Record<string, MadeSet>> = {
+  ...MADE_BASE,
+  ...MADE_SPENDING,
+  ...MADE_DEBT,
+};
 
 // The trap set for one detector: the sample people it fires for and the made-up ones that must
 // make it fire; every other sample person and the made-up near-misses that must not.

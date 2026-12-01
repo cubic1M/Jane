@@ -75,7 +75,7 @@ describe("charges at unrelated shops add no card that says a charge comes back",
 });
 
 describe("taking away the charges takes away the card they made", () => {
-  for (const p of MADE) {
+  for (const p of MADE.filter((m) => !m.skips?.includes("remove"))) {
     it(`${p.key}: ${p.name}`, () => {
       const data = p.data();
       expect(shown(data, false)).toContain(p.key);
@@ -88,7 +88,7 @@ describe("moving every date by whole months leaves the same suggestions", () => 
   // Cards that follow the calendar (a tax deadline, a filing season) are tried across months in
   // the calendar sweep (src/sweep/calendar.integration.test.ts); these are the ones that must not.
   for (const months of [-12, 12]) {
-    for (const p of MADE) {
+    for (const p of MADE.filter((m) => !m.skips?.includes("shift"))) {
       it(`${p.key}: ${p.name}, ${months} months`, () => {
         const data = p.data();
         expect(readersOf(shown(shiftMonths(data, months), false))).toEqual(
