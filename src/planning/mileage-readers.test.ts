@@ -333,7 +333,6 @@ describe("no other reader of an awaited group exists", () => {
     expect(
       mentioning(/\b(?:businessMileageCentsOn|undatedMileageCentsIn|mileageRateNote)\b/),
     ).toEqual([
-      "app/taxes/self-employed/page.tsx",
       "config/tax-rates.ts",
       "detectors/taxes.ts",
       "planning/self-employed.ts",
