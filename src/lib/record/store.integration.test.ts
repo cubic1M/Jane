@@ -1,11 +1,14 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
+// The audit log is a separate system table; what is handed to it is what is checked here.
+vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(), SYSTEM_ACTOR: { type: "system", id: null } }));
 
 import { RECORD_LIMITS } from "@/config/record-facts";
 import { TRIAL_ID_PREFIX, STATEMENT_TRIAL_ID_PREFIX } from "@/config/trial";
+import { logAudit } from "@/lib/audit";
 import { exportUserData } from "@/lib/data-export";
 import { DEMO_ITEM_PREFIX } from "@/lib/plaid/demo-ids";
 import { readRecordFact, readRecordFacts, writeRecordFact } from "./store";
@@ -34,8 +37,10 @@ describe.runIf(url)("the record's store", () => {
   beforeAll(() => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   });
+  beforeEach(() => {
+    vi.mocked(logAudit).mockReset();
+  });
   afterAll(async () => {
-    await client.auditLog.deleteMany({ where: { actorId: { in: made } } });
     await client.user.deleteMany({ where: { id: { in: made } } });
     await client.$disconnect();
   });
@@ -396,6 +401,10 @@ describe.runIf(url)("the record's store", () => {
   });
 
   describe("the audit log", () => {
+    // What was handed to the audit log: the event and its metadata, nothing else about the row.
+    const lines = () =>
+      vi.mocked(logAudit).mock.calls.map(([, event, , metadata]) => [event, metadata]);
+
     it("records the key and area of a save, never the subject or the value", async () => {
       const userId = await person();
       const subject = "zzdistinctivemerchant";
@@ -405,17 +414,10 @@ describe.runIf(url)("the record's store", () => {
         { key: "merchant.account_email", subject: merchant(subject), value, origin: "told" },
         { client, now: NOW },
       );
-
-      const audit = await client.auditLog.findMany({
-        where: { actorId: userId, event: { startsWith: "record_fact" } },
-        orderBy: { createdAt: "asc" },
-      });
-      expect(audit.map((r) => r.event)).toEqual(["record_fact_saved"]);
-      for (const row of audit) {
-        expect(row.metadata).toEqual({ key: "merchant.account_email", area: "merchant" });
-        expect(JSON.stringify(row)).not.toContain(subject);
-        expect(JSON.stringify(row)).not.toContain("zzdistinctive");
-      }
+      expect(lines()).toEqual([
+        ["record_fact_saved", { key: "merchant.account_email", area: "merchant" }],
+      ]);
+      expect(JSON.stringify(vi.mocked(logAudit).mock.calls)).not.toContain("zzdistinctive");
     });
 
     it("writes no entry for a refused save", async () => {
@@ -430,11 +432,28 @@ describe.runIf(url)("the record's store", () => {
         },
         { client, now: NOW },
       );
-      expect(
-        await client.auditLog.count({
-          where: { actorId: userId, event: { startsWith: "record_fact" } },
-        }),
-      ).toBe(0);
+      expect(lines()).toEqual([]);
+    });
+
+    it("fails the save when the entry cannot be written, and the retry records it", async () => {
+      const userId = await person();
+      vi.mocked(logAudit).mockRejectedValueOnce(new Error("audit log down"));
+      const save = () =>
+        writeRecordFact(
+          userId,
+          {
+            key: "contact.full_name",
+            subject: { kind: "self" },
+            value: "Priya Raman",
+            origin: "told",
+          },
+          { client, now: NOW },
+        );
+      await expect(save()).rejects.toThrow("audit log down");
+      expect(await save()).toEqual({ ok: true, outcome: "replaced" });
+      // Tried twice (the first was refused by the log), each time with the key and area only.
+      const entry = ["record_fact_saved", { key: "contact.full_name", area: "contact" }];
+      expect(lines()).toEqual([entry, entry]);
     });
   });
 });
