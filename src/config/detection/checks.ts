@@ -12,12 +12,13 @@ export const CHECK_RECURRING_MAX_GAP_DAYS = 400;
 export const CHECK_SAVING_MAX_YEARS_OF_COST = 1;
 // ...and money in cents rounds: a figure may differ from its evidence by this much.
 export const CHECK_ROUNDING_CENTS = 100;
-// A saving worked out from a price rise (the extra on each charge, a year of charges) may exceed
-// the old figure by no more than this share of the last year's cost.
-export const CHECK_PRICE_RISE_SLACK = 0.01;
 // A suggestion that "saves" money is no more than a year of everything the person pays out: the
 // loosest bound that is still never true of a card that promises more than they spend.
 export const CHECK_SAVING_MAX_SHARE_OF_OUTFLOW = 1;
 // A deduction's worth in tax is at most the deduction at the top federal rate (the student loan
 // interest card: founder case 3, a saving larger than the person's whole tax).
 export const CHECK_DEDUCTION_TOP_RATE = 0.37;
+// A trial and a double charge each rest on exactly this many charges.
+export const CHECK_PAIR_CHARGES = 2;
+// A year's pace of what was paid in a month's data is at most this many times it.
+export const CHECK_MONTHS_PER_YEAR = 12;

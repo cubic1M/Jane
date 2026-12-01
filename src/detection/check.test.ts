@@ -89,7 +89,10 @@ describe("the checker drops what the data does not support", () => {
   it("a subscription card that rests on one charge", () => {
     dropsWhen("subscription_review", (c) => ({
       ...c,
-      evidence: { ...c.evidence, charges: (c.evidence.charges as Candidate["evidence"][]).slice(0, 1) },
+      evidence: {
+        ...c.evidence,
+        charges: (c.evidence.charges as Candidate["evidence"][]).slice(0, 1),
+      },
     }));
   });
 

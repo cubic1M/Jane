@@ -7,7 +7,7 @@ import { loadDetectionInput } from "@/detection/input";
 import { withAreaStatus } from "@/lib/hub/area-status";
 import { loadAreaTrees } from "@/lib/hub/area-trees";
 import { loadHubAreas, loadHubTop } from "@/lib/hub/load";
-import { pageKeyOf } from "@/detection/check";
+import { checkCandidates, pageKeyOf } from "@/detection/check";
 import { recurringCharges } from "@/detection/subscriptions";
 import { netWorthHistory } from "@/lib/hub/net-worth-history";
 import { loadStudentLoans } from "@/lib/student-loans";
@@ -236,7 +236,8 @@ export async function snapshotAt(
     // names: the findings gates hold every such card to a row (./invariants.ts cardsNamePageRows).
     gates: {
       pageRows: recurringCharges(input).map((r) => r.key),
-      cardRows: detected.flatMap((c) => {
+      // The cards the scan keeps (src/detection/check.ts), as it stores them.
+      cardRows: checkCandidates(input, detected).kept.flatMap((c) => {
         const row = pageKeyOf(c);
         return row === null ? [] : [`${c.type}|${row}`];
       }),

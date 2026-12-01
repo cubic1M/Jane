@@ -894,11 +894,11 @@ function suggestionPages(flat: Flat): string[] {
 export function cardsNamePageRows(flat: Flat): string[] {
   const rows = new Set(
     Object.entries(flat)
-      .filter(([k]) => k.startsWith("gates.pageRows."))
+      .filter(([k]) => k.startsWith("gates.pageRows.") && !k.endsWith(".length"))
       .map(([, v]) => String(v)),
   );
   return Object.entries(flat)
-    .filter(([k]) => k.startsWith("gates.cardRows."))
+    .filter(([k]) => k.startsWith("gates.cardRows.") && !k.endsWith(".length"))
     .flatMap(([k, v]) => {
       const [type, row] = String(v).split("|");
       return rows.has(row ?? "")

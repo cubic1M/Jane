@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { flatten } from "./diff";
 import { cardsNamePageRows } from "./invariants";
 
 // The findings gates, page agreement (src/sweep/invariants.ts cardsNamePageRows): a card that says a
@@ -29,5 +30,17 @@ describe("a stream card and the Subscriptions page", () => {
 
   it("has nothing to say about a person with no such cards", () => {
     expect(cardsNamePageRows({ "gates.pageRows.0": "merchant:netflix" })).toEqual([]);
+  });
+
+  // flatten adds a ".length" leaf to every array, empty ones too: it is not a card or a row.
+  it("reads the arrays the snapshot flattens, lengths and all", () => {
+    const flat = flatten({
+      gates: {
+        pageRows: ["merchant:netflix"],
+        cardRows: ["subscription_review|merchant:netflix"],
+      },
+    });
+    expect(cardsNamePageRows(flat)).toEqual([]);
+    expect(cardsNamePageRows(flatten({ gates: { pageRows: [], cardRows: [] } }))).toEqual([]);
   });
 });
