@@ -75,6 +75,9 @@ const PERSON_PAID = new RegExp(`\\b${REGULAR_PAYER_PERSON_WORD}\\b`, "i");
 // One row of the Subscriptions and regular bills page (src/detectors/recurring-source.ts).
 export type RecurringRow = {
   merchantKey: string;
+  // Every merchant key among the stream's own charges: one plan billed under two spellings ("OpenAI"
+  // and "ChatGPT") is one row, and a card naming either finds it.
+  merchantKeys?: readonly string[];
   // On the page's subscriptions list, not only among the regular bills.
   subscription: boolean;
   lastAmountCents: number;

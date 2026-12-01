@@ -113,9 +113,27 @@ function yearOfCharges(charges: readonly Charge[]): number | null {
   return Math.max(...charges.map((c) => c.amountCents)) * perYear;
 }
 
+// The yearly cost a stream card is held to: the page row's own (one source for "charges a year", the
+// recurring rule's frequency maths: a 15-day plan is every two weeks, 26 a year, on the page and on the
+// card), and only when the card names no row, the pace of the charges themselves. A card that agrees
+// with its page is never held back for rounding.
+function ceilingOf(
+  c: Candidate,
+  charges: readonly Charge[],
+  rows: () => ReadonlyMap<string, number>,
+): number | null {
+  const key = pageKeyOf(c);
+  const page = key === null ? undefined : rows().get(key);
+  return page ?? yearOfCharges(charges) ?? num(c.evidence.annualCostCents);
+}
+
 const sum = (cs: readonly Charge[]) => cs.reduce((s, c) => s + c.amountCents, 0);
 
-function claimOf(c: Candidate, input: DetectionInput): CardCheck {
+function claimOf(
+  c: Candidate,
+  input: DetectionInput,
+  rows: () => ReadonlyMap<string, number>,
+): CardCheck {
   const e = c.evidence;
   const charges = chargesOf(c);
   const saving = c.annualSavingsCents;
@@ -125,7 +143,7 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
     case "covered_by_card":
     case "bill_negotiation": {
       const r = recurs(charges, e.frequency);
-      return r.ok ? savingWithin(saving, yearOfCharges(charges) ?? num(e.annualCostCents)) : r;
+      return r.ok ? savingWithin(saving, ceilingOf(c, charges, rows)) : r;
     }
     case "duplicate_subscription": {
       const services = Array.isArray(e.services) ? (e.services as Candidate["evidence"][]) : [];
@@ -165,7 +183,7 @@ function claimOf(c: Candidate, input: DetectionInput): CardCheck {
       if (Math.abs(prior - claimedPrior) > 1 || prior >= latest) {
         return fail("the steady price before is not the one named");
       }
-      return savingWithin(saving, yearOfCharges(charges) ?? num(e.annualCostCents));
+      return savingWithin(saving, ceilingOf(c, charges, rows));
     }
     case "trial_conversion": {
       const [start, full] = charges;
@@ -249,19 +267,26 @@ export const pageKeyOf = (c: Candidate): string | null => {
 
 // Whether the card names a row of the Subscriptions and regular bills page (founder 11-28 and 11-30:
 // one source of truth for "this charge recurs").
-function agreesWithPage(c: Candidate, rows: () => ReadonlySet<string>): CardCheck {
+function agreesWithPage(c: Candidate, rows: () => ReadonlyMap<string, number>): CardCheck {
   const key = pageKeyOf(c);
-  return key === null || rows().has(key) ? ok : fail(`${key} is not on the Subscriptions page`);
+  if (key === null) return ok;
+  const page = rows().get(key);
+  if (page === undefined) return fail(`${key} is not on the Subscriptions page`);
+  // The card's own yearly cost is the page's, to the cent the rounding allows.
+  const own = num(c.evidence.annualCostCents);
+  return own === null || Math.abs(own - page) <= CHECK_ROUNDING_CENTS
+    ? ok
+    : fail(`${key} costs ${own} a year on the card and ${page} on the page`);
 }
 
 export function checkCandidate(
   c: Candidate,
   input: DetectionInput,
-  rows: () => ReadonlySet<string>,
+  rows: () => ReadonlyMap<string, number>,
 ): CardCheck {
   const real = evidenceIsReal(c, input);
   if (!real.ok) return real;
-  const claim = claimOf(c, input);
+  const claim = claimOf(c, input, rows);
   return claim.ok ? agreesWithPage(c, rows) : claim;
 }
 
@@ -270,8 +295,9 @@ export function checkCandidates(
   input: DetectionInput,
   candidates: readonly Candidate[],
 ): { kept: Candidate[]; dropped: { candidate: Candidate; reason: string }[] } {
-  let keys: ReadonlySet<string> | null = null;
-  const rows = () => (keys ??= new Set(recurringCharges(input).map((r) => r.key)));
+  let keys: ReadonlyMap<string, number> | null = null;
+  const rows = () =>
+    (keys ??= new Map(recurringCharges(input).map((r) => [r.key, r.annualCostCents])));
   const kept: Candidate[] = [];
   const dropped: { candidate: Candidate; reason: string }[] = [];
   for (const candidate of candidates) {

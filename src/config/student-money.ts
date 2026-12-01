@@ -446,6 +446,9 @@ export const CHEAPER_PLANS = [
   {
     service: "Netflix",
     words: /NETFLIX/,
+    // The merchant keys its charges are listed under on the Subscriptions page (one plan billed under
+    // two spellings is one row), so a card finds the page's row whichever spelling its newest charge has.
+    keys: ["netflix"],
     plan: "Standard with ads",
     cents: 899,
     differs: "ads, screens at once and picture quality",
@@ -454,6 +457,7 @@ export const CHEAPER_PLANS = [
   },
   {
     service: "ChatGPT",
+    keys: ["chatgpt", "openai"],
     // The subscription, not API usage billed to a developer account.
     words: /CHATGPT|OPENAI\b.*\bSUBSCR/,
     plan: "Go",

@@ -328,8 +328,21 @@ export function cheaperPlansOf(data: ProfileInput) {
     // Only a charge the Subscriptions page lists as recurring: one charge says nothing about a
     // year of the difference (the founder's 11-28 rule; findings gates, the "one Netflix charge" trap).
     // at its own amount: a one-off at another price is not the recurring row's charge.
-    const row = recurringRowFor(data, latest, false);
-    if (!row || row.lastAmountCents !== latest.amountCents) return [];
+    // by the charge's own spelling, or by the service's other names (a plan billed as "ChatGPT" and as
+    // "OpenAI" is one row: held-deploy 82739de, fault 1).
+    const rows = [
+      recurringRowFor(data, latest, false),
+      // Another name's row counts only as a subscription (an OpenAI API row is not ChatGPT's plan), at
+      // the charge's own amount.
+      ...p.keys.map((key) =>
+        recurringRowFor(
+          data,
+          { merchantName: key, description: key, amountCents: latest.amountCents },
+          true,
+        ),
+      ),
+    ];
+    if (!rows.some((row) => row && row.lastAmountCents === latest.amountCents)) return [];
     if (latest.amountCents <= Math.round(p.cents * CHEAPER_PLAN_TAX_ROOM)) return [];
     return [{ ...p, latest, count: charges.length, yearly: (latest.amountCents - p.cents) * 12 }];
   });

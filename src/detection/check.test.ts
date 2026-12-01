@@ -151,6 +151,30 @@ describe("the checker drops what the data does not support", () => {
   });
 });
 
+// The cards the checker holds back that are meant to be held, each with why. A card held for any
+// other reason is a bug in the checker or the rule (held-deploy 82739de found two only by rescanning
+// 66 people on both versions): the set of cards with the checker on is the set with it off.
+const INTENDED_HOLDS: readonly { person: string; card: string; why: string }[] = [];
+
+describe("the checker holds back nothing it is not meant to", () => {
+  const everyone = [
+    ...Object.entries(FINDING_TRAPS).flatMap(([type, set]) =>
+      [...set.fires, ...set.silent].map((t) => ({ person: `${type}: ${t.name}`, data: t.data })),
+    ),
+    ...PERSON_IDS.map((id) => ({ person: `sample ${id}`, data: detectionInputOfSample(id) })),
+  ];
+  it("holds only the listed cards, for the trap people and the sample people", () => {
+    const held = everyone.flatMap(({ person, data }) =>
+      checkCandidates(data, detect(data)).dropped.map((d) => ({
+        person,
+        card: `${d.candidate.type}|${d.candidate.key}`,
+      })),
+    );
+    const meant = INTENDED_HOLDS.map(({ person, card }) => ({ person, card }));
+    expect(held).toEqual(meant);
+  });
+});
+
 describe("the checker agrees with the Subscriptions page", () => {
   it("drops a subscription card for a merchant the page does not list", () => {
     const data = FINDING_TRAPS.subscription_review.fires[0]!.data;
