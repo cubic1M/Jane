@@ -976,7 +976,7 @@ const LIFE_INSURERS =
 const HEALTH_INSURERS =
   "aetna|cigna|humana|oscar health|anthem (?:blue|bc|ins|health|premium)|blue cross|blue shield|bcbs";
 const UNREAD_INSURERS =
-  "metlife(?! stadium)|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)|massmutual|mass mutual|transamerica";
+  "metlife(?! stadium)|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)(?! field| stadium| center| arena)|massmutual|mass mutual|transamerica";
 export const PRIVATE_COVER_INSURERS = new RegExp(
   `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
   "i",

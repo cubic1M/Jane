@@ -250,6 +250,7 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         "PRUDENTIAL CENTER PARKING",
         "ANTHEM THEATRE",
         "METLIFE STADIUM",
+        "LINCOLN FINANCIAL FIELD PARKING",
       ].map((n) =>
         built(`A salaried worker paying ${n}`, "a gym, shop or venue, not private cover", () => ({
           accounts: [CHECK],
