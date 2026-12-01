@@ -1,5 +1,10 @@
 import { plural } from "@/lib/plural";
 import { DETECTOR_RATES as R } from "@/config/detectors";
+import {
+  PRIVATE_COVER_INSURERS,
+  PRIVATE_COVER_VENUE,
+  PRIVATE_COVER_WORDS,
+} from "@/config/insurance";
 import { RISK_ANNUAL_PROBABILITY as CHANCE } from "@/config/suggestions";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput } from "@/profile/build";
@@ -502,8 +507,19 @@ const employerBenefits: Detector = {
     const pattern = profile.facts.income_pattern;
     const employer = profile.facts.employer;
     if (pattern.value !== "salary" || typeof employer.value !== "string") return null;
-    const paid = charges(data, PRIVATE_PLAN).filter(
-      (t) => t.pfc === "GENERAL_SERVICES_INSURANCE" || /LIFE|HEALTH/i.test(t.description),
+    // Not a gym called Life Time: a line counts with the insurance category and a private-plan
+    // word, a named life or health insurer, or life / health beside insurance, assurance, ins,
+    // plan or mutual.
+    const paid = tx(
+      data,
+      (t) =>
+        t.amountCents > 0 &&
+        ((t.pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN.test(t.description)) ||
+          // A bill from a doctor or hospital is care, not a premium, even at Kaiser or Aetna.
+          (!t.pfc?.startsWith("MEDICAL_") &&
+            ((PRIVATE_COVER_INSURERS.test(t.description) &&
+              !PRIVATE_COVER_VENUE.test(t.description)) ||
+              PRIVATE_COVER_WORDS.test(t.description)))),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;

@@ -9,7 +9,18 @@ import type { DetectorPerson } from "./people-kit";
 // `make` gets the data as it stands (the renter's, emptied) and returns what the person has; the
 // rest of ProfileInput keeps the renter's shape.
 export type Have = Partial<
-  Pick<ProfileInput, "accounts" | "transactions" | "liabilities" | "told" | "familyCredit">
+  Pick<
+    ProfileInput,
+    | "accounts"
+    | "transactions"
+    | "liabilities"
+    | "told"
+    | "familyCredit"
+    | "healthPlan"
+    | "fsaElectionCents"
+    | "unreadPolicyDocuments"
+    | "today"
+  >
 >;
 export function built(
   name: string,
@@ -28,6 +39,9 @@ export function built(
       liabilities: [],
       told: {},
       familyCredit: undefined,
+      healthPlan: null,
+      fsaElectionCents: null,
+      unreadPolicyDocuments: 0,
       extras: undefined,
       holdings: [],
       ...make(SAMPLE_TODAY),

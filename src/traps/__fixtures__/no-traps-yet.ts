@@ -19,18 +19,12 @@ export const NO_TRAPS_YET: readonly string[] = [
   // the card and nobody can fire it: it comes off when the page does or the card goes.
   "debt:family_loans",
   "figures:figure_check",
-  "insurance:auto_insurance",
-  "insurance:card_cover",
   "insurance:cardinal_care_check",
-  "insurance:cover_change",
-  "insurance:deductible_met",
   "insurance:device_cover_twice",
-  "insurance:employer_benefits",
-  "insurance:fsa_deadline",
+  // Its button goes to /insurance/claims, a hidden page in the beta (src/config/hidden-pages.ts): no
+  // real person gets the card, so nobody can fire it.
   "insurance:insurance_claim",
-  "insurance:insurance_negotiation",
   "insurance:medical_bill_dispute",
-  "insurance:policy_documents",
   "investing:company_stock_share",
   "investing:costly_products",
   "investing:rollover_clock",
@@ -76,4 +70,4 @@ export const NO_TRAPS_YET: readonly string[] = [
 ];
 
 // Never raise this. Lower it as detectors get their traps.
-export const NO_TRAPS_YET_MAX = 65;
+export const NO_TRAPS_YET_MAX = 57;
