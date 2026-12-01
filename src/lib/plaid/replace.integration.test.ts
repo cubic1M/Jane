@@ -6,6 +6,11 @@ import { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+// The real move of what the person told Jane about the bank, wrapped so a test can make it fail once.
+vi.mock("@/lib/record/rekey", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/record/rekey")>();
+  return { ...real, moveBankFactsIn: vi.fn(real.moveBankFactsIn) };
+});
 
 import {
   plaidAccount,
@@ -15,6 +20,7 @@ import {
 } from "@/data-sources/plaid/__fixtures__/plaid";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { scopedFor } from "@/lib/db-scoped";
+import { moveBankFactsIn } from "@/lib/record/rekey";
 import { ReplaceRefused, removeLeftoverReplaced, replaceWithFullHistory } from "./replace";
 import { syncItem } from "./sync";
 
@@ -238,6 +244,53 @@ describe.runIf(url)("one tap for the full history, nothing lost", () => {
     });
     expect(JSON.stringify(written.metadata)).not.toContain("access-");
     expect(written.metadata).toMatchObject({ twins: 3, added: 4, kept: 0, oldRemoved: true });
+  });
+
+  describe("what the person told Jane about the bank", () => {
+    beforeEach(async () => {
+      await client.recordFact.deleteMany({ where: { userId } });
+    });
+    const told = () =>
+      client.recordFact.create({
+        data: {
+          userId,
+          area: "bank",
+          subjectKind: "bank",
+          subjectKey: oldItem,
+          key: "bank.support_email",
+          value: { v: "help@slow-platypus.example.com" },
+          origin: "told",
+          asOf: new Date("2026-11-20T00:00:00Z"),
+          confidence: 100,
+        },
+      });
+
+    it("moves to the new link in the same commit", async () => {
+      await told();
+      const result = await run();
+      const rows = await client.recordFact.findMany({ where: { userId } });
+      expect(rows.map((r) => r.subjectKey)).toEqual([result.itemId]);
+    });
+
+    it("a failed move fails the replacement: the old link and the fact stay, and the retry moves it", async () => {
+      await told();
+      vi.mocked(moveBankFactsIn).mockRejectedValueOnce(new Error("move failed"));
+      await expect(run()).rejects.toThrow("move failed");
+      // Nothing was removed at Plaid, the old link is still the person's, and the fact is still there.
+      expect(itemRemove).not.toHaveBeenCalledWith(
+        expect.objectContaining({ access_token: OLD_TOKEN }),
+      );
+      expect(await client.plaidItem.findUnique({ where: { id: oldItem } })).toMatchObject({
+        status: "active",
+      });
+      expect(await client.recordFact.count({ where: { userId, subjectKey: oldItem } })).toBe(1);
+
+      // The person's next tap: the move is made, with the replacement.
+      transactionsSync.mockReset().mockResolvedValue(fullHistory());
+      const result = await run();
+      const rows = await client.recordFact.findMany({ where: { userId } });
+      expect(rows.map((r) => r.subjectKey)).toEqual([result.itemId]);
+    });
   });
 
   it("keeps an old row older than the new read, and adds the new ones", async () => {

@@ -299,6 +299,7 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
   tax_profile_changed: own,
   tax_fact_recorded: own,
   record_fact_saved: own,
+  record_fact_forgotten: own,
   tax_finding_changed: automatic,
   tax_tag_changed: own,
   tax_correction_added: own,

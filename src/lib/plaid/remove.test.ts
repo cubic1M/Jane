@@ -9,14 +9,20 @@ const { scoped } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ db: {} }));
 vi.mock("@/lib/db-scoped", () => ({ scopedFor: vi.fn(() => scoped) }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
-vi.mock("@/lib/evidence/orphans", () => ({ removeOrphans: vi.fn(), forgetSince: vi.fn() }));
+vi.mock("@/lib/evidence/orphans", () => ({
+  removeOrphans: vi.fn(),
+  forgetSince: vi.fn(),
+  forgetOrphanedRecordFacts: vi.fn(),
+}));
+vi.mock("@/lib/record/forget", () => ({ forgetRecordFacts: vi.fn() }));
 vi.mock("@/lib/jane-agent/fresh-start", () => ({ markFreshStartIfEmpty: vi.fn() }));
 vi.mock("@/lib/jane-agent/primer-cache", () => ({ forgetPrimer: vi.fn() }));
 
 import { logAudit } from "@/lib/audit";
 import { encrypt } from "@/lib/crypto";
-import { forgetSince, removeOrphans } from "@/lib/evidence/orphans";
+import { forgetOrphanedRecordFacts, forgetSince, removeOrphans } from "@/lib/evidence/orphans";
 import { markFreshStartIfEmpty } from "@/lib/jane-agent/fresh-start";
+import { forgetRecordFacts } from "@/lib/record/forget";
 import { removePlaidItem } from "./remove";
 
 const itemRemove = vi.fn();
@@ -43,6 +49,8 @@ describe("removing a linked bank", () => {
     vi.mocked(markFreshStartIfEmpty)
       .mockReset()
       .mockResolvedValue(undefined as never);
+    vi.mocked(forgetRecordFacts).mockReset().mockResolvedValue(0);
+    vi.mocked(forgetOrphanedRecordFacts).mockReset().mockResolvedValue(0);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -70,5 +78,34 @@ describe("removing a linked bank", () => {
     expect(removeOrphans).toHaveBeenCalledTimes(1);
     expect(forgetSince).toHaveBeenCalledTimes(1);
     expect(markFreshStartIfEmpty).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets what was told about that bank before the bank goes, and fails if it cannot", async () => {
+    await removePlaidItem("user_1", "item_1", "user_disconnected", { api });
+    expect(forgetRecordFacts).toHaveBeenCalledWith(
+      "user_1",
+      { subject: { kind: "bank", key: "item_1" } },
+      expect.anything(),
+    );
+    expect(vi.mocked(forgetRecordFacts).mock.invocationCallOrder[0]).toBeLessThan(
+      scoped.plaidItems.deleteMany.mock.invocationCallOrder[0],
+    );
+    expect(forgetOrphanedRecordFacts).toHaveBeenCalledTimes(1);
+
+    // The bank is still linked when the rows cannot be deleted, so the retry finds both.
+    scoped.plaidItems.deleteMany.mockClear();
+    vi.mocked(forgetRecordFacts).mockRejectedValueOnce(new Error("record delete failed"));
+    await expect(removePlaidItem("user_1", "item_1", "user_disconnected", { api })).rejects.toThrow(
+      "record delete failed",
+    );
+    expect(scoped.plaidItems.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed sweep of merchants and still removes the bank", async () => {
+    vi.mocked(forgetOrphanedRecordFacts).mockRejectedValue(new Error("sweep failed"));
+    await expect(
+      removePlaidItem("user_1", "item_1", "user_disconnected", { api }),
+    ).resolves.toBeUndefined();
+    expect(scoped.plaidItems.deleteMany).toHaveBeenCalledTimes(1);
   });
 });

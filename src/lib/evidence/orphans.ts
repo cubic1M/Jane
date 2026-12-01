@@ -6,13 +6,20 @@ import { scopedFor, type ScopedDb } from "@/lib/db-scoped";
 import { evidenceRefs, type EvidenceRefs } from "@/lib/finding-accounts";
 import { CLEARED_WITHOUT_DATA, DEMO_SEEDED } from "@/config/lineage";
 import { PERSON_ASSETS } from "@/data-sources/demo/demo-people";
+import { namedByDirectory } from "@/detection/merchants";
 import { merchantOf } from "@/detection/streams";
 import { loadTransactionsBetween } from "@/detection/input";
 import { log } from "@/lib/log";
 import { DEMO_ASSETS } from "@/lib/plaid/demo-assets";
 import { stayingPeople, type OnlyPeople } from "@/lib/only-people";
 import { hasDemoBank } from "@/lib/plaid/demo";
+import {
+  forgetMerchantFactsNotIn,
+  forgetOrphanedBankFacts,
+  hasMerchantFacts,
+} from "@/lib/record/forget";
 import { SAMPLE_WIN_KEY } from "@/lib/sample-wins";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import { systemDb } from "@/lib/system-db";
 
 // Derived data never outlives its evidence (card-chat mismatch; design in the shared notes,
@@ -310,12 +317,66 @@ async function hasDerived(userId: string, client: PrismaClient): Promise<boolean
   return facts + policies + proposals + open > 0;
 }
 
+// The merchant keys the person's data names right now: every transaction (pending and later-dated
+// too) and every recurring stream, each named through the merchant directory first, so one merchant
+// has one key everywhere the sweep looks ("NFLX DIGITAL" and "NETFLIX.COM" are one).
+async function merchantKeysNamed(userId: string, client: PrismaClient): Promise<Set<string>> {
+  const db = scopedFor(userId, client);
+  const [rows, pending, streams, directory] = await Promise.all([
+    loadTransactionsBetween(userId, { client, from: "2000-01-01", to: "2999-12-31" }),
+    db.transactions.findMany({
+      where: { pending: true },
+      select: { merchantName: true, description: true },
+    }),
+    db.recurringStreams.findMany({ select: { merchantName: true } }),
+    systemDb("Merchants are shared reference data, no one's own", client).merchant.findMany({
+      select: { key: true, name: true, aliases: true, category: true },
+    }),
+  ]);
+  // The posted rows are named already; the others go through the same step.
+  const loose = [
+    ...pending.map((t) => ({ merchantName: t.merchantName, description: t.description })),
+    ...streams.flatMap((s) =>
+      s.merchantName ? [{ merchantName: s.merchantName, description: s.merchantName }] : [],
+    ),
+  ].map((t) => ({ ...t, pfcDetailed: null as string | null }));
+  const named = namedByDirectory(loose as never[], directory) as typeof loose;
+  const seen = new Set<string>();
+  for (const t of [...rows, ...named]) {
+    const key = merchantOf(t)?.key;
+    if (key) seen.add(key);
+  }
+  return seen;
+}
+
+// What the person told Jane (src/lib/record/) about a merchant that no transaction or recurring
+// stream names any more, or about a bank that is no longer linked: gone with the data it was about.
+// A merchant's rows are deleted only if it is STILL unseen when the delete runs, inside the delete's
+// own transaction under the person's record lock (a sync that adds the merchant after the first look
+// keeps its facts). Throws on failure, so a caller that matters retries. How many rows went.
+export async function forgetOrphanedRecordFacts(
+  userId: string,
+  { client = defaultClient }: Options = {},
+): Promise<number> {
+  let removed = await forgetOrphanedBankFacts(userId, { client });
+  if (!(await hasMerchantFacts(userId, { client }))) return removed;
+  removed += await forgetMerchantFactsNotIn(userId, () => merchantKeysNamed(userId, client), {
+    client,
+  });
+  return removed;
+}
+
 // The nightly sweep, for everyone with derived rows: also the one-off cleanup of what was
 // orphaned before this existed (it ships with the deploy; nothing connects to production).
 export async function removeAllOrphans({
   client = defaultClient,
   userIds,
-}: Options & OnlyPeople = {}): Promise<{ users: number; removed: Removed; failed: number }> {
+}: Options & OnlyPeople = {}): Promise<{
+  users: number;
+  removed: Removed;
+  failed: number;
+  recordFailed: number;
+}> {
   // A system job across all users: it reads ids only, and removeOrphans scopes each one.
   const users = await systemDb("Cron: finds who to run for, across people", client).user.findMany({
     where: {
@@ -327,6 +388,8 @@ export async function removeAllOrphans({
         { planProposals: { some: {} } },
         { userFacts: { some: { source: { in: ["upload", "detector"] } } } },
         { insurancePolicies: { some: { status: "found" } } },
+        // What they told Jane about a merchant or a bank that may be gone.
+        { recordFacts: { some: { subjectKind: { in: ["merchant", "bank"] } } } },
       ],
       ...stayingPeople(userIds),
     },
@@ -335,16 +398,35 @@ export async function removeAllOrphans({
   });
   const removed: Removed = { findings: 0, outcomes: 0, alerts: 0 };
   let failed = 0;
+  let recordFailed = 0;
   for (const user of users) {
+    let personFailed = false;
     try {
       const r = await removeOrphans(user.id, { client });
       removed.findings += r.findings;
       removed.outcomes += r.outcomes;
       removed.alerts += r.alerts;
     } catch (error) {
-      failed += 1;
+      personFailed = true;
       log.error("Removing orphaned rows failed", { userId: user.id, error: String(error) });
     }
+    // What they told Jane about a merchant no transaction or stream names, or a bank no longer linked.
+    // Its own try: it does not wait on the sweep above, and the sweep above does not wait on it. A
+    // failure is an urgent ops event (the kind and nothing about the person: an event carries no id,
+    // no merchant, no value) so the team hears of rows that cannot be removed; tonight's run was not
+    // the last, and tomorrow's tries again.
+    try {
+      await forgetOrphanedRecordFacts(user.id, { client });
+    } catch (error) {
+      personFailed = true;
+      recordFailed += 1;
+      log.error("Removing what was told about a gone merchant or bank failed", {
+        userId: user.id,
+        error: error instanceof Error ? error.name : "unknown",
+      });
+      await recordOpsEvent("record_sweep_failed", { userId: user.id, client });
+    }
+    if (personFailed) failed += 1;
   }
-  return { users: users.length, removed, failed };
+  return { users: users.length, removed, failed, recordFailed };
 }

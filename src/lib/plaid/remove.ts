@@ -5,9 +5,10 @@ import { decrypt } from "@/lib/crypto";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { PlaidRequestError, plaid, plaidCall } from "./client";
-import { forgetSince, removeOrphans } from "@/lib/evidence/orphans";
+import { forgetOrphanedRecordFacts, forgetSince, removeOrphans } from "@/lib/evidence/orphans";
 import { markFreshStartIfEmpty } from "@/lib/jane-agent/fresh-start";
 import { forgetPrimer } from "@/lib/jane-agent/primer-cache";
+import { forgetRecordFacts } from "@/lib/record/forget";
 import { isDemoToken } from "./demo";
 import { log } from "@/lib/log";
 
@@ -50,6 +51,10 @@ export async function removePlaidItem(
       throw error;
     }
   }
+  // What the person told Jane about this bank (its support email, for filling things in) goes first,
+  // while the item still exists: a failure here fails the removal, and the retry finds the item and
+  // the rows still there (Plaid's answer for an item already removed is accepted above).
+  await forgetRecordFacts(userId, { subject: { kind: "bank", key: item.id } }, { client });
   // Accounts, transactions and recurring streams go with it (ON DELETE CASCADE).
   await db.plaidItems.deleteMany({ where: { id: item.id } });
   // The chat's copy of the numbers had that bank's in it (card-chat mismatch). The saved copy
@@ -65,6 +70,9 @@ export async function removePlaidItem(
     // Everything worked out from that bank goes with it: findings, the decisions and actions on
     // them, ledger lines and alerts (src/lib/evidence/orphans.ts).
     ["orphans", () => removeOrphans(userId, { client })],
+    // What they told Jane about a company that no transaction or stream names any more. A failure is
+    // logged like the others, and the nightly orphans sweep (src/lib/evidence/orphans.ts) tries again.
+    ["record facts", () => forgetOrphanedRecordFacts(userId, { client })],
     // What was worked out since it was linked may stand on it: worked out again from what's left.
     ["since", () => forgetSince(db, item.createdAt, "bank", { demo })],
     // The last bank gone: the next one linked is a fresh start for Jane's messages.

@@ -23,6 +23,8 @@ import { oneLine } from "@/lib/untrusted-text";
 import { TOLD_PREFIX, takeBackMirrors, toldKeyOf, toldValueOf } from "@/lib/told-mirrors";
 import { rescanAfterAnswer } from "@/lib/rescan-after-answer";
 import { isTaxToldFact } from "@/lib/tax-facts/told";
+import { recordKeysFor } from "@/config/record-facts";
+import { forgetRecordFacts } from "@/lib/record/forget";
 import { isSensitiveFact } from "./sensitive";
 
 // What Jane knows about the person (user_facts), refined by every interaction: uploads and the
@@ -387,6 +389,12 @@ export async function forgetFact(
   // Every preference saying the same thing: the one it came from, and any other for that fact.
   const from = preferenceOf(row.sourceRef);
   const prefs = [...(from ? [from] : []), ...preferencesFor(row.key)];
+  // What Jane keeps to fill things in, where it holds a copy of this fact (src/config/record-facts.ts,
+  // none in v1), goes FIRST, for every subject. If that fails the told fact is still here, so the
+  // person's retry finds it and does the whole thing again; done after the told row was gone, a retry
+  // would find nothing to forget and the rows would stay for good.
+  const copies = recordKeysFor(row.key);
+  if (copies.length > 0) await forgetRecordFacts(userId, { keys: copies }, { client });
   await db.transaction(async (tx) => {
     // What they said, read before it goes, so the copy of it in another table (how they file on the
     // tax profile) goes with it: no reader may keep the answer they told Jane to forget.
@@ -571,6 +579,9 @@ export async function forgetEverything(
   // Everything they told Jane about taxes goes from the household's tax record too, for good.
   const { forgetToldRecord } = await import("@/lib/tax-facts/through");
   await forgetToldRecord(userId, "all", { client });
+  // Everything Jane keeps to fill things in goes too, about every merchant and bank. Not swallowed:
+  // a failure here fails "Delete all memory", and nothing says it is done until it is.
+  await forgetRecordFacts(userId, { subject: "all" }, { client });
   await logAudit(
     { type: "user", id: userId },
     "memory_deleted_all",

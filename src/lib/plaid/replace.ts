@@ -52,6 +52,7 @@ import { isDemoToken } from "./demo";
 import { ITEM_STATUS } from "./sync";
 import { touchedIds } from "./hangs-on";
 import { LEGACY_PENDING_PREFIX } from "./legacy-pending";
+import { moveBankFactsIn } from "@/lib/record/rekey";
 
 // One tap for the whole history, losing nothing. Plaid's docs: days_requested has no effect on an Item
 // that already has Transactions, and update mode can't change it (it only repairs a sign-in, adds
@@ -774,6 +775,11 @@ export async function replaceWithFullHistory(
           // Nothing may be left on the old link, or it would be removed with its rows.
           const stillOn = await tx.account.count({ where: { itemId: old.id, userId } });
           if (stillOn !== 0) throw new ReplaceRefused("accounts_differ");
+          // What the person told Jane about this bank moves to the new link in this same commit: both
+          // happen or neither does. A failure here fails the replacement (the old link stays as it was,
+          // and the person's next tap tries again), so a failed move can never end with the old link
+          // removed and its facts swept away.
+          await moveBankFactsIn(tx, userId, old.id, row.id);
           return { id: row.id, dropped };
         },
         client,
