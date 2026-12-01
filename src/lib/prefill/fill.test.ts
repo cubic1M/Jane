@@ -248,16 +248,41 @@ describe("fill: the steps and the links", () => {
     expect(steps[0]).toMatchObject({ frame: expect.stringContaining("usual steps") });
   });
 
-  it("an Apple-looking charge adds the hedged Apple line", () => {
-    const sheet = fill(
+  const billed = (via: string) =>
+    fill(
       cancelSubscriptionEmail,
-      priya({ context: { ...priya().context, "merchant.billedVia": { value: "apple" } } }),
+      priya({ context: { ...priya().context, "merchant.billedVia": { value: via } } }),
     );
-    expect(
-      sheet.parts.some(
-        (p) => p.kind === "steps" && p.frame.includes("looks like it is billed through Apple"),
-      ),
-    ).toBe(true);
+
+  it("an Apple- or Google-looking charge says so, hedged, and offers no email to the company, no page of its, no steps of its own", () => {
+    for (const [via, store] of [
+      ["apple", "Apple"],
+      ["google", "Google Play"],
+    ]) {
+      const sheet = billed(via);
+      expect(sheet.parts).toEqual([
+        {
+          kind: "steps",
+          frame: `This charge looks like it is billed through ${store}, not by Streamflix. If so, ${store.split(" ")[0]} ends it, and a message to Streamflix may not.`,
+          source: null,
+          lines: [],
+        },
+      ]);
+      // No message to the company, so nothing to ask for it and nothing to count for it.
+      expect(sheet.missing).toEqual([]);
+      expect(sheet.counts.total).toBe(2);
+      expect(sheet.text).not.toContain("Please cancel");
+    }
+  });
+
+  it("a charge that looks direct keeps the page, the steps and the message", () => {
+    for (const via of ["direct", undefined]) {
+      const context = { ...priya().context };
+      if (via) context["merchant.billedVia"] = { value: via };
+      const sheet = fill(cancelSubscriptionEmail, priya({ context }));
+      expect(sheet.parts.map((p) => p.kind)).toEqual(["link", "steps", "message"]);
+      expect(sheet.counts.total).toBe(5);
+    }
   });
 
   it("a link opens only a web address", () => {

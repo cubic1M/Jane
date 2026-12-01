@@ -88,6 +88,17 @@ function candidates(entry: Entry, blank: Blank, input: FillInput): Candidate[] {
 }
 
 function resolveBlank(entry: Entry, blank: Blank, input: FillInput): SheetBlank {
+  // A blank that does not apply here has no value, no question and no place in the count.
+  if (!holds(blank.when, input.context)) {
+    return {
+      id: blank.id,
+      label: blank.label,
+      value: null,
+      source: null,
+      asOf: null,
+      editable: false,
+    };
+  }
   const best = candidates(entry, blank, input).sort(
     (a, b) => a.rank - b.rank || a.order - b.order,
   )[0];
@@ -154,7 +165,7 @@ export function fill(entry: Entry, input: FillInput): Sheet {
   // The questions for what is still empty and can be asked: with the company's or bank's name in
   // them where the entry says so.
   const missing: Missing[] = entry.blanks.flatMap((blank, i): Missing[] => {
-    if (blanks[i].value !== null || !blank.ask) return [];
+    if (blanks[i].value !== null || !blank.ask || !holds(blank.when, input.context)) return [];
     const question = blank.ask.question.replace(/\{([A-Za-z0-9_]+)\}/g, (_all, id: string) => {
       const other = entry.blanks.find((b) => b.id === id);
       return resolve.blank(id) ?? other?.label.toLowerCase() ?? "it";
@@ -181,10 +192,13 @@ export function fill(entry: Entry, input: FillInput): Sheet {
       if (!holds(part.when, input.context)) continue;
       const frame = interpolate(part.frame, resolve);
       const lines = part.lines.flatMap((line) => interpolateLines(line, resolve));
-      if (!frame || lines.length === 0) continue;
+      // A part with no lines at all is a statement on its own (the frame); one whose lines all came out
+      // empty shows nothing.
+      if (!frame || (part.lines.length > 0 && lines.length === 0)) continue;
       const source = part.sourceFrom ? contextText("text", input.context[part.sourceFrom]) : null;
       parts.push({ kind: "steps", frame, source: source ? `Source: ${source}` : null, lines });
     } else if (part.kind === "message") {
+      if (!holds(part.when, input.context)) continue;
       const subject = interpolate(part.subject, resolve);
       const body = renderMessage(part.lines, resolve);
       if (!subject || body === "") continue;
@@ -252,7 +266,7 @@ export function fill(entry: Entry, input: FillInput): Sheet {
     ref: input.ref,
     counts: {
       filled: counted.length,
-      total: entry.blanks.filter((b) => !b.neverStore).length,
+      total: entry.blanks.filter((b) => !b.neverStore && holds(b.when, input.context)).length,
       told: counted.filter((b) => b.source === "told").length,
       bank: counted.filter((b) => b.source === "bank").length,
     },

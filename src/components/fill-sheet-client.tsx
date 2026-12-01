@@ -391,13 +391,15 @@ function PartView({
       return (
         <div className="flex flex-col gap-1">
           <p className={heading}>{part.frame}</p>
-          <ol className="list-decimal space-y-1 pl-5">
-            {part.lines.map((line) => (
-              <li key={line} className="[overflow-wrap:anywhere]">
-                {line}
-              </li>
-            ))}
-          </ol>
+          {part.lines.length > 0 && (
+            <ol className="list-decimal space-y-1 pl-5">
+              {part.lines.map((line) => (
+                <li key={line} className="[overflow-wrap:anywhere]">
+                  {line}
+                </li>
+              ))}
+            </ol>
+          )}
           {part.source && (
             <p className="text-xs text-zinc-600 dark:text-zinc-400 [overflow-wrap:anywhere]">
               {part.source}

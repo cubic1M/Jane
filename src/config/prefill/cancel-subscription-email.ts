@@ -1,9 +1,19 @@
-import type { Entry } from "@/lib/prefill/types";
+import type { Cond, Entry } from "@/lib/prefill/types";
 
 // Prefill entry 1 (design note D1): the email and the page for ending one subscription, about one
 // merchant. Only for a subscription_review card: a trial that turned into a charge is a refund
 // request, and the duplicate-plan cards keep the old kit for now. Templates only, no model text.
 // Steps appear only after the person's own Yes and say whose words they are.
+// The charge does not look billed through an app store: the company ends it, so its page, its steps and
+// a message to it apply. (When it looks billed through Apple or Google, the app store ends it and a
+// message to the company may not do it: the sheet says so, hedged, and offers none of these.)
+const BILLED_DIRECT: Cond = {
+  all: [
+    { not: { eq: ["merchant.billedVia", "apple"] } },
+    { not: { eq: ["merchant.billedVia", "google"] } },
+  ],
+};
+
 export const cancelSubscriptionEmail: Entry = {
   id: "cancel-subscription-email",
   version: 1,
@@ -27,6 +37,7 @@ export const cancelSubscriptionEmail: Entry = {
     },
     {
       id: "holder",
+      when: BILLED_DIRECT,
       label: "Name on the account",
       required: true,
       fill: [
@@ -43,6 +54,7 @@ export const cancelSubscriptionEmail: Entry = {
     },
     {
       id: "account_email",
+      when: BILLED_DIRECT,
       label: "Email on the account",
       required: true,
       fill: [
@@ -59,6 +71,7 @@ export const cancelSubscriptionEmail: Entry = {
     },
     {
       id: "to",
+      when: BILLED_DIRECT,
       label: "Their support email",
       required: false,
       fill: [
@@ -75,24 +88,29 @@ export const cancelSubscriptionEmail: Entry = {
     },
   ],
   parts: [
-    { kind: "link", label: "{merchant}'s account page", from: "merchant.cancelUrl" },
+    {
+      kind: "link",
+      label: "{merchant}'s account page",
+      from: "merchant.cancelUrl",
+      when: BILLED_DIRECT,
+    },
     {
       kind: "steps",
       when: { eq: ["merchant.billedVia", "apple"] },
       frame:
-        "This charge looks like it is billed through Apple. If so, Apple says it is managed here:",
-      lines: ["Settings, your name, Subscriptions."],
+        "This charge looks like it is billed through Apple, not by {merchant}. If so, Apple ends it, and a message to {merchant} may not.",
+      lines: [],
     },
     {
       kind: "steps",
       when: { eq: ["merchant.billedVia", "google"] },
       frame:
-        "This charge looks like it is billed through Google Play. If so, Google says it is managed here:",
-      lines: ["Play Store, Payments and subscriptions, Subscriptions."],
+        "This charge looks like it is billed through Google Play, not by {merchant}. If so, Google ends it, and a message to {merchant} may not.",
+      lines: [],
     },
     {
       kind: "steps",
-      when: { has: "merchant.cancelSteps" },
+      when: { all: [BILLED_DIRECT, { has: "merchant.cancelSteps" }] },
       frame: "You said yes. Here is how {merchant} says it works.",
       sourceFrom: "merchant.cancelSource",
       lines: ["{merchant.cancelSteps}"],
@@ -100,7 +118,7 @@ export const cancelSubscriptionEmail: Entry = {
     {
       kind: "steps",
       // The usual steps only when the company's own are not on file (the note showed both).
-      when: { not: { has: "merchant.cancelSteps" } },
+      when: { all: [BILLED_DIRECT, { not: { has: "merchant.cancelSteps" } }] },
       frame: "You said yes. These are the usual steps; {merchant}'s own page may differ.",
       lines: [
         "Sign in on the company's account page.",
@@ -110,6 +128,7 @@ export const cancelSubscriptionEmail: Entry = {
     },
     {
       kind: "message",
+      when: BILLED_DIRECT,
       to: "to",
       subject: "Please cancel my {merchant} subscription",
       lines: [
