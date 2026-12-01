@@ -203,6 +203,16 @@ const RAW: Readonly<Record<string, MadeSet>> = {
       built("A payment to Midland Credit", "another named collector paid", () =>
         collector(8_000, "MIDLAND CREDIT MGMT"),
       ),
+      ...[
+        "TRANSWORLD COLLECTION CO",
+        "PROFESSIONAL COLLECTION CONSULTANTS",
+        "NATIONAL COLLECTION SYSTEMS",
+        "AMERICAN COLLECTION CORP",
+        "XYZ COLLECTION LLC",
+        "ABC COLLECTION SVCS",
+      ].map((n) =>
+        built(`A payment to ${n}`, "a real agency by its business name", () => collector(7_500, n)),
+      ),
     ],
     silent: [
       built("A collector's refund", "money in, not a payment", () =>
@@ -277,8 +287,27 @@ const RAW: Readonly<Record<string, MadeSet>> = {
           payments: 8,
         }),
       ),
+      built("A public advocate's office", "a government office with public in its name", () =>
+        student({
+          employer: "PUBLIC ADVOCATE OFFICE",
+          balance: 4_000_000,
+          monthlyCents: 20_000,
+          payments: 8,
+        }),
+      ),
     ],
     silent: [
+      built(
+        "A public radio station",
+        "a non-profit a name cannot show: no card by name alone",
+        () =>
+          student({
+            employer: "NATIONAL PUBLIC RADIO",
+            balance: 4_000_000,
+            monthlyCents: 20_000,
+            payments: 8,
+          }),
+      ),
       built("A private employer", "no public-service job", () =>
         student({
           employer: "ACME CORP PAYROLL",

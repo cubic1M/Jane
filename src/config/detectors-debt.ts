@@ -47,15 +47,27 @@ export const DEBT_DETECTOR_RATES = {
   // financial assistance, a no-interest plan), and the share people usually get off by asking.
   medicalMinCents: 50_000,
   medicalAskShare: 0.2,
-  // Collection agencies a payment goes to: a debt on the credit report that can be checked. Not the
-  // bare word "collection" (a museum's, a clothing line's): an agency, bureau or services after it.
+  // Collection agencies a payment goes to: a debt on the credit report that can be checked. The
+  // word "collection" alone is a museum's or a clothing line's ("FRICK COLLECTION MEMBERSHIP"),
+  // so it counts only when the name reads as a business collecting debts: a business word after it
+  // ("TRANSWORLD COLLECTION CO", "AMERICAN COLLECTION CORP", "ABC COLLECTION SVCS", "NATIONAL
+  // COLLECTION SYSTEMS"), or debt / credit / account / medical before it. "collections" in the
+  // plural, as before, always counts. Checked against the old pattern by src/traps/narrowing.test.ts.
   collectorPayee:
-    /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance|collections|collection (?:agency|bureau|services?)|recovery (?:assoc|services)|credit collection)\b/i,
+    /\b(?:portfolio recovery|midland (?:credit|funding)|encore capital|lvnv|cavalry|asset acceptance|collections|collection (?:agenc(?:y|ies)|bureau|services?|svcs?|co|corp|corporation|inc|llc|ltd|systems|consultants|associates|assoc|group|partners|solutions|recovery)|(?:debt|credit|account|medical) collection|recovery (?:assoc|services)|credit collection)\b/i,
+  // A name that is a shop, museum or product line even if a business word follows "collection".
+  notCollectorPayee:
+    /\b(?:museum|gallery|membership|boutique|fashion|apparel|furniture|antiques?)\b/i,
   // Public Service Loan Forgiveness: a public-service employer, and the number of payments. DFAS
   // pays the whole US military ("DFAS-CLEVELAND MIL PAY"; debugger 11-06). A school district's
   // payroll is written short: "SPRINGFIELD SCH DIST", "HOUSTON ISD", "DAYTON BD OF ED".
+  // Qualifying employers are government bodies (federal, state, local, tribal) and 501(c)(3)
+  // non-profits (studentaid.gov/manage-loans/forgiveness-cancellation/public-service; page not
+  // reachable when this was written, Dec 1 2026, so the rule is as the builder knew it). A name can
+  // show a government body, not a 501(c)(3): "public radio" is left out, and the card stays a
+  // hedged "may". "public" alone is not enough ("PUBLIC STORAGE"); a public office is.
   publicEmployer:
-    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation)|dfas|mil pay)\b/i,
+    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospitals?|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation|advocates?|attorneys?|prosecutors?|administrators?|guardians?|counsel|employees|authority|agency|assistance|affairs)|dfas|mil pay)\b/i,
   pslfPayments: 120,
   // Money sent through a payment app that might be a loan to family or friends: this much or more.
   familyLoanMinCents: 20_000,

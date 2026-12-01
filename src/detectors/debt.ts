@@ -465,7 +465,13 @@ const collections: Detector = {
   topic: "credit_report_errors",
   needs: [],
   detect({ profile, data }) {
-    const paid = tx(data, (t) => t.amountCents > 0 && D.collectorPayee.test(t.description));
+    const paid = tx(
+      data,
+      (t) =>
+        t.amountCents > 0 &&
+        D.collectorPayee.test(t.description) &&
+        !D.notCollectorPayee.test(t.description),
+    );
     if (paid.length === 0) return null;
     const total = outCents(paid);
     return suggestion("debt", "credit_report_errors", {
