@@ -39,9 +39,6 @@ export const NO_TRAPS_YET: readonly string[] = [
   "life_event:pay_stopped",
   "safe_to_spend:aid_priority_date",
   "safe_to_spend:bill_gap_ahead",
-  // Its page, /loans/tight, is hidden in the beta, so no real person gets the card: its people are
-  // tried at the detector (src/traps/hidden-page-traps.test.ts) and it comes off when the page returns.
-  "safe_to_spend:low_balance",
   "safe_to_spend:stanford_bill_due",
   "steady_pay:income_smoothing",
   "subscriptions:free_through_school",
@@ -79,4 +76,4 @@ export const NO_TRAPS_YET: readonly string[] = [
 ];
 
 // Never raise this. Lower it as detectors get their traps.
-export const NO_TRAPS_YET_MAX = 66;
+export const NO_TRAPS_YET_MAX = 65;

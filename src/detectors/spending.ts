@@ -1,5 +1,6 @@
 import { SPENDING_DETECTOR_RATES as S } from "@/config/detectors-spending";
 import { categoryOf } from "@/categorize/taxonomy";
+import { plural } from "@/lib/plural";
 import {
   DUPLICATE_CHARGE_MAX_PERCENT,
   DUPLICATE_CHARGE_WINDOW_DAYS,
@@ -472,15 +473,27 @@ const lowBalance: Detector = {
         (t) => t.pfc === "BANK_FEES_OVERDRAFT_FEES" || t.pfc === "BANK_FEES_INSUFFICIENT_FUNDS",
       ),
     );
+    const shortBy = Math.max(fees, monthly - checking);
+    // Cash as weeks of the regular bills, a fact: "about 1 week", or "under a week" at less than one.
+    const weeks = Math.floor((Math.max(0, checking) / monthly) * S.weeksPerMonth);
+    const covers =
+      checking < 0
+        ? `You're ${formatCents(-checking)} overdrawn`
+        : weeks < 1
+          ? "Your cash covers under a week of your regular bills"
+          : `Your cash covers about ${plural(weeks, "week")} of your regular bills`;
     return suggestion("safe_to_spend", "low_balance", {
-      title: "Your cash is below a month of bills: keep more in checking until payday",
+      title:
+        checking < 0
+          ? `${covers}, against about ${formatCents(monthly)} a month in regular bills`
+          : `${covers}: ${formatCents(checking)} against about ${formatCents(monthly)} a month`,
       headline: headlineOf(
-        "Keep more cash in checking",
-        Math.max(fees, monthly - checking),
+        checking < 0 ? "Note your account is overdrawn" : "Note your cash against bills",
+        shortBy,
         "risk",
       ),
       short: `${checking < 0 ? `You're ${formatCents(-checking)} overdrawn, with` : `You hold ${formatCents(checking)} against`} about ${formatCents(monthly)} a month in bills.`,
-      worthCents: Math.max(fees, monthly - checking),
+      worthCents: shortBy,
       worthKind: "risk",
       confidence: evidence("seen", profile.months, bills.length, "regular bills"),
       // Under half a month of bills in cash is urgent, and ranks by what's short (risk is
@@ -489,8 +502,8 @@ const lowBalance: Detector = {
       ...(checking < monthly * S.lowCashUrgentShare
         ? { rankCents: Math.round((monthly - checking) * S.lowCashRank) }
         : {}),
-      why: `Your checking and savings ${checking < 0 ? `are ${formatCents(-checking)} overdrawn` : `hold ${formatCents(checking)}`} and your regular bills come to about ${formatCents(monthly)} a month${fees ? `; overdraft fees have cost you ${formatCents(fees)}` : ""}.`,
-      action: { label: "Plan a tight month", href: "/loans/tight" },
+      why: `Your checking and savings ${checking < 0 ? `are ${formatCents(-checking)} overdrawn` : `hold ${formatCents(checking)}`} and your regular bills come to about ${formatCents(monthly)} a month${fees ? `; overdraft fees have cost you ${formatCents(fees)}` : ""}. The Coming up page lists the bills expected in the next month and the lowest point your balance reaches.`,
+      action: { label: "See your bills ahead", href: "/bills" },
     });
   },
 };
