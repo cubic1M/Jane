@@ -10,9 +10,8 @@ export function billedVia(descriptor: string | null): BilledVia {
   if (APP_STORE_DESCRIPTORS.apple.some((d) => text.includes(d))) return "apple";
   const google = APP_STORE_DESCRIPTORS.google.some((d) => text.includes(d));
   // Google's own services (Workspace, Cloud, Ads, Domains, Fiber) are not Play.
-  // (A descriptor runs the words together: "GOOGLE *GSUITE_example.com".)
-  const notPlay = NOT_GOOGLE_PLAY.some((w) =>
-    new RegExp(`(?<![A-Z0-9])${w}(?![A-Z0-9])`).test(text),
-  );
+  // (A descriptor runs the words together: "GOOGLE *GSUITE_example.com", "GOOGLE *ADS1234567890";
+  // letters after the word make it another word, digits and symbols do not.)
+  const notPlay = NOT_GOOGLE_PLAY.some((w) => new RegExp(`(?<![A-Z0-9])${w}(?![A-Z])`).test(text));
   return google && !notPlay ? "google" : "direct";
 }

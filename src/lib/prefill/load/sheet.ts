@@ -142,10 +142,9 @@ export async function loadSheet(
   const sampleRead = onSampleDataOnly(userId, { client });
   const meRead = db.me.findUnique({ where: { id: userId }, select: { name: true, email: true } });
   const dayRead = todayOf(userId, { client, now });
-  const sample = await sampleRead;
+  // All started together and awaited together, so a failure of one cannot leave another unhandled.
+  const [sample, me, today] = await Promise.all([sampleRead, meRead, dayRead]);
   const views = sample ? [] : await readRecordFacts(userId, { client });
-  const me = await meRead;
-  const today = await dayRead;
 
   // A merchant in a sensitive category: the sheet fills and asks, and nothing is kept about it.
   const merchantKey = loaded.subject?.kind === "merchant" ? loaded.subject.key : null;

@@ -11,6 +11,9 @@ describe("billedVia", () => {
     ["GOOGLE *GSUITE_example.com", "direct"],
     ["Google *Cloud 4021", "direct"],
     ["GOOGLE *DOMAINS", "direct"],
+    ["GOOGLE *ADS1234567890", "direct"],
+    // Another word that only begins with a service's.
+    ["GOOGLE *ADSENSE", "google"],
     ["NETFLIX.COM", "direct"],
     ["", "direct"],
   ])("%s reads as %s", (descriptor, expected) => {
