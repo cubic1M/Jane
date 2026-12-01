@@ -129,9 +129,14 @@ function rowOf(c: Candidate, rows: PageRows): PageRow | undefined {
   if (!list) return undefined;
   const last = num(c.evidence.lastAmountCents);
   const own = num(c.evidence.annualCostCents);
+  const sameCost = (r: PageRow) =>
+    own !== null && Math.abs(r.annualCostCents - own) <= CHECK_ROUNDING_CENTS;
   return (
+    // At its price AND its yearly cost (a monthly and a yearly plan can share a last charge), then
+    // either alone.
+    list.find((r) => last !== null && r.lastAmountCents === last && sameCost(r)) ??
     list.find((r) => last !== null && r.lastAmountCents === last) ??
-    list.find((r) => own !== null && Math.abs(r.annualCostCents - own) <= CHECK_ROUNDING_CENTS) ??
+    list.find(sameCost) ??
     (list.length === 1 ? list[0] : undefined)
   );
 }

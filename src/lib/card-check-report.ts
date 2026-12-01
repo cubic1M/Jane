@@ -32,6 +32,6 @@ export async function checkerLine({
           .map(([code, n]) => `${code} ${n}`)
           .join(", ")})`;
   return CARD_CHECK_MODE === "report"
-    ? `The card checker is in report mode: it hides nothing. Last ${WEEK_DAYS} days: ${counts}.`
-    : `The card checker is in hold mode: a card that fails is not shown. Last ${WEEK_DAYS} days: ${counts}.`;
+    ? `The card checker is in report mode: it hides nothing. Last ${WEEK_DAYS} days: ${counts}. (Counts are of recorded events: each kind is capped per hour.)`
+    : `The card checker is in hold mode: a card that fails is not shown. Last ${WEEK_DAYS} days: ${counts}. (Counts are of recorded events: each kind is capped per hour.)`;
 }

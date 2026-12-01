@@ -14,8 +14,8 @@ vi.mock("./detect", async (original) => {
     detect: (input: Parameters<typeof real.detect>[0]) => [
       ...real.detect(input),
       {
-        type: "trial_conversion",
-        key: "merchant:ghost",
+        type: "charge_after_cancel",
+        key: "merchant:ghost-report",
         title: "Your Ghost trial turned into a $120.00 charge",
         annualSavingsCents: 12_000,
         amountCents: 12_000,
@@ -81,12 +81,12 @@ describe.runIf(url)("a card whose claim fails its check, in report mode (the def
   });
 
   it("is STILL stored and shown, and the scan counts it by type only", async () => {
-    const where = { kind: "card_check_failed", code: "TRIAL_CONVERSION" };
+    const where = { kind: "card_check_failed", code: "CHARGE_AFTER_CANCEL" };
     const before = await client.opsEvent.count({ where });
     await runDetection(userId, { client, now: NOW });
     const findings = await client.finding.findMany({ where: { userId } });
     expect(findings.map((f) => f.type)).toContain("subscription_review");
-    expect(findings.map((f) => f.type)).toContain("trial_conversion");
+    expect(findings.map((f) => f.type)).toContain("charge_after_cancel");
     // Other tests on the same database write the same kind: count by this card's code.
     expect(await client.opsEvent.count({ where })).toBe(before + 1);
   });
