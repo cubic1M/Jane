@@ -23,7 +23,6 @@ const KEPT: Record<string, { uses: number; why: string }> = {
   "lib/invariants/accuracy-email.ts": { uses: 1, why: "the founders' daily email" },
   "lib/jane-agent/checks/proof.ts": { uses: 1, why: "the chat checks, on sample people" },
   "lib/jane-agent/checks/baseline.ts": { uses: 1, why: "the chat checks, on sample people" },
-  "lib/investments/strategy-today.ts": { uses: 1, why: "a memo's key, made again each day" },
   "lib/jane-agent/debt-intents.ts": { uses: 1, why: "a default every chat caller replaces" },
   "lib/jane-agent/replies.ts": { uses: 1, why: "a default every chat caller replaces" },
   "lib/connectors/credit-upload/upload.ts": {
@@ -32,15 +31,6 @@ const KEPT: Record<string, { uses: number; why: string }> = {
   },
   // Right as UTC.
   "lib/market-data/partner.ts": { uses: 1, why: "the market's last close" },
-  "lib/practice/scan.ts": { uses: 1, why: "the market's day: prices to the close it runs at" },
-  "lib/practice/ideas.ts": { uses: 1, why: "the market's day: a Yes fills at the latest close" },
-  "lib/practice/broker.ts": {
-    uses: 1,
-    why: "the market's day: an order fills at the latest close",
-  },
-  "lib/practice/autopilot.ts": { uses: 2, why: "the market's day: prices and the day's trades" },
-  "lib/investments/backtest.ts": { uses: 1, why: "the end of the price history" },
-  "lib/investments/rule-replay.ts": { uses: 1, why: "the end of the price history" },
   "lib/plaid/sync.ts": { uses: 1, why: "Plaid's end date for a fetch, an upper bound" },
   "lib/plaid/demo.ts": { uses: 1, why: "the demo bank posts on its own day, as a bank does" },
   "lib/plaid/demo-history.ts": {
