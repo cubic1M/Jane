@@ -83,39 +83,50 @@ test("five tries in a row each reach the chat in 8 seconds and a card in 25", as
   isMobile,
 }) => {
   test.setTimeout(5 * (CARD_MS + 15_000) + 60_000);
-  const times: { home: number; card: number }[] = [];
-  for (let i = 1; i <= 5; i++) {
-    const context = await browser.newContext({
-      extraHTTPHeaders: { "x-forwarded-for": `10.20.${i}.${Math.floor(Math.random() * 200) + 1}` },
-    });
-    const page = await context.newPage();
-    await page.goto("/");
-    await page.getByRole("checkbox").check();
-    const clicked = Date.now();
-    await page.getByRole("button", { name: "Try it with sample data" }).click();
-    await expect(page, `try ${i} reaches Home`).toHaveURL(/\/home$/, { timeout: HOME_MS });
-    const home = Date.now() - clicked;
-    // Jane's cards show on Home itself (never in the chat, founder 11-24); on a phone, once the
-    // folded line is tapped.
-    if (isMobile) {
-      await page.locator('[data-card-state="folded"]').click({
+  // Each try's times, kept as they happen: a try that fails shows the stage it reached (card null).
+  const times: { home: number | null; card: number | null }[] = [];
+  const report = () => {
+    const line = times
+      .map(
+        (t, n) =>
+          `try ${n + 1}: Home ${t.home === null ? "never" : `${(t.home / 1000).toFixed(1)} s`}, card ${t.card === null ? "never" : `${(t.card / 1000).toFixed(1)} s`}`,
+      )
+      .join("; ");
+    console.log(`Try timings (budgets ${HOME_MS / 1000} s and ${CARD_MS / 1000} s): ${line}`);
+    test.info().annotations.push({ type: "try timings", description: line });
+  };
+  try {
+    for (let i = 1; i <= 5; i++) {
+      const mine = { home: null as number | null, card: null as number | null };
+      times.push(mine);
+      const context = await browser.newContext({
+        extraHTTPHeaders: {
+          "x-forwarded-for": `10.20.${i}.${Math.floor(Math.random() * 200) + 1}`,
+        },
+      });
+      const page = await context.newPage();
+      await page.goto("/");
+      await page.getByRole("checkbox").check();
+      const clicked = Date.now();
+      await page.getByRole("button", { name: "Try it with sample data" }).click();
+      await expect(page, `try ${i} reaches Home`).toHaveURL(/\/home$/, { timeout: HOME_MS });
+      mine.home = Date.now() - clicked;
+      // Jane's cards show on Home itself (never in the chat, founder 11-24); on a phone, once the
+      // folded line is tapped.
+      if (isMobile) {
+        await page.locator('[data-card-state="folded"]').click({
+          timeout: Math.max(1000, CARD_MS - (Date.now() - clicked)),
+        });
+      }
+      await expect(page.locator('[data-card-state="showing"]:visible').first()).toBeVisible({
         timeout: Math.max(1000, CARD_MS - (Date.now() - clicked)),
       });
+      mine.card = Date.now() - clicked;
+      await context.close();
     }
-    await expect(page.locator('[data-card-state="showing"]:visible').first()).toBeVisible({
-      timeout: Math.max(1000, CARD_MS - (Date.now() - clicked)),
-    });
-    times.push({ home, card: Date.now() - clicked });
-    await context.close();
+  } finally {
+    report();
   }
-  const line = times
-    .map(
-      (t, n) =>
-        `try ${n + 1}: Home ${(t.home / 1000).toFixed(1)} s, card ${(t.card / 1000).toFixed(1)} s`,
-    )
-    .join("; ");
-  console.log(`Try timings (budgets ${HOME_MS / 1000} s and ${CARD_MS / 1000} s): ${line}`);
-  test.info().annotations.push({ type: "try timings", description: line });
   // The assertion that does not depend on the clock: all five tries got a card.
-  expect(times).toHaveLength(5);
+  expect(times.filter((t) => t.card !== null)).toHaveLength(5);
 });
