@@ -55,7 +55,7 @@ export const DEBT_DETECTOR_RATES = {
   // pays the whole US military ("DFAS-CLEVELAND MIL PAY"; debugger 11-06). A school district's
   // payroll is written short: "SPRINGFIELD SCH DIST", "HOUSTON ISD", "DAYTON BD OF ED".
   publicEmployer:
-    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospital|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:school|schools|library|works|health|safety|service|utilities|housing|defender|transit|transportation)|dfas|mil pay)\b/i,
+    /\b(?:school|schools|sch|district|isd|bd of ed|board of ed(?:ucation)?|county|city of|state of|library|university|college|hospital|health system|department|dept|u\.?s\.? (?:army|navy|air force)|public (?:schools?|librar(?:y|ies)|works|health|safety|services?|utilities|housing|defenders?|transit|transportation)|dfas|mil pay)\b/i,
   pslfPayments: 120,
   // Money sent through a payment app that might be a loan to family or friends: this much or more.
   familyLoanMinCents: 20_000,
