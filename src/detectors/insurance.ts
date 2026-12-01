@@ -506,7 +506,7 @@ const employerBenefits: Detector = {
       // Not a gym called Life Time: the word life or health must come with insurance or assurance.
       (t) =>
         t.pfc === "GENERAL_SERVICES_INSURANCE" ||
-        /\b(?:LIFE|HEALTH)\s+(?:INS|ASSUR)/i.test(t.description),
+        /\b(?:LIFE|HEALTH|HEALTHCARE)\s+(?:INSURANCE|ASSURANCE|INS)\b/i.test(t.description),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;

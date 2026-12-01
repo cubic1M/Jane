@@ -186,12 +186,30 @@ const RAW: Readonly<Record<string, MadeSet>> = {
           transactions: [...paychecks("chk", 400_000), ...premiumsOf("TERM LIFE ASSURANCE", 6_000)],
         }),
       ),
+      built(
+        "Health insurance with no category",
+        "named in words only, no insurance category",
+        () => ({
+          accounts: [CHECK],
+          transactions: [
+            ...paychecks("chk", 400_000),
+            ...monthly("chk", 8, 45_000, "ACME HEALTHCARE INSURANCE", null, 4),
+          ],
+        }),
+      ),
       built("A salaried worker on a marketplace plan", "buys a health plan while employed", () => ({
         accounts: [CHECK],
         transactions: [...paychecks("chk", 400_000), ...premiumsOf("BLUE CROSS PREMIUM", 45_000)],
       })),
     ],
     silent: [
+      built("A gym called Life Inspired", "life and ins-, a fitness club", () => ({
+        accounts: [CHECK],
+        transactions: [
+          ...paychecks("chk", 400_000),
+          ...monthly("chk", 8, 9_900, "LIFE INSPIRED FITNESS", "GENERAL_SERVICES_FITNESS", 4),
+        ],
+      })),
       built("A freelancer with the same premium", "no employer to compare with", () => ({
         accounts: [CHECK],
         transactions: [
