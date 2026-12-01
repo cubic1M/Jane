@@ -1,10 +1,7 @@
 import { plural } from "@/lib/plural";
 import { DETECTOR_RATES as R } from "@/config/detectors";
-import {
-  PRIVATE_COVER_INSURERS,
-  PRIVATE_COVER_VENUE,
-  PRIVATE_COVER_WORDS,
-} from "@/config/insurance";
+import { isPrivateCoverLine } from "@/config/insurance";
+import { recurringRowFor } from "./recurring-source";
 import { RISK_ANNUAL_PROBABILITY as CHANCE } from "@/config/suggestions";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput } from "@/profile/build";
@@ -497,7 +494,6 @@ const cardCover: Detector = {
 };
 
 // A private plan while an employer is likely to offer one.
-const PRIVATE_PLAN = /LIFE|TERM|HEALTHCARE|MARKETPLACE|BLUE CROSS|AETNA|INDIVIDUAL PLAN/i;
 const employerBenefits: Detector = {
   capability: "insurance",
   covers: ["insurance_benefits"],
@@ -507,19 +503,16 @@ const employerBenefits: Detector = {
     const pattern = profile.facts.income_pattern;
     const employer = profile.facts.employer;
     if (pattern.value !== "salary" || typeof employer.value !== "string") return null;
-    // Not a gym called Life Time: a line counts with the insurance category and a private-plan
-    // word, a named life or health insurer, or life / health beside insurance, assurance, ins,
-    // plan or mutual.
+    // A premium for cover for a person, which recurs as a premium does: the line is on the Subscriptions
+    // and bills page's own rows (src/detectors/recurring-source.ts), so a doctor's visit, a pharmacy run
+    // or one parking charge never makes the card. Pet, care, venue and gym lines are read first
+    // (isPrivateCoverLine).
     const paid = tx(
       data,
       (t) =>
         t.amountCents > 0 &&
-        ((t.pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN.test(t.description)) ||
-          // A bill from a doctor or hospital is care, not a premium, even at Kaiser or Aetna.
-          (!t.pfc?.startsWith("MEDICAL_") &&
-            ((PRIVATE_COVER_INSURERS.test(t.description) &&
-              !PRIVATE_COVER_VENUE.test(t.description)) ||
-              PRIVATE_COVER_WORDS.test(t.description)))),
+        isPrivateCoverLine(t.description, t.pfc) &&
+        recurringRowFor(data, t, false) !== null,
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;

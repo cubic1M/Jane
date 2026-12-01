@@ -992,3 +992,30 @@ export const PRIVATE_COVER_WORDS =
 // "LINCOLN FINANCIAL FIELD"): not cover, whatever the separator.
 export const PRIVATE_COVER_VENUE =
   /\b(?:stadium|field|arena|theat(?:er|re)|parking|garage|tickets?)\b/i;
+
+// A line that is not cover for a PERSON, whatever insurer's name it holds, read BEFORE the insurer's name
+// (matching fix 3, walker 12-01 on 20a850350): pet and vet cover ("TRUPANION PET HEALTH INSURANCE",
+// "NATIONWIDE PET HEALTH PLAN", "FIGO PET HEALTH INS"), a place that gives care ("KAISER PERMANENTE
+// PHARMACY", "... MEDICAL OFFICE", "HUMANA PHARMACY", "CIGNA PHARMACY", a clinic, lab, hospital, dental or
+// vision visit), a venue or car park named after an insurer ("METLIFE STADIUM PARKING"; "LIFE" in METLIFE),
+// and a gym or store that shares a word ("LIFE TIME FITNESS", "LIFE STORAGE"). It holds in every branch of
+// the card, the insurance-category one too: a bank filing as insurance is no proof (Jane's own rules file
+// these Kaiser, Humana and Cigna lines under insurance). "Center" is not a venue word on its own ("SUN LIFE
+// FINANCIAL PAYMENT CENTER" is a remittance address); "medical center" is care.
+export const NOT_PERSON_COVER =
+  /\b(?:pets?|vets?|veterinar(?:y|ian)|animal|dogs?|cats?|canine|feline|paws|trupanion|figo|petplan|petco|petsmart|banfield|pharmacy|pharmacies|rx|clinics?|hospitals?|labs?|laborator(?:y|ies)|dental|dentists?|dentistry|orthodont\w*|vision|optical|optometr\w*|eye care|urgent care|physicians?|doctors?|imaging|radiology|therapy|therapist|pediatric\w*|dermatolog\w*|medical (?:offices?|centers?|centres?|groups?|clinics?|associates|practice|billing|building|plaza)|stadium|field|arena|theat(?:er|re)|parking|garage|tickets?|ballpark|dome|auditorium|amphitheat(?:er|re)|fitness|gym|storage|yoga|athletic|athletics)\b/i;
+
+// A private life or health PLAN word, with the insurance category (never alone in a name).
+export const PRIVATE_PLAN_WORDS =
+  /\b(?:life|term|healthcare|marketplace|blue cross|aetna|individual plan)\b/i;
+
+// One line of money out that counts as private cover for a person (src/detectors/insurance.ts,
+// employer_benefits). Not a line filed as care (MEDICAL_*), and not one NOT_PERSON_COVER names; then the
+// insurance category with a plan word, a named life or health insurer, or life / health beside insurance,
+// assurance, ins, plan or mutual. It must also recur as a premium does (the detector asks the
+// Subscriptions page's own rows), so one visit never makes the card.
+export function isPrivateCoverLine(description: string, pfc: string | null | undefined): boolean {
+  if (pfc?.startsWith("MEDICAL_") || NOT_PERSON_COVER.test(description)) return false;
+  if (pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN_WORDS.test(description)) return true;
+  return PRIVATE_COVER_INSURERS.test(description) || PRIVATE_COVER_WORDS.test(description);
+}
