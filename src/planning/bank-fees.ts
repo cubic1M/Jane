@@ -1,6 +1,6 @@
 import { PAY_APP_NAMES } from "@/config/costly-borrowing";
 import { BANK_FEE_CATEGORIES, FEE_REFUND_WORDS, PROCESSOR_FEE_PAYEE } from "@/config/detection";
-import { netFeeCredits } from "./fee-credits";
+import { netFeeCredits, specificFeeKind } from "./fee-credits";
 import { ANNUAL_FEE_WORDS, FEE_PACE_MIN_CHARGES } from "@/config/found-policies";
 
 // Bank fees in a year, the one definition (the brief's suggestion, the Today card's fees and
@@ -30,7 +30,9 @@ export function givesFeeBack(t: Pick<FeeTx, "description" | "pfc" | "amountCents
     t.amountCents < 0 &&
     !PROCESSOR_FEE_PAYEE.test(t.description) &&
     !PAY_APP_NAMES.test(t.description) &&
-    (BANK_FEE_CATEGORIES.includes(t.pfc as never) || FEE_REFUND_WORDS.test(t.description))
+    // A late, overdraft... category says what it is for; other bank fees (where Jane's own rule files any
+    // "FEE REFUND", a school's too) needs the words to name a bank fee.
+    (specificFeeKind(t.pfc) !== null || FEE_REFUND_WORDS.test(t.description))
   );
 }
 

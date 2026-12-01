@@ -104,12 +104,14 @@ export function chargesPerYear(
   if (!frequency) return null;
   if (frequency !== "BIWEEKLY" || gapsDays.length === 0) return CHARGES_PER_YEAR[frequency];
   const [shortest, longest] = [Math.min(...gapsDays), Math.max(...gapsDays)];
-  const twoWeeks =
-    shortest <= BIWEEKLY_GAP_DAYS &&
-    longest >= BIWEEKLY_GAP_DAYS &&
-    BIWEEKLY_GAP_DAYS - shortest <= BIWEEKLY_JITTER_DAYS &&
-    longest - BIWEEKLY_GAP_DAYS <= BIWEEKLY_JITTER_DAYS;
   const usual = median([...gapsDays]);
+  // The median gap is 14: every two weeks, whatever one or two late or early charges do.
+  const twoWeeks =
+    usual === BIWEEKLY_GAP_DAYS ||
+    (shortest <= BIWEEKLY_GAP_DAYS &&
+      longest >= BIWEEKLY_GAP_DAYS &&
+      BIWEEKLY_GAP_DAYS - shortest <= BIWEEKLY_JITTER_DAYS &&
+      longest - BIWEEKLY_GAP_DAYS <= BIWEEKLY_JITTER_DAYS);
   return twoWeeks || usual <= 0 ? CHARGES_PER_YEAR[frequency] : DAYS_PER_YEAR / usual;
 }
 

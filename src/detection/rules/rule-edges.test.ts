@@ -160,7 +160,9 @@ describe("a fee's yearly pace", () => {
 
   it("needs two real fees: a refund isn't one", () => {
     expect(run([fee(30, 3_000)])?.annualSavingsCents).toBe(3_000);
-    expect(run([fee(30, 3_000), fee(20, -500)])?.annualSavingsCents).toBe(2_500);
+    expect(run([fee(30, 3_000), fee(20, -500, "LATE FEE REVERSAL")])?.annualSavingsCents).toBe(
+      2_500,
+    );
     expect(run([fee(30, 3_000), fee(20, 3_000)])?.annualSavingsCents).toBe(6_000 * 4);
   });
 
@@ -172,7 +174,7 @@ describe("a fee's yearly pace", () => {
   });
 
   it("says nothing when refunds cover the fees", () => {
-    expect(run([fee(30, 3_000), fee(20, -3_000)])).toBeUndefined();
+    expect(run([fee(30, 3_000), fee(20, -3_000, "LATE FEE REVERSAL")])).toBeUndefined();
   });
 });
 

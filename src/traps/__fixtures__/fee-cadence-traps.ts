@@ -186,6 +186,34 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         { description: "STRIPE PROCESSING FEE REFUND", daysAgo: 25, cents: -3_900 },
       ],
     ),
+    ...[
+      "TUITION FEE REFUND",
+      "APPLICATION FEE REFUND",
+      "BOOKING FEE REFUNDED",
+      "ENROLLMENT FEE REFUND",
+      "DELIVERY SERVICE FEE REFUND",
+    ].map((w) =>
+      person(
+        `A late fee and "${w}" on the same card`,
+        "a school's, a merchant's or a gym's fee refund is not a bank fee given back",
+        source,
+        { cents: 3_900, count: 1 },
+        [
+          { ...FEE, daysAgo: 30, cents: 3_900 },
+          { description: w, daysAgo: 25, cents: -3_900 },
+        ],
+      ),
+    ),
+    person(
+      "A late fee and a courtesy refund of it",
+      '"COURTESY REFUND LATE FEE" is the bank giving the late fee back',
+      source,
+      null,
+      [
+        { ...FEE, daysAgo: 30, cents: 3_900 },
+        { description: "COURTESY REFUND LATE FEE", daysAgo: 25, cents: -3_900 },
+      ],
+    ),
     person(
       "A late fee and an overdraft reversal of the same amount",
       "a credit for another kind of fee is not this fee's refund",

@@ -17,7 +17,7 @@ export type FeeCreditLine = {
 // A credit filed under one kind of fee (late, overdraft, ATM...) is for that kind; one filed under other
 // bank fees or under no fee category (a linked bank files a reversal by no category of its own) is for
 // any.
-const kindOf = (pfc: string | null | undefined): string | null =>
+export const specificFeeKind = (pfc: string | null | undefined): string | null =>
   pfc?.startsWith("BANK_FEES_") && pfc !== "BANK_FEES_OTHER_BANK_FEES" ? pfc : null;
 
 // Whole days from `from` to `to` (YYYY-MM-DD, the person's own days, never a UTC instant).
@@ -26,7 +26,7 @@ function daysAfter(from: string, to: string): number {
 }
 
 export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
-  const kind = kindOf(credit.pfc);
+  const kind = specificFeeKind(credit.pfc);
   return (
     fee.accountId === credit.accountId &&
     (kind === null || kind === fee.pfc) &&

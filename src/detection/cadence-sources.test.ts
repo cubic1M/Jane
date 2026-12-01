@@ -164,3 +164,23 @@ describe("a price rise does not change which gaps pace the plan", () => {
     expect(year("found")).toBe(1_625 * 26);
   });
 });
+
+// Walker 12-01 on #2480: one late charge on a 14-day plan dropped it to 365 over the median gap.
+describe("a 14-day plan with a late charge is still 26 a year", () => {
+  for (const source of ["found", "bank"] as const) {
+    it(`${source}: $50 every 14 days with one charge late is $1,300.00`, () => {
+      // Gaps from the newest, one charge late: a week for the bank's own stream; Jane's own detection
+      // only reads gaps of 13 to 16, so a day late there (15 then 13).
+      const days = daysOf(
+        source === "bank" ? [14, 14, 14, 14, 21, 7] : [14, 14, 14, 14, 15, 13],
+        24,
+      );
+      const data = person(source, "BIWEEKLY", days, [5_000]);
+      const [row] = recurringCharges(data).filter((r) => r.merchantKey === "adobe");
+      expect(row!.annualCostCents).toBe(130_000);
+      const cards = detect(data).filter((x) => x.type === "subscription_review");
+      expect(cards[0]!.amountCents).toBe(130_000);
+      expect(checkCandidates(data, cards).dropped.map((d) => d.reason)).toEqual([]);
+    });
+  }
+});
