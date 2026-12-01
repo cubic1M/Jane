@@ -66,7 +66,20 @@ export const DEBT_DETECTOR_RATES = {
   // line with no category or one a lender or a fee would have; a line filed as utilities, waste,
   // shopping, transport, tolls, entertainment or anything else is not a collection payment whatever
   // follows "collection" (walker, 12-01: "ACE TRASH COLLECTION INC" filed as sewage and waste).
-  collectorCategoryPrefixes: ["LOAN_PAYMENTS", "BANK_FEES"] as readonly string[],
+  // A bank files a collection agency under a catch-all: Plaid's category list (plaid.com/documents/
+  // transactions-personal-finance-category-taxonomy.csv, read 2026-12-01) has no collections category, only
+  // GENERAL_SERVICES_OTHER_GENERAL_SERVICES ("other miscellaneous services"), CONSULTING_AND_LEGAL and
+  // ACCOUNTING_AND_FINANCIAL_PLANNING for a business that is none of its named kinds (walker 12-01 on
+  // 20a850350: "ACME COLLECTION AGENCY" and "ALLIED INTERSTATE COLLECTIONS" filed so lost their card).
+  // Those catch-alls do not exclude; automotive, childcare, education, insurance, postage and storage do
+  // (they say what the payee is), as do utilities, waste, shopping, transport, tolls and entertainment.
+  collectorCategoryPrefixes: [
+    "LOAN_PAYMENTS",
+    "BANK_FEES",
+    "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+    "GENERAL_SERVICES_CONSULTING_AND_LEGAL",
+    "GENERAL_SERVICES_ACCOUNTING_AND_FINANCIAL_PLANNING",
+  ] as readonly string[],
   // A match on words only is a guess about the payee: never urgent, and this sure at most.
   collectorWordsOnlyPercent: 40,
   // Public Service Loan Forgiveness: a public-service employer, and the number of payments. DFAS

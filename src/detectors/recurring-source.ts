@@ -1,8 +1,10 @@
 import { categoryOf } from "@/categorize/taxonomy";
 import { merchantOf } from "@/detection/streams";
+import { comingUpBills, type Expected } from "@/detection/forecast";
 import { recurringCharges } from "@/detection/subscriptions";
 import type { DetectionInput } from "@/detection/types";
-import type { ProfileInput, ProfileTx, RecurringRow } from "@/profile/build";
+import { FORECAST_DAYS } from "@/config/detection";
+import type { BillsAhead, ProfileInput, ProfileTx, RecurringRow } from "@/profile/build";
 
 // ONE source of truth for "this charge recurs": the rows of the Subscriptions and regular bills
 // page (src/detection/subscriptions.ts recurringCharges). Any card that says something is a
@@ -15,7 +17,8 @@ export type { RecurringRow };
 
 const cache = new WeakMap<object, readonly RecurringRow[]>();
 
-function detectionInputOf(data: ProfileInput): DetectionInput {
+// Also the input Coming up (/bills) reads, for the cards that must say the same bills.
+export function detectionInputOf(data: ProfileInput): DetectionInput {
   return {
     asOf: data.today,
     accounts: data.accounts.map((a) => ({
@@ -88,4 +91,21 @@ export function recurringRowFor(
   const own = rows.find((r) => r.lastAmountCents === t.amountCents);
   if (own) return own;
   return rows.sort((a, b) => b.annualCostCents - a.annualCostCents)[0] ?? null;
+}
+
+// What Coming up (/bills) lists for the next month, in one figure: the sum of its rows, how many different
+// payees, and whether any is a bill of its own (not a payment to the person's own card).
+export const billsAheadOf = (rows: readonly Expected[]): BillsAhead => ({
+  cents: rows.reduce((n, b) => n + b.amountCents, 0),
+  payees: new Set(rows.map((b) => b.merchant)).size,
+  hasOwnBills: rows.some((b) => !b.cardPayment),
+});
+
+// The loader's own (from the real streams /bills reads, extras.subscriptions.billsAhead), else worked out
+// from the charges, as the sample people's recurring rows are.
+export function billsAheadFor(data: ProfileInput): BillsAhead {
+  return (
+    data.extras?.subscriptions?.billsAhead ??
+    billsAheadOf(comingUpBills(detectionInputOf(data), FORECAST_DAYS))
+  );
 }

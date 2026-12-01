@@ -1,7 +1,9 @@
 import { FORECAST_DAYS } from "@/config/detection";
 import { loadDetectionInput } from "@/detection/input";
+import { comingUpBills } from "@/detection/forecast";
 import { nextPayday } from "@/detection/paydays";
-import type { RecurringRow } from "@/profile/build";
+import { billsAheadOf } from "@/detectors/recurring-source";
+import type { BillsAhead, RecurringRow } from "@/profile/build";
 import { recurringCharges, type RecurringCharge } from "@/detection/subscriptions";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { scopedFor } from "@/lib/db-scoped";
@@ -17,6 +19,8 @@ export type Recurring = {
   charges: Charge[];
   // The next paycheck: when, from whom, about how much.
   nextIncome: { date: string; from: string; amountCents: number } | null;
+  // The next month's bills as Coming up lists them (the same input and function as /bills).
+  billsAhead?: BillsAhead;
 };
 
 export async function loadRecurring(
@@ -48,6 +52,7 @@ export async function loadRecurring(
       openFindingId: findingFor.get(r.key) ?? null,
     })),
     nextIncome,
+    billsAhead: billsAheadOf(comingUpBills(input, FORECAST_DAYS)),
   };
 }
 
@@ -60,12 +65,14 @@ export async function subscriptionYear(
   yearlyCents: number;
   count: number;
   recurring: readonly RecurringRow[];
+  billsAhead?: BillsAhead;
 }> {
-  const { charges } = await loadRecurring(userId, { client, now });
+  const { charges, billsAhead } = await loadRecurring(userId, { client, now });
   const subs = charges.filter((c) => c.subscription);
   return {
     yearlyCents: subs.reduce((a, c) => a + c.annualCostCents, 0),
     count: subs.length,
+    billsAhead,
     // Every row of the page, so a card names only what the page lists.
     recurring: charges.map((c) => ({
       merchantKey: c.merchantKey,

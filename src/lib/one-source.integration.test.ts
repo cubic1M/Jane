@@ -81,6 +81,13 @@ describe.runIf(url)("the brief and the chat give the same figure", { timeout: 12
           formatCents(Math.round(subs.yearlyCents)),
         );
       }
+      // The low balance card's month of bills is the sum Coming up lists (the same input and function).
+      const lowBrief = brief("low_balance");
+      if (lowBrief && subs.billsAhead) {
+        expect(lowBrief.title, "bills a month").toContain(
+          `about ${formatCents(subs.billsAhead.cents)} a month`,
+        );
+      }
       // Card interest: the year of interest the loans page and the chat give.
       const interest = await loadCardInterest(trial.userId, { client, now: NOW });
       const interestBrief = brief("card_interest");
