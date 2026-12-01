@@ -252,7 +252,7 @@ const RENT_INCREASE: MadeSet = {
 
 // ---- debt:credit_file_start: a young person with no card or loan in view ------------------------
 
-const groceries = (months: number): Have["transactions"] =>
+const groceries = (months: number) =>
   monthly("chk", months, 4_000, "SAFEWAY 0123", "FOOD_AND_DRINK_GROCERIES", 3);
 const youngCash = (more: Partial<Have> = {}): Have => ({
   accounts: [CHECK(120_000)],
