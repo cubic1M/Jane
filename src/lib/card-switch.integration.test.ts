@@ -82,6 +82,19 @@ describe.runIf(url)("a card type its people keep saying no to", () => {
     expect(await client.opsEvent.count({ where: { kind: "card_switched_off" } })).toBe(before + 1);
   });
 
+  it("is not switched off again by the same old answers once its row is set off", async () => {
+    await client.opsSwitch.update({ where: { name: `card_off:${id}` }, data: { on: false } });
+    expect((await cardsOff(client)).has(id)).toBe(false);
+    // Moved on: the row's time is later than every answer.
+    await client.opsSwitch.update({
+      where: { name: `card_off:${id}` },
+      data: { setAt: new Date(NOW.getTime() + 60_000) },
+    });
+    expect((await evaluateCardSwitches({ client, now: NOW })).switchedOff).not.toContain(id);
+    expect((await cardsOff(client)).has(id)).toBe(false);
+    await client.opsSwitch.update({ where: { name: `card_off:${id}` }, data: { on: true } });
+  });
+
   it("is held back by the scans, and comes back when its row is deleted", async () => {
     const cards = [
       { capability: "zzcap", topic },

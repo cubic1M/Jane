@@ -7,12 +7,12 @@ import {
   CARD_SWITCH_WINDOW_SHOWINGS,
 } from "@/config/detection";
 import { findingCardId, isSilent, suggestionCardId } from "@/config/card-status";
-import type { PrismaClient } from "@/generated/prisma/client";
+import { TRIAL_ID_PREFIX } from "@/config/trial";
+import type { FindingStatus, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { log } from "@/lib/log";
 import { recordOpsEvent } from "@/lib/ops-alerts";
 import { systemDb } from "@/lib/system-db";
-import { isTrialUser } from "@/lib/trial-ids";
 
 // Gate 4 of the findings gates: silent first, and auto-off.
 //
@@ -26,9 +26,10 @@ import { isTrialUser } from "@/lib/trial-ids";
 // separate "this is wrong" on a card is not stored (only the tax estimate's ladder has one), so the
 // counter counts a "no" and /admin says so. Trial people are never counted (CLAUDE.md).
 
+const TRIAL_PREFIX = TRIAL_ID_PREFIX;
 const WHY = "Card feedback and the card switches are the system's own, across everyone";
 
-export type Showing = { id: string; no: boolean };
+export type Showing = { id: string; no: boolean; at?: Date };
 export type CardVerdict = { id: string; shown: number; no: number; share: number; off: boolean };
 
 // Per card type, over its newest showings (the input is newest first): how many were looked at, how
@@ -55,31 +56,60 @@ export function verdicts(showings: readonly Showing[]): CardVerdict[] {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-// The newest showings of every card type, with whether each was answered "no". A suggestion's
-// showing is its outcome row; a Finding's is a finding that reached a person (shown or decided).
+// The newest showings of every card type, newest first within each, with whether each was answered
+// "no". A suggestion's showing is its outcome row; a Finding's is a finding that reached a person
+// (shown or decided). Trial people are left out in the query, before any limit; each card type is
+// read for its own window, so one that is shown a lot cannot push another out.
 export async function cardFeedback(client: PrismaClient = defaultClient): Promise<Showing[]> {
   const db = systemDb(WHY, client);
-  const [outcomes, findings] = await Promise.all([
+  const real = { NOT: { userId: { startsWith: TRIAL_PREFIX } } };
+  const reached = {
+    in: ["shown", "approved", "declined", "in_progress", "done"] as FindingStatus[],
+  };
+  const [kinds, types] = await Promise.all([
     db.suggestionOutcome.findMany({
-      orderBy: { lastShownAt: "desc" },
-      take: CARD_SWITCH_READ_ROWS,
-      select: { userId: true, capability: true, topic: true, answer: true },
+      where: real,
+      distinct: ["capability", "topic"],
+      select: { capability: true, topic: true },
     }),
     db.finding.findMany({
-      where: { status: { in: ["shown", "approved", "declined", "in_progress", "done"] } },
-      orderBy: { updatedAt: "desc" },
-      take: CARD_SWITCH_READ_ROWS,
-      select: { userId: true, type: true, status: true },
+      where: { ...real, status: reached },
+      distinct: ["type"],
+      select: { type: true },
     }),
   ]);
-  return [
-    ...outcomes
-      .filter((o) => !isTrialUser(o.userId))
-      .map((o) => ({ id: suggestionCardId(o), no: o.answer === "no" })),
-    ...findings
-      .filter((f) => !isTrialUser(f.userId))
-      .map((f) => ({ id: findingCardId(f.type), no: f.status === "declined" })),
-  ];
+  const out: Showing[] = [];
+  for (const kind of kinds) {
+    const rows = await db.suggestionOutcome.findMany({
+      where: { ...real, capability: kind.capability, topic: kind.topic },
+      orderBy: { lastShownAt: "desc" },
+      take: CARD_SWITCH_READ_ROWS,
+      select: { answer: true, lastShownAt: true },
+    });
+    out.push(
+      ...rows.map((r) => ({
+        id: suggestionCardId(kind),
+        no: r.answer === "no",
+        at: r.lastShownAt,
+      })),
+    );
+  }
+  for (const { type } of types) {
+    const rows = await db.finding.findMany({
+      where: { ...real, type, status: reached },
+      orderBy: { updatedAt: "desc" },
+      take: CARD_SWITCH_READ_ROWS,
+      select: { status: true, updatedAt: true },
+    });
+    out.push(
+      ...rows.map((r) => ({
+        id: findingCardId(type),
+        no: r.status === "declined",
+        at: r.updatedAt,
+      })),
+    );
+  }
+  return out;
 }
 
 // The card types that are switched off now. A read that fails means none: the scans must not stop
@@ -109,8 +139,20 @@ export async function evaluateCardSwitches({
   checked: number;
 }> {
   try {
-    const [feedback, already] = await Promise.all([cardFeedback(client), cardsOff(client)]);
-    const all = verdicts(feedback);
+    const [feedback, already, rows] = await Promise.all([
+      cardFeedback(client),
+      cardsOff(client),
+      systemDb(WHY, client).opsSwitch.findMany({
+        where: { name: { startsWith: CARD_SWITCH_ROW_PREFIX } },
+        select: { name: true, setAt: true },
+      }),
+    ]);
+    // A row kept and set off ("bring it back") is a fresh start: only answers after it count, so the
+    // same old answers do not switch the type off again the next night.
+    const since = new Map(rows.map((r) => [r.name.slice(CARD_SWITCH_ROW_PREFIX.length), r.setAt]));
+    const all = verdicts(
+      feedback.filter((f) => !f.at || !since.has(f.id) || f.at > since.get(f.id)!),
+    );
     const switchedOff: string[] = [];
     for (const v of all.filter((x) => x.off && !already.has(x.id))) {
       await systemDb(WHY, client).opsSwitch.upsert({
@@ -129,7 +171,14 @@ export async function evaluateCardSwitches({
           setAt: now,
         },
       });
-      await recordOpsEvent("card_switched_off", { code: opsCodeOf(v.id), client, now });
+      // The switch is the safe side: if the alert could not be written, the type stays off and the
+      // line on /admin/health still says so.
+      const alert = await recordOpsEvent("card_switched_off", {
+        code: opsCodeOf(v.id),
+        client,
+        now,
+      });
+      if (!alert.recorded) log.warn("Card switch alert not recorded", { id: v.id });
       switchedOff.push(v.id);
     }
     return { switchedOff, checked: all.length };
@@ -151,7 +200,7 @@ export async function cardsOffLine(client: PrismaClient = defaultClient): Promis
   const list = rows
     .map((r) => `${r.name.slice(CARD_SWITCH_ROW_PREFIX.length)} (${r.trigger})`)
     .join("; ");
-  return `Cards switched off by their answers (a no is counted; a separate "this is wrong" is not stored): ${list}. Delete the row in ops switches to bring one back.`;
+  return `Cards switched off by their answers (a no is counted; a separate "this is wrong" is not stored): ${list}. To bring one back, set its row in ops switches off (on = false): only answers after that count.`;
 }
 
 // What the scans may show: a card type that is silent in code, or switched off, is held back. The
