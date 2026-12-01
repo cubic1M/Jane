@@ -15,12 +15,10 @@ const CHOSEN_BUTTON =
 const GREYED_BUTTON =
   "inline-flex h-12 w-full items-center justify-center rounded-full border border-zinc-300 px-6 font-semibold opacity-40 sm:w-auto dark:border-zinc-700";
 
-const CONNECTIONS_PLANS = "/settings/connections#actions";
-
 type State = { kind: "idle" } | { kind: "sending" } | { kind: "error"; message: string };
 
 // What the server said about an answer: its decision (for Revert), or why not.
-type Answer = { decisionId: string; diy?: boolean; connectorActionId?: string } | { error: string };
+type Answer = { decisionId: string; diy?: boolean } | { error: string };
 
 export function DecisionButtons({
   findingId,
@@ -56,9 +54,6 @@ export function DecisionButtons({
   // grey them out, and there should be a revert button"), and the save on its way behind it.
   const [chosen, setChosen] = useState<"yes" | "no" | null>(null);
   const sending = useRef<Promise<Answer> | null>(null);
-  // Set once the saved answer says a connector planned the yes: the follow-up link's address then
-  // matches where its click goes (until then it waits for the answer, and /actions is the fallback).
-  const [planned, setPlanned] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   // A No can be taken back for a few seconds: Revert counts them down, then goes.
@@ -84,16 +79,11 @@ export function DecisionButtons({
         decisionId?: string;
         error?: string;
         diy?: boolean;
-        connectorActionId?: string | null;
       };
       if (!response.ok || !body.decisionId) {
         return { error: body.error ?? "Something went wrong. Try again." };
       }
-      return {
-        decisionId: body.decisionId,
-        diy: body.diy,
-        ...(body.connectorActionId ? { connectorActionId: body.connectorActionId } : {}),
-      };
+      return { decisionId: body.decisionId, diy: body.diy };
     } catch {
       return { error: "We couldn't reach the server. Try again." };
     }
@@ -126,10 +116,6 @@ export function DecisionButtons({
       } else if (answer.diy) {
         // The card page shows the kit once the answer is saved.
         router.refresh();
-      } else if (answer.connectorActionId) {
-        // A connector planned it: its exact steps wait for the person's own yes.
-        setPlanned(true);
-        router.push(CONNECTIONS_PLANS);
       }
     });
   }
@@ -139,7 +125,6 @@ export function DecisionButtons({
     const sent = sending.current;
     if (!was || !sent) return;
     setChosen(null);
-    setPlanned(false);
     sending.current = null;
     setState({ kind: "idle" });
     void sent
@@ -229,19 +214,13 @@ export function DecisionButtons({
               {/* Your actions, or what Jane is doing while /actions is hidden
                   (src/config/hidden-pages.ts). */}
               <Link
-                href={planned ? CONNECTIONS_PLANS : shownHref("/actions")}
+                href={shownHref("/actions")}
                 // After the yes is saved, so the action is there when the page opens.
                 onClick={(e) => {
                   const sent = sending.current;
                   if (!sent) return;
                   e.preventDefault();
-                  void sent.then((answer) =>
-                    router.push(
-                      "connectorActionId" in answer && answer.connectorActionId
-                        ? CONNECTIONS_PLANS
-                        : shownHref("/actions"),
-                    ),
-                  );
+                  void sent.then(() => router.push(shownHref("/actions")));
                 }}
                 className="font-medium underline"
               >

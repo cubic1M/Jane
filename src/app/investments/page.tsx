@@ -17,7 +17,6 @@ import { type HoldingView } from "@/insights/investments";
 import { formatCents } from "@/lib/money";
 import { READ_ONLY_INVESTMENTS } from "@/config/read-only-beta";
 import { requireUser } from "@/lib/session";
-import { ConnectTap } from "@/components/connect-tap";
 import { loadInvestingLeak } from "@/lib/investments/leak";
 import { loadPanicSells } from "@/lib/investments/panic-sells";
 import { panicSummary } from "@/planning/panic-sells";
@@ -115,13 +114,6 @@ async function BrokerageAsks({
           sentText={`You sent ${formatCents(a.inCents)} to ${a.app} in ${a.count} ${a.count === 1 ? "transfer" : "transfers"}.`}
         />
       ))}
-      {/* Optional, once: the account itself, read only (src/lib/connectors/connect.ts). */}
-      <ConnectTap
-        userId={user.id}
-        connectorIds={["snaptrade_holdings", "sandbox_snaptrade_holdings"]}
-        from="/investments"
-        label="Or bring in the account itself, read only"
-      />
     </section>
   );
 }
