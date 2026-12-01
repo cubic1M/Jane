@@ -238,6 +238,16 @@ describe("fill: the steps and the links", () => {
     expect(steps[0]).toMatchObject({ frame: expect.stringContaining("usual steps") });
   });
 
+  it("a list of blank steps counts as no steps, so the usual ones show", () => {
+    const sheet = fill(
+      cancelSubscriptionEmail,
+      priya({ context: { ...priya().context, "merchant.cancelSteps": { value: [" ", ""] } } }),
+    );
+    const steps = sheet.parts.filter((p) => p.kind === "steps");
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ frame: expect.stringContaining("usual steps") });
+  });
+
   it("an Apple-looking charge adds the hedged Apple line", () => {
     const sheet = fill(
       cancelSubscriptionEmail,

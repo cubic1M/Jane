@@ -48,7 +48,10 @@ export const safeUrl = (value: string | null): string | null =>
 const present = (entry: ContextEntry | undefined): boolean => {
   if (!entry) return false;
   const value = entry.value;
-  if (Array.isArray(value)) return value.length > 0;
+  // A list of text counts only with a real item in it; rows (fees, papers) by their number.
+  if (Array.isArray(value)) {
+    return value.some((item) => typeof item !== "string" || item.trim() !== "");
+  }
   if (typeof value === "string") return value.trim() !== "";
   return value !== false;
 };
