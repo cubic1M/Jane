@@ -6,6 +6,7 @@ import { scopedFor, type ScopedDb } from "@/lib/db-scoped";
 import { evidenceRefs, type EvidenceRefs } from "@/lib/finding-accounts";
 import { CLEARED_WITHOUT_DATA, DEMO_SEEDED } from "@/config/lineage";
 import { PERSON_ASSETS } from "@/data-sources/demo/demo-people";
+import { namedByDirectory } from "@/detection/merchants";
 import { merchantOf } from "@/detection/streams";
 import { loadTransactionsBetween } from "@/detection/input";
 import { log } from "@/lib/log";
@@ -316,39 +317,52 @@ async function hasDerived(userId: string, client: PrismaClient): Promise<boolean
   return facts + policies + proposals + open > 0;
 }
 
-// What the person told Jane (src/lib/record/) about a merchant that no transaction or recurring
-// stream names any more, or about a bank that is no longer linked: gone with the data it was about.
-// The merchants still named are worked out the way findings name them (the merchant directory, then
-// the description), over EVERY transaction: pending ones and ones dated later count too, so a
-// merchant seen only that way keeps its rows. Throws on failure, so a caller that matters retries.
-// How many rows went.
-export async function forgetOrphanedRecordFacts(
-  userId: string,
-  { client = defaultClient }: Options = {},
-): Promise<number> {
-  let removed = await forgetOrphanedBankFacts(userId, { client });
-  if (!(await hasMerchantFacts(userId, { client }))) return removed;
+// The merchant keys the person's data names right now: every transaction (pending and later-dated
+// too) and every recurring stream, each named through the merchant directory first, so one merchant
+// has one key everywhere the sweep looks ("NFLX DIGITAL" and "NETFLIX.COM" are one).
+async function merchantKeysNamed(userId: string, client: PrismaClient): Promise<Set<string>> {
   const db = scopedFor(userId, client);
-  const [rows, pending, streams] = await Promise.all([
+  const [rows, pending, streams, directory] = await Promise.all([
     loadTransactionsBetween(userId, { client, from: "2000-01-01", to: "2999-12-31" }),
     db.transactions.findMany({
       where: { pending: true },
       select: { merchantName: true, description: true },
     }),
     db.recurringStreams.findMany({ select: { merchantName: true } }),
+    systemDb("Merchants are shared reference data, no one's own", client).merchant.findMany({
+      select: { key: true, name: true, aliases: true, category: true },
+    }),
   ]);
+  // The posted rows are named already; the others go through the same step.
+  const loose = [
+    ...pending.map((t) => ({ merchantName: t.merchantName, description: t.description })),
+    ...streams.flatMap((s) =>
+      s.merchantName ? [{ merchantName: s.merchantName, description: s.merchantName }] : [],
+    ),
+  ].map((t) => ({ ...t, pfcDetailed: null as string | null }));
+  const named = namedByDirectory(loose as never[], directory) as typeof loose;
   const seen = new Set<string>();
-  for (const t of [...rows, ...pending]) {
+  for (const t of [...rows, ...named]) {
     const key = merchantOf(t)?.key;
     if (key) seen.add(key);
   }
-  for (const s of streams) {
-    const key = s.merchantName
-      ? merchantOf({ merchantName: s.merchantName, description: s.merchantName })?.key
-      : null;
-    if (key) seen.add(key);
-  }
-  removed += await forgetMerchantFactsNotIn(userId, seen, { client });
+  return seen;
+}
+
+// What the person told Jane (src/lib/record/) about a merchant that no transaction or recurring
+// stream names any more, or about a bank that is no longer linked: gone with the data it was about.
+// A merchant's rows are deleted only if it is STILL unseen when the delete runs, inside the delete's
+// own transaction under the person's record lock (a sync that adds the merchant after the first look
+// keeps its facts). Throws on failure, so a caller that matters retries. How many rows went.
+export async function forgetOrphanedRecordFacts(
+  userId: string,
+  { client = defaultClient }: Options = {},
+): Promise<number> {
+  let removed = await forgetOrphanedBankFacts(userId, { client });
+  if (!(await hasMerchantFacts(userId, { client }))) return removed;
+  removed += await forgetMerchantFactsNotIn(userId, () => merchantKeysNamed(userId, client), {
+    client,
+  });
   return removed;
 }
 

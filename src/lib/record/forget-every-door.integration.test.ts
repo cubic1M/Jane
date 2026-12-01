@@ -32,7 +32,8 @@ import { forgetEverything, forgetFact, listFacts, recordFact } from "@/lib/memor
 import { removePlaidItem } from "@/lib/plaid/remove";
 import { forgetOrphanedRecordFacts, removeAllOrphans } from "@/lib/evidence/orphans";
 import { recordOpsEvent } from "@/lib/ops-alerts";
-import { forgetOrphanedBankFacts, forgetRecordFacts } from "./forget";
+import { logAudit } from "@/lib/audit";
+import { forgetMerchantFactsNotIn, forgetOrphanedBankFacts, forgetRecordFacts } from "./forget";
 import { moveBankFacts } from "./rekey";
 import { recordLockKey } from "./subject";
 import { writeRecordFact, type RecordSubject } from "./store";
@@ -63,6 +64,7 @@ describe.runIf(url)("forgetting the record, door by door", () => {
     vi.unstubAllEnvs();
   });
   beforeEach(() => {
+    vi.mocked(logAudit).mockReset();
     vi.mocked(recordOpsEvent).mockReset().mockResolvedValue({ recorded: true, emailed: true });
     itemRemove.mockReset().mockResolvedValue({ data: { request_id: "r" } });
   });
@@ -564,23 +566,139 @@ describe.runIf(url)("forgetting the record, door by door", () => {
     await seed(userId, itemId);
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
-    // A write that has taken the person's lock and not yet committed.
+    let locked: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => (locked = resolve));
+    // A write that has taken the person's lock and not yet committed; it says so once it holds it.
     const writer = client.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${recordLockKey(userId)}, 0))`;
+      locked();
       await held;
     });
-    await new Promise((r) => setTimeout(r, 200));
+    await ready;
     let done = false;
     const forgetting = forgetRecordFacts(userId, { subject: "all" }, { client }).then((n) => {
       done = true;
       return n;
     });
+    // Blocked for as long as the lock is held (the wait only shows it stays blocked).
     await new Promise((r) => setTimeout(r, 400));
     expect(done).toBe(false);
     release();
     await writer;
     expect(await forgetting).toBe(3);
     expect(await rows(userId)).toEqual([]);
+  });
+
+  it("a forget and its audit entries commit together: a failed entry rolls the delete back", async () => {
+    const { userId, itemId } = await personWithBank();
+    await seed(userId, itemId);
+    vi.mocked(logAudit).mockRejectedValueOnce(new Error("audit log down"));
+    await expect(forgetRecordFacts(userId, { subject: "all" }, { client })).rejects.toThrow(
+      "record store failed",
+    );
+    // Nothing is gone without its entry: all three rows are still there.
+    expect(await rows(userId)).toHaveLength(3);
+    vi.mocked(logAudit).mockClear();
+    // The retry deletes them and writes one entry per key, key and area only.
+    expect(await forgetRecordFacts(userId, { subject: "all" }, { client })).toBe(3);
+    expect(await rows(userId)).toEqual([]);
+    const entries = vi
+      .mocked(logAudit)
+      .mock.calls.map((c) => ({ event: c[1], ...(c[3] as { key: string; area: string }) }))
+      .sort((x, y) => x.key.localeCompare(y.key));
+    expect(entries).toEqual([
+      { event: "record_fact_forgotten", key: "bank.support_email", area: "bank" },
+      { event: "record_fact_forgotten", key: "contact.full_name", area: "contact" },
+      { event: "record_fact_forgotten", key: "merchant.account_email", area: "merchant" },
+    ]);
+  });
+
+  describe("the sweep, one key per merchant, checked again under the lock", () => {
+    it("keeps the rows of a merchant that a sync adds between the first look and the delete", async () => {
+      const { userId, itemId } = await personWithBank(["Hulu"]);
+      await seed(userId, itemId, STREAMFLIX);
+      const account = await client.account.findFirstOrThrow({ where: { userId } });
+      let looks = 0;
+      const seenNow = async () => {
+        looks += 1;
+        // The first look finds the merchant gone; before the delete, a sync brings it back.
+        if (looks === 1) return new Set<string>();
+        await client.transaction.create({
+          data: {
+            userId,
+            accountId: account.id,
+            source: "plaid",
+            plaidTransactionId: `back-${crypto.randomUUID()}`,
+            date: new Date("2026-12-02T00:00:00Z"),
+            amountCents: 1549,
+            description: "Streamflix",
+            merchantName: "Streamflix",
+          },
+        });
+        return new Set([STREAMFLIX]);
+      };
+      expect(await forgetMerchantFactsNotIn(userId, seenNow, { client })).toBe(0);
+      expect(looks).toBe(2);
+      expect(await rows(userId)).toHaveLength(3);
+    });
+
+    it("still deletes the rows of a merchant that is gone on both looks", async () => {
+      const { userId, itemId } = await personWithBank(["Hulu"]);
+      await seed(userId, itemId, STREAMFLIX);
+      expect(await forgetMerchantFactsNotIn(userId, async () => new Set(), { client })).toBe(1);
+      expect((await rows(userId)).map((r) => r.key).sort()).toEqual([
+        "bank.support_email",
+        "contact.full_name",
+      ]);
+    });
+
+    // A merchant the directory knows by another name: the pending charge and the stream are named by
+    // the directory first, as the posted ones are, so they are the same merchant.
+    const aliased = async (where: "pending" | "stream") => {
+      const { userId, itemId } = await personWithBank(["Hulu"]);
+      const tag = crypto.randomUUID().slice(0, 8).replace(/\d/g, "q");
+      const key = `zqplay ${tag}`;
+      await client.merchant.create({
+        data: { key, name: `Zqplay ${tag}`, aliases: [`zqp digital ${tag}`] },
+      });
+      try {
+        await seed(userId, itemId, key);
+        const account = await client.account.findFirstOrThrow({ where: { userId } });
+        if (where === "pending") {
+          await client.transaction.create({
+            data: {
+              userId,
+              accountId: account.id,
+              source: "plaid",
+              plaidTransactionId: `pend-${crypto.randomUUID()}`,
+              date: new Date("2026-12-02T00:00:00Z"),
+              amountCents: 1549,
+              description: `ZQP DIGITAL ${tag.toUpperCase()}`,
+              pending: true,
+            },
+          });
+        } else {
+          await client.recurringStream.create({
+            data: {
+              userId,
+              accountId: account.id,
+              plaidStreamId: `s-${crypto.randomUUID()}`,
+              merchantName: `ZQP DIGITAL ${tag.toUpperCase()}`,
+              frequency: "MONTHLY",
+              lastAmountCents: 1549,
+              averageAmountCents: 1549,
+              status: "MATURE",
+            },
+          });
+        }
+        expect(await forgetOrphanedRecordFacts(userId, { client })).toBe(0);
+        expect(await rows(userId)).toHaveLength(3);
+      } finally {
+        await client.merchant.deleteMany({ where: { key } });
+      }
+    };
+    it("names a pending charge through the directory", () => aliased("pending"));
+    it("names a recurring stream through the directory", () => aliased("stream"));
   });
 
   it("deleting the account leaves zero rows, and the download held them first", async () => {

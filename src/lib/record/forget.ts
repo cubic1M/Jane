@@ -37,11 +37,15 @@ export type ForgetScope = {
 
 // Deletes the person's rows in the scope, in one transaction, and returns how many went. THROWS on
 // any failure (the database, the audit log): a caller that reports "forgotten" has not been told so
-// by a swallowed error. The audit log holds each fact's key and area, never its subject or value.
+// by a swallowed error. The audit log holds each fact's key and area, never its subject or value, and
+// its entries are written INSIDE the transaction after the delete: if the log cannot take one the
+// delete is rolled back and the forget fails for a retry (no row gone without its entry, no entry
+// for a row still there). `stillWanted`, when given, is asked once the lock is held, and a false
+// answer deletes nothing (the sweep uses it to re-check, under the lock, that a merchant is still gone).
 export async function forgetRecordFacts(
   userId: string,
   scope: ForgetScope,
-  { client = defaultClient }: Options = {},
+  { client = defaultClient, stillWanted }: Options & { stillWanted?: () => Promise<boolean> } = {},
 ): Promise<number> {
   const keys = scope.keys ?? [];
   if (keys.some((key) => !isRecordFactKey(key))) throw new Error("Not a record fact");
@@ -62,34 +66,33 @@ export async function forgetRecordFacts(
       // The same lock every write takes: a write that began before this forget cannot commit after it
       // and leave a row the person just deleted.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${recordLockKey(userId)}, 0))`;
+      if (stillWanted && !(await stillWanted())) return [];
       const rows = await tx.recordFact.findMany({ where, select: { key: true } });
       if (rows.length === 0) return [];
       await tx.recordFact.deleteMany({ where });
+      for (const key of new Set(rows.map((row) => row.key))) {
+        await logAudit(
+          { type: "user", id: userId },
+          "record_fact_forgotten",
+          { type: "user", id: userId },
+          { key, area: isRecordFactKey(key) ? RECORD_FACTS[key].area : "unknown" },
+        );
+      }
       return rows.map((row) => row.key);
     },
     client,
   ).catch(failed);
-  // The audit lines come after the delete commits: if the log fails the rows are already gone and the
-  // door fails, and the lines for the keys after it are not written.
-  for (const key of new Set(gone)) {
-    await logAudit(
-      { type: "user", id: userId },
-      "record_fact_forgotten",
-      { type: "user", id: userId },
-      { key, area: isRecordFactKey(key) ? RECORD_FACTS[key].area : "unknown" },
-    );
-  }
   return gone.length;
 }
 
-// Rows about a merchant whose key is not in `seen`: the merchants the person's transactions and
+// Rows about a merchant whose key `seenNow` does not name: the merchants the person's transactions and
 // recurring streams still name (src/lib/evidence/orphans.ts works that out the way findings name
 // them). What a person told Jane about a company they no longer see in their data goes with the
 // data (a bank disconnected, an upload removed). Idempotent; throws on any failure so the next run
 // tries again. How many rows went.
 export async function forgetMerchantFactsNotIn(
   userId: string,
-  seen: ReadonlySet<string>,
+  seenNow: () => Promise<ReadonlySet<string>>,
   { client = defaultClient }: Options = {},
 ): Promise<number> {
   const held = await guarded(() =>
@@ -99,13 +102,19 @@ export async function forgetMerchantFactsNotIn(
       distinct: ["subjectKey"],
     }),
   );
+  if (held.length === 0) return 0;
+  const seen = await guarded(seenNow);
   let removed = 0;
   for (const { subjectKey } of held) {
     if (seen.has(subjectKey)) continue;
     removed += await forgetRecordFacts(
       userId,
       { subject: { kind: "merchant", key: subjectKey } },
-      { client },
+      {
+        client,
+        // Looked at again once the lock is held: a sync that added this merchant since keeps its facts.
+        stillWanted: async () => !(await guarded(seenNow)).has(subjectKey),
+      },
     );
   }
   return removed;
