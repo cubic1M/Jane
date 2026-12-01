@@ -201,6 +201,62 @@ describe.runIf(url)("Jane's plan against a real database", () => {
     ).rejects.toThrow("the work has started");
   });
 
+  // The partner connectors were removed. A Yes one had planned has a decision with no queued
+  // action and a plan row under the key the old code wrote (finding:<id>): the undo still completes.
+  it("takes back a Yes an old connector had planned: the plan closed with a note, the item back", async () => {
+    const userId = await person();
+    const bill = await finding(userId, "bill_negotiation", 54_000);
+    const plan = await planFor(userId, { client });
+    const item = plan.find((i) => i.card.findingId === bill.id)!;
+    const yes = await answerPlanItem(
+      userId,
+      { findingId: bill.id, cardHash: item.cardHash, choice: "yes" },
+      { client },
+    );
+    if (!yes.ok) throw new Error("expected a yes");
+    await client.action.deleteMany({ where: { decisionId: yes.decisionId } });
+    const old = await client.connectorAction.create({
+      data: {
+        userId,
+        connectorId: "sandbox_subscription_cancel",
+        kind: "cancel_subscription",
+        status: "awaiting_yes",
+        amountCents: 0,
+        summary: "Cancel it",
+        steps: [],
+        details: {},
+        fingerprint: "f",
+        idempotencyKey: `finding:${bill.id}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
+    await undoApproval(userId, yes.decisionId, "plan", PICK_UNDO_HOURS, { client });
+    expect(await client.connectorAction.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject(
+      { status: "cancelled", note: expect.stringContaining("no longer exists") },
+    );
+    expect(
+      (await client.decision.findUniqueOrThrow({ where: { id: yes.decisionId } })).undoneAt,
+    ).not.toBeNull();
+    expect((await planFor(userId, { client })).map((i) => i.card.findingId)).toContain(bill.id);
+    // A Yes with no action and no plan row still can't be taken back.
+    const fee = await finding(userId, "bank_fees", 3_500);
+    const p2 = await planFor(userId, { client });
+    const yes2 = await answerPlanItem(
+      userId,
+      {
+        findingId: fee.id,
+        cardHash: p2.find((i) => i.card.findingId === fee.id)!.cardHash,
+        choice: "yes",
+      },
+      { client },
+    );
+    if (!yes2.ok) throw new Error("expected a yes");
+    await client.action.deleteMany({ where: { decisionId: yes2.decisionId } });
+    await expect(
+      undoApproval(userId, yes2.decisionId, "plan", PICK_UNDO_HOURS, { client }),
+    ).rejects.toThrow("the work has started");
+  });
+
   it("ticks what Jane would do, leaving low-confidence items unticked and on the plan", async () => {
     const userId = await person();
     const fee = await finding(userId, "bank_fees", 3_500);

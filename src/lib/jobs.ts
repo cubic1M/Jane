@@ -20,7 +20,6 @@ import { deliverChatNotifications } from "@/lib/jane-agent/notify";
 import { retryControllerStep, runController } from "@/lib/controller";
 import type { OnlyPeople } from "@/lib/only-people";
 import { systemDb } from "@/lib/system-db";
-import { executeAction } from "@/lib/connectors/pipeline";
 
 const WHY = "The job queue works across people";
 
@@ -41,9 +40,7 @@ export type JobKind =
   | "controller_run"
   | "controller_step"
   // An upload's work after its rows are saved (src/lib/import/background.ts).
-  | "import_finish"
-  // A connector action the person said yes to, once its hold is over (src/lib/connectors/).
-  | "connector_execute";
+  | "import_finish";
 export type JobPayload = { userId: string; actionId?: string; step?: string; importRunId?: string };
 // Tests pass only the handlers they need; a job with no handler fails like any error.
 export type Handlers = Partial<Record<JobKind, (payload: JobPayload) => Promise<unknown>>>;
@@ -65,7 +62,6 @@ const HANDLERS: Required<Handlers> = {
   chat_notify: ({ userId }) => deliverChatNotifications(userId),
   controller_run: ({ userId }) => runController(userId),
   controller_step: ({ userId, step }) => retryControllerStep(userId, step ?? ""),
-  connector_execute: (payload) => executeAction(payload.userId, actionIdOf(payload)),
   import_finish: async (payload) => {
     if (!payload.importRunId) throw new Error("This job needs an importRunId");
     const finished = await finishImport(payload.userId, payload.importRunId);
@@ -160,6 +156,11 @@ const ownClaim = (job: Claimed) => ({
   attempts: job.attempts,
 });
 
+// Kinds whose code was removed: a row still queued under one is closed as done with a plain note,
+// never run, never retried and never counted as a failure.
+export const RETIRED_JOB_KINDS: readonly string[] = ["connector_execute"];
+const RETIRED = "retired: connectors removed";
+
 const PERSON_GONE = "The person is gone";
 // Prisma's code for a foreign key failure.
 const FOREIGN_KEY_ERROR = "P2003";
@@ -181,6 +182,13 @@ async function execute(
   handlers: Handlers,
   timeLeftMs?: number,
 ) {
+  if (RETIRED_JOB_KINDS.includes(job.kind)) {
+    await systemDb(WHY, client).job.updateMany({
+      where: ownClaim(job),
+      data: { status: "done", lastError: RETIRED },
+    });
+    return "done" as const;
+  }
   const handler = handlers[job.kind as JobKind];
   try {
     if (!handler) throw new Error(`Unknown job kind: ${job.kind}`);

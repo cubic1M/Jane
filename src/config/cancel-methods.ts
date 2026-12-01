@@ -1,5 +1,7 @@
-// How to cancel the most common US subscriptions and bills (the cancel connector,
-// src/lib/connectors/cancel/route.ts). From the connectors-roadmap research, round 7 (2026-11-06):
+// KEPT ON PURPOSE for the prefill catalog (design note: prefill-system-design.md, Dec 1 2026): the
+// merchants' own cancel steps and documented cancellation emails. Nothing reads it yet; the cancel
+// connector that did (src/lib/connectors/cancel) was removed in the lean cut.
+// How to cancel the most common US subscriptions and bills. From the connectors-roadmap research, round 7 (2026-11-06):
 // the merchants' own help and terms pages, public pages only, nothing signed up for or contacted;
 // each row keeps its sources. Re-check a row against its sources before relying on it for a real
 // person: merchants change these pages.

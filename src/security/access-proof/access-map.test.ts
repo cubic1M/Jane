@@ -16,8 +16,8 @@ describe("the route inventory", () => {
     const count = (kind: string) => surfaces.filter((s) => s.kind === kind).length;
     // Fewer than this means the walk broke, not that the app shrank.
     expect(count("route")).toBeGreaterThanOrEqual(50);
-    expect(count("action")).toBeGreaterThanOrEqual(70);
-    expect(count("page")).toBeGreaterThanOrEqual(93);
+    expect(count("action")).toBeGreaterThanOrEqual(67);
+    expect(count("page")).toBeGreaterThanOrEqual(90);
   });
 
   it("every one is declared in src/config/access-map.ts", () => {
