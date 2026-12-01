@@ -153,6 +153,15 @@ describe("POST /api/fill/event", () => {
     expect(mocks.event).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the current Terms, as the answer route does", async () => {
+    mocks.user.mockResolvedValue({ id: "u1", termsVersion: null });
+    mocks.event.mockResolvedValue(true);
+    const response = await event(post(ok));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Accept the Terms first." });
+    expect(mocks.event).not.toHaveBeenCalled();
+  });
+
   it("takes only a known action and a plain ref, and passes nothing else on", async () => {
     mocks.event.mockResolvedValue(true);
     for (const bad of [

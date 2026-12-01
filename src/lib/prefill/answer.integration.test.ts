@@ -431,6 +431,47 @@ describe.runIf(url)("the sheet's funnel event", () => {
       expect(everything).not.toContain(word);
   });
 
+  it("writes one of each step per sheet per day, however often it is sent", async () => {
+    const user = await client.user.create({
+      data: { email: `fill-event-${crypto.randomUUID()}@example.com` },
+    });
+    made.push(user.id);
+    const mine = (merchant: string) =>
+      client.finding.create({
+        data: {
+          userId: user.id,
+          type: "subscription_review",
+          key: `k-${crypto.randomUUID()}`,
+          title: "A",
+          confidence: "high",
+          evidence: { merchant },
+        },
+      });
+    const [a, b] = [await mine("Gadget Club"), await mine("Other Club")];
+    const send = (ref: string, action: "done" | "answered") =>
+      recordFillEvent(
+        user.id,
+        { entry: "cancel-subscription-email", ref, action },
+        { client, now: NOW },
+      );
+    vi.mocked(track).mockClear();
+    for (let i = 0; i < 50; i += 1) {
+      expect(await send(a.id, "done")).toBe(true);
+      await send(a.id, "answered");
+    }
+    // Two steps on one sheet: two rows. Another sheet is its own.
+    expect(track).toHaveBeenCalledTimes(2);
+    await send(b.id, "done");
+    expect(track).toHaveBeenCalledTimes(3);
+    // The next day, one more.
+    await recordFillEvent(
+      user.id,
+      { entry: "cancel-subscription-email", ref: a.id, action: "done" },
+      { client, now: new Date("2026-12-03T18:00:00Z") },
+    );
+    expect(track).toHaveBeenCalledTimes(4);
+  });
+
   it("refuses another person's ref and a made-up one without recording anything", async () => {
     const owner = await client.user.create({
       data: { email: `fill-event-${crypto.randomUUID()}@example.com` },

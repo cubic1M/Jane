@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { beforeTerms } from "@/lib/before-terms";
 import { cappedText } from "@/lib/capped-text";
 import { log } from "@/lib/log";
 import { isFillAction, recordFillEvent } from "@/lib/prefill/event";
@@ -17,6 +18,9 @@ const REF = /^[A-Za-z0-9_-]{1,64}$/;
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  // As the answer route: nothing is taken before the current Terms are accepted.
+  const unaccepted = beforeTerms(user);
+  if (unaccepted) return unaccepted;
   const limited = await limitOrNull("fillEvents", user.id);
   if (limited) return limited;
 

@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { sheetOn } from "@/config/prefill-flags";
+import { firstUseInWindow } from "@/lib/rate-limit";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { track } from "@/lib/analytics";
@@ -34,6 +36,11 @@ export async function recordFillEvent(
   const loaded = await loadSheet(userId, input.entry, input.ref, { client, now });
   if (!loaded) return false;
   const { counts } = loaded.sheet;
+  // One of each step per sheet per day: what a person can write to the funnel is bounded by the
+  // sheets they have, not by how often they send. The counter is the system's own (the ref is
+  // hashed in its key); a repeat is counted as sent and writes nothing.
+  const once = `${userId}:${input.action}:${loaded.entry.id}:${createHash("sha256").update(input.ref).digest("hex").slice(0, 16)}`;
+  if (!(await firstUseInWindow("fillEventOnce", once, { client, now }))) return true;
   await track(userId, `fill_${input.action}`, {
     entry: loaded.entry.id,
     filled: counts.filled,

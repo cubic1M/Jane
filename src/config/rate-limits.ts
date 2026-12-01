@@ -133,6 +133,8 @@ export const RATE_LIMITS = {
   fillAnswers: { limit: 40, windowSeconds: 10 * 60 },
   // The sheet's funnel events (src/app/api/fill/event), per person: a few per sheet opened.
   fillEvents: { limit: 120, windowSeconds: 10 * 60 },
+  // One of each funnel step per sheet per day (src/lib/prefill/event.ts).
+  fillEventOnce: { limit: 1, windowSeconds: 24 * 60 * 60 },
   // Rows, not requests (hit's `by`): what one temporary person may hold, however many uploads run at
   // once, and what all of them may add in a UTC day.
   statementRows: {
