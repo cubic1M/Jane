@@ -31,14 +31,16 @@ const BANK_FEE_KINDS = [
   "maintenance fees?",
   "service charges?",
   "atm (?:fees?|surcharges?)",
-  "annual (?:card |membership )?fees?",
+  "annual card fees?",
+  "foreign (?:transaction|exchange) fees?",
+  "cash advance fees?",
   "finance charges?",
   "interest charges?",
 ].join("|");
 const FEE_GIVEN_BACK =
   "refund(?:ed)?|reversal|reversed|credit(?:ed)?|rebate|waived|waiver|adjustment";
 export const FEE_REFUND_WORDS = new RegExp(
-  `\\b(?:${BANK_FEE_KINDS})\\b.*\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b|\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b.*\\b(?:${BANK_FEE_KINDS})\\b|^\\W*(?:fees?\\s+(?:${FEE_GIVEN_BACK})|(?:${FEE_GIVEN_BACK})\\s+(?:of\\s+)?fees?)\\b`,
+  `\\b(?:${BANK_FEE_KINDS})\\b.*\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b|\\b(?:${FEE_GIVEN_BACK}|courtesy)\\b.*\\b(?:${BANK_FEE_KINDS})\\b|^\\W*(?:fees?\\s+(?:${FEE_GIVEN_BACK})|(?:${FEE_GIVEN_BACK})\\s+(?:of\\s+)?fees?)(?:\\s+[\\d/#*.-]+)*\\W*$`,
   "i",
 );
 export const BANK_FEE_CATEGORIES: readonly PfcDetailed[] = [

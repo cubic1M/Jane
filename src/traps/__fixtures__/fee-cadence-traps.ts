@@ -192,6 +192,8 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
       "BOOKING FEE REFUNDED",
       "ENROLLMENT FEE REFUND",
       "DELIVERY SERVICE FEE REFUND",
+      "GYM ANNUAL MEMBERSHIP FEE REFUND",
+      "FEE REFUND FOR TUITION",
     ].map((w) =>
       person(
         `A late fee and "${w}" on the same card`,
