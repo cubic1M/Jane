@@ -69,5 +69,6 @@ export async function loadTaxContext(
   }));
   if (rows.length > 0) context["papers.rows"] = { value: rows, source: "bank" };
 
-  return { context, subject: null, aboutName: null };
+  // The year is what the sheet is about, for its heading.
+  return { context, subject: null, aboutName: String(year) };
 }

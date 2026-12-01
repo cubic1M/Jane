@@ -39,6 +39,18 @@ describe.runIf(url)("the prefill loaders", () => {
   let client: PrismaClient;
   const made: string[] = [];
   const merchants: string[] = [];
+  // A directory row that was already there under a key a test uses: put away while the test runs,
+  // and put back after, so the test owns its fixture and leaves the database as it found it.
+  const saved: Awaited<ReturnType<PrismaClient["merchant"]["findMany"]>> = [];
+  const ownMerchant = async (data: Parameters<PrismaClient["merchant"]["create"]>[0]["data"]) => {
+    const before = await client.merchant.findUnique({ where: { key: data.key } });
+    if (before) {
+      saved.push(before);
+      await client.merchant.delete({ where: { key: data.key } });
+    }
+    await client.merchant.create({ data });
+    merchants.push(data.key);
+  };
 
   const person = async (id?: string) => {
     const user = await client.user.create({
@@ -126,24 +138,21 @@ describe.runIf(url)("the prefill loaders", () => {
   beforeAll(async () => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
     // The company's directory row: a reviewed support email, and a suggested one that is never used.
-    await client.merchant.upsert({
-      where: { key: "equinox" },
-      update: {},
-      create: {
-        key: "equinox",
-        name: COMPANY,
-        cancelUrl: "https://www.equinox.example/cancel",
-        supportEmail: "Support@Equinox.example",
-        suggestedSupportEmail: "guess@equinox.example",
-        reviewedAt: NOW,
-      },
+    await ownMerchant({
+      key: "equinox",
+      name: COMPANY,
+      cancelUrl: "https://www.equinox.example/cancel",
+      supportEmail: "Support@Equinox.example",
+      suggestedSupportEmail: "guess@equinox.example",
+      reviewedAt: NOW,
     });
-    merchants.push("equinox");
   });
   afterAll(async () => {
     await client.auditLog.deleteMany({ where: { actorId: { in: made } } });
     await client.user.deleteMany({ where: { id: { in: made } } });
+    // Our rows go and any row that was there before comes back as it was.
     await client.merchant.deleteMany({ where: { key: { in: merchants } } });
+    if (saved.length > 0) await client.merchant.createMany({ data: saved });
     await client.$disconnect();
   });
 
@@ -173,16 +182,11 @@ describe.runIf(url)("the prefill loaders", () => {
     });
 
     it("uses a directory email only when the team has reviewed the row", async () => {
-      await client.merchant.upsert({
-        where: { key: "unreviewedco" },
-        update: {},
-        create: {
-          key: "unreviewedco",
-          name: "Unreviewedco",
-          supportEmail: "help@unreviewedco.example",
-        },
+      await ownMerchant({
+        key: "unreviewedco",
+        name: "Unreviewedco",
+        supportEmail: "help@unreviewedco.example",
       });
-      merchants.push("unreviewedco");
       const found = await loadMerchantContext(
         {
           type: "subscription_review",
@@ -205,6 +209,18 @@ describe.runIf(url)("the prefill loaders", () => {
       expect(found.context["merchant.cancelSteps"]).toBeUndefined();
       expect(found.context["merchant.cancelEmail"]).toBeUndefined();
       expect(found.context["merchant.name"]?.value).toBe("Obscure Gadget Club");
+    });
+
+    it("leaves a phone line out of a company's steps, and keeps the rest with their source", async () => {
+      const found = await loadMerchantContext(
+        { type: "subscription_review", evidence: { ...equinox(), merchant: "Audible" } },
+        { client },
+      );
+      const steps = found.context["merchant.cancelSteps"]?.value as string[];
+      expect(steps.length).toBeGreaterThan(0);
+      expect(steps.filter((s) => /^phone:/i.test(s))).toEqual([]);
+      expect(steps.some((s) => /^online:/i.test(s))).toBe(true);
+      expect(String(found.context["merchant.cancelSource"]?.value)).toMatch(/help page, https:/);
     });
 
     it("reads Apple's descriptor into one word and no more", async () => {
@@ -330,6 +346,8 @@ describe.runIf(url)("the prefill loaders", () => {
       const rows = found.context["papers.rows"]?.value as { form: string }[];
       expect(rows.map((r) => r.form)).toContain("W-2");
       expect(found.subject).toBeNull();
+      // The year is what the sheet is about.
+      expect(found.aboutName).toBe("2026");
 
       const loaded = await open(userId, "tax-papers-and-answers", "2026");
       const told_ = loaded!.sheet.parts.find((p) => p.kind === "told");

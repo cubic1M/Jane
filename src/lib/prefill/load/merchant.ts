@@ -71,9 +71,12 @@ export async function loadMerchantContext(
 
   const method = key ? cancelMethodOf(key) : null;
   const source = method?.sources.find((s) => /^https:\/\//i.test(s)) ?? null;
-  // Steps only with the page they come from named beside them.
-  if (method && source && method.steps.length > 0) {
-    context["merchant.cancelSteps"] = { value: [...method.steps] };
+  // Steps only with the page they come from named beside them. A "phone:" line is left out: Jane
+  // makes no calls, and the research's note on one it could not find a number for is no help to
+  // the person.
+  const steps = method?.steps.filter((step) => !/^phone:/i.test(step.trim())) ?? [];
+  if (method && source && steps.length > 0) {
+    context["merchant.cancelSteps"] = { value: steps };
     context["merchant.cancelSource"] = { value: `${method.merchant}'s help page, ${source}` };
   }
   const documented = validEmail(method?.email);
