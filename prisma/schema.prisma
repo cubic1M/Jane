@@ -457,6 +457,7 @@ model User {
   taxFacts             TaxFact[]
   taxHouseholdMembers  TaxHouseholdMember[]
   taxFindings          TaxFinding[]
+  recordFacts          RecordFact[]
 
   @@map("users")
 }
@@ -3546,6 +3547,41 @@ model TaxFinding {
 
   @@unique([userId, taxYear, ruleId])
   @@map("tax_findings")
+}
+
+// One fact Jane keeps to fill things in for a person (prefill system; src/lib/record/): about the
+// person, one merchant or one bank (a name on a subscription, a support email). Told by the person
+// or copied from their own account on their tap. One row per (person, subject, key, origin): a newer
+// answer replaces it in place, so a corrected value leaves no old copy here or in the export.
+// Forget deletes rows through forgetRecordFacts. Never holds a card number, password, bank account
+// or routing number, SSN or other government id, a Plaid token or the text of a filled message.
+model RecordFact {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  // "contact" | "merchant" | "bank".
+  area        String
+  // "self" | "merchant" | "bank".
+  subjectKind String   @map("subject_kind")
+  // "" for self; the merchant directory key; the Plaid item id. At most 80 characters.
+  subjectKey  String   @map("subject_key")
+  // A RecordFactKey (src/config/record-facts.ts).
+  key         String
+  // { "v": string | number | boolean }.
+  value       Json
+  // "told" (the person typed or tapped it) or "account" (copied from their account on their tap).
+  origin      String
+  // The person's own day the fact was true (todayOf), never UTC now.
+  asOf        DateTime @map("as_of") @db.Date
+  confidence  Int
+  // "fill:<entry>:<blank>".
+  sourceRef   String?  @map("source_ref")
+  recordedAt  DateTime @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, subjectKind, subjectKey, key, origin])
+  @@index([userId, area])
+  @@map("record_facts")
 }
 
 // What the person pointed out on their tax calculation (/taxes, "This year's numbers"): income

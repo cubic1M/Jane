@@ -101,6 +101,9 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   TaxHouseholdMember: "entered",
   // What the rule engine found (T12): worked out again by every scan from the record above.
   TaxFinding: rescan,
+  // What Jane keeps to fill things in (prefill system): told by the person, or copied from their own
+  // account on their tap.
+  RecordFact: "entered",
   PayrollChange: rescan,
   SuddenMoney: rescan,
 
