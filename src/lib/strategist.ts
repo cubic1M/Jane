@@ -17,7 +17,9 @@ import { addSpend, overChatLimits, overDailyCap } from "@/lib/jane-agent/spend";
 import { isTrialUser } from "@/lib/trial-ids";
 import { formatCents } from "@/lib/money";
 import { vetIdea } from "@/planning/strategist";
-import { savesMoreThanTheyPay } from "@/detectors/check";
+import { CARD_CHECK_MODE } from "@/config/detection";
+import { checkCodeOf, savesMoreThanTheyPay } from "@/detectors/check";
+import { recordOpsEvent } from "@/lib/ops-alerts";
 import { detectFor } from "@/lib/suggestions";
 import { DAY_MS, isoDay as dayOf } from "@/lib/dates";
 import { UNTRUSTED_TEXT_RULE } from "@/lib/untrusted-text";
@@ -226,7 +228,15 @@ export async function runStrategist(
   // Ideas wait in the same table as any suggestion, tagged by their capability.
   for (const idea of kept.values()) {
     // An idea's worth is the sum of its parts': held to the same ceiling as a card (gate 2).
-    if (idea.worthKind === "saves" && savesMoreThanTheyPay(idea.worthCents, input)) continue;
+    if (idea.worthKind === "saves" && savesMoreThanTheyPay(idea.worthCents, input)) {
+      await recordOpsEvent("card_check_failed", {
+        code: checkCodeOf(idea),
+        userId,
+        client,
+        now,
+      });
+      if (CARD_CHECK_MODE === "hold") continue;
+    }
     const data = {
       capability: idea.capability,
       topic: idea.topic,

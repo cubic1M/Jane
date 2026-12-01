@@ -4,6 +4,11 @@ import { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+// The checker in "hold" mode: a card whose claim fails is not stored (the default is "report").
+vi.mock("@/config/detection", async (original) => ({
+  ...(await original<typeof import("@/config/detection")>()),
+  CARD_CHECK_MODE: "hold",
+}));
 
 // One honest card and one whose evidence is not in the person's data: the scan keeps the first and
 // writes an ops event for the second.
@@ -39,11 +44,18 @@ import { runDetection } from "./engine";
 const url = process.env.TEST_DATABASE_URL;
 const NOW = new Date("2026-10-15T12:00:00Z");
 
-describe.runIf(url)("a card whose claim fails its check", () => {
+describe.runIf(url)("a card whose claim fails its check, in hold mode", () => {
   let client: PrismaClient;
   let userId: string;
 
   beforeAll(async () => {
+    // recordOpsEvent caps a kind per hour by the clock, not by code: clear this card's earlier rows so a
+    // rerun against the same database counts only its own.
+    const first = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+    await first.opsEvent.deleteMany({
+      where: { kind: "card_check_failed", code: "TRIAL_CONVERSION" },
+    });
+    await first.$disconnect();
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
     const user = await client.user.create({
       data: { email: `check-${crypto.randomUUID()}@example.com` },
@@ -76,6 +88,9 @@ describe.runIf(url)("a card whose claim fails its check", () => {
     });
   });
   afterAll(async () => {
+    await client.opsEvent.deleteMany({
+      where: { kind: "card_check_failed", code: "TRIAL_CONVERSION" },
+    });
     await client.user.deleteMany({ where: { id: userId } });
     await client.$disconnect();
   });

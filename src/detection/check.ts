@@ -1,4 +1,6 @@
 import {
+  CARD_CHECK_MODE,
+  type CardCheckMode,
   DAYS_PER_YEAR,
   PRICE_INCREASE_MAX_PRIOR_SPREAD,
   CHECK_MONTHS_PER_YEAR,
@@ -113,27 +115,49 @@ function yearOfCharges(charges: readonly Charge[]): number | null {
   return Math.max(...charges.map((c) => c.amountCents)) * perYear;
 }
 
+// The page's rows by key, each key with every row that has it: two bank streams of one merchant at
+// two prices share a key (held-deploy 6a3d7e2), so a card is matched to its own stream's row.
+type PageRow = { annualCostCents: number; lastAmountCents: number };
+type PageRows = ReadonlyMap<string, readonly PageRow[]>;
+
+// The row of the card's own stream: the one at its price, else the one at its yearly cost; with one row
+// under the key, that one; with several and none of them its own, none (the key's existence is all
+// that can be said).
+function rowOf(c: Candidate, rows: PageRows): PageRow | undefined {
+  const key = pageKeyOf(c);
+  const list = key === null ? undefined : rows.get(key);
+  if (!list) return undefined;
+  const last = num(c.evidence.lastAmountCents);
+  const own = num(c.evidence.annualCostCents);
+  const sameCost = (r: PageRow) =>
+    own !== null && Math.abs(r.annualCostCents - own) <= CHECK_ROUNDING_CENTS;
+  return (
+    // At its price AND its yearly cost (a monthly and a yearly plan can share a last charge), then
+    // either alone.
+    list.find((r) => last !== null && r.lastAmountCents === last && sameCost(r)) ??
+    list.find((r) => last !== null && r.lastAmountCents === last) ??
+    list.find(sameCost) ??
+    (list.length === 1 ? list[0] : undefined)
+  );
+}
+
 // The yearly cost a stream card is held to: the page row's own (one source for "charges a year", the
 // recurring rule's frequency maths: a 15-day plan is every two weeks, 26 a year, on the page and on the
 // card), and only when the card names no row, the pace of the charges themselves. A card that agrees
 // with its page is never held back for rounding.
-function ceilingOf(
-  c: Candidate,
-  charges: readonly Charge[],
-  rows: () => ReadonlyMap<string, number>,
-): number | null {
+function ceilingOf(c: Candidate, charges: readonly Charge[], rows: () => PageRows): number | null {
   const key = pageKeyOf(c);
-  const page = key === null ? undefined : rows().get(key);
+  const list = key === null ? undefined : rows().get(key);
+  // Several streams under the key and none matched: the dearest of them is the most the card may cost.
+  const page =
+    (list && rowOf(c, rows())?.annualCostCents) ||
+    (list && list.length > 1 ? Math.max(...list.map((r) => r.annualCostCents)) : undefined);
   return page ?? yearOfCharges(charges) ?? num(c.evidence.annualCostCents);
 }
 
 const sum = (cs: readonly Charge[]) => cs.reduce((s, c) => s + c.amountCents, 0);
 
-function claimOf(
-  c: Candidate,
-  input: DetectionInput,
-  rows: () => ReadonlyMap<string, number>,
-): CardCheck {
+function claimOf(c: Candidate, input: DetectionInput, rows: () => PageRows): CardCheck {
   const e = c.evidence;
   const charges = chargesOf(c);
   const saving = c.annualSavingsCents;
@@ -267,14 +291,15 @@ export const pageKeyOf = (c: Candidate): string | null => {
 
 // Whether the card names a row of the Subscriptions and regular bills page (founder 11-28 and 11-30:
 // one source of truth for "this charge recurs").
-function agreesWithPage(c: Candidate, rows: () => ReadonlyMap<string, number>): CardCheck {
+function agreesWithPage(c: Candidate, rows: () => PageRows): CardCheck {
   const key = pageKeyOf(c);
   if (key === null) return ok;
-  const page = rows().get(key);
-  if (page === undefined) return fail(`${key} is not on the Subscriptions page`);
-  // The card's own yearly cost is the page's, to the cent the rounding allows.
+  if (!rows().has(key)) return fail(`${key} is not on the Subscriptions page`);
+  // The card's own yearly cost is its stream's on the page, to the cent the rounding allows (when
+  // several streams share the key and none is its own, only that the key is listed can be said).
+  const page = rowOf(c, rows())?.annualCostCents;
   const own = num(c.evidence.annualCostCents);
-  return own === null || Math.abs(own - page) <= CHECK_ROUNDING_CENTS
+  return own === null || page === undefined || Math.abs(own - page) <= CHECK_ROUNDING_CENTS
     ? ok
     : fail(`${key} costs ${own} a year on the card and ${page} on the page`);
 }
@@ -282,7 +307,7 @@ function agreesWithPage(c: Candidate, rows: () => ReadonlyMap<string, number>): 
 export function checkCandidate(
   c: Candidate,
   input: DetectionInput,
-  rows: () => ReadonlyMap<string, number>,
+  rows: () => PageRows,
 ): CardCheck {
   const real = evidenceIsReal(c, input);
   if (!real.ok) return real;
@@ -291,19 +316,31 @@ export function checkCandidate(
 }
 
 // The cards that pass, and the ones that do not with why (the scan writes the ops events).
+// In "report" mode (CARD_CHECK_MODE, the manager's decision after the checker hid three true cards)
+// every card is kept and the failures are only reported; in "hold" mode a failed card is dropped.
 export function checkCandidates(
   input: DetectionInput,
   candidates: readonly Candidate[],
+  mode: CardCheckMode = CARD_CHECK_MODE,
 ): { kept: Candidate[]; dropped: { candidate: Candidate; reason: string }[] } {
-  let keys: ReadonlyMap<string, number> | null = null;
-  const rows = () =>
-    (keys ??= new Map(recurringCharges(input).map((r) => [r.key, r.annualCostCents])));
+  let keys: PageRows | null = null;
+  const rows = () => {
+    if (keys) return keys;
+    const by = new Map<string, PageRow[]>();
+    for (const r of recurringCharges(input)) {
+      by.set(r.key, [
+        ...(by.get(r.key) ?? []),
+        { annualCostCents: r.annualCostCents, lastAmountCents: r.lastAmountCents },
+      ]);
+    }
+    return (keys = by);
+  };
   const kept: Candidate[] = [];
   const dropped: { candidate: Candidate; reason: string }[] = [];
   for (const candidate of candidates) {
     const result = checkCandidate(candidate, input, rows);
-    if (result.ok) kept.push(candidate);
-    else dropped.push({ candidate, reason: result.reason });
+    if (result.ok || mode === "report") kept.push(candidate);
+    if (!result.ok) dropped.push({ candidate, reason: result.reason });
   }
   return { kept, dropped };
 }

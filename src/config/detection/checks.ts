@@ -25,3 +25,11 @@ export const CHECK_DEDUCTION_TOP_RATE = 0.37;
 export const CHECK_PAIR_CHARGES = 2;
 // A year's pace of what was paid in a month's data is at most this many times it.
 export const CHECK_MONTHS_PER_YEAR = 12;
+
+// What the checkers do with a card whose claim fails. "report": the card is KEPT, stored and shown as
+// if there were no checker, and the failure is only counted (the ops event card_check_failed, the type
+// only, and the line on /admin/health). "hold": a failed card is not stored or shown. Report-only until
+// the reports have been quiet long enough, on the evidence, to let the checker hide a card: it hid three
+// true cards in one day (held deploys 82739de and 6a3d7e2) and production has no checker at all.
+export type CardCheckMode = "report" | "hold";
+export const CARD_CHECK_MODE: CardCheckMode = "report";

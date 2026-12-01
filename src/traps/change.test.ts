@@ -34,10 +34,9 @@ describe("taking away a card's evidence takes the card away", () => {
         expect(cards.length).toBeGreaterThan(0);
         const gone = evidenceIds(cards);
         expect(gone.size).toBeGreaterThan(0);
-        const without = {
-          ...t.data,
-          transactions: t.data.transactions.filter((x) => !gone.has(x.id)),
-        };
+        const without = t.sharesKey
+          ? { ...t.data, transactions: [], recurringStreams: [] }
+          : { ...t.data, transactions: t.data.transactions.filter((x) => !gone.has(x.id)) };
         const after = new Set(detect(without).map(idOf));
         expect(cards.map(idOf).filter((id) => after.has(id))).toEqual([]);
       });

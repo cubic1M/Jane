@@ -11,6 +11,7 @@ import {
   SPOTIFY,
   input,
   monthly,
+  plaidStream,
   monthsAgo,
   tx,
 } from "@/detection/__fixtures__/build";
@@ -25,6 +26,9 @@ import { addDays } from "@/detection/units";
 
 export type Trap = {
   name: string;
+  // Two streams share this person's card key: taking one stream's evidence leaves the other's card, so
+  // the evidence test takes all of it (its transactions and its bank streams).
+  sharesKey?: true;
   // What makes this person a case for or against the card, in plain words.
   why: string;
   data: DetectionInput;
@@ -32,7 +36,12 @@ export type Trap = {
 
 export type TrapSet = { fires: readonly Trap[]; silent: readonly Trap[] };
 
-const trap = (name: string, why: string, data: DetectionInput): Trap => ({ name, why, data });
+const trap = (name: string, why: string, data: DetectionInput, sharesKey?: true): Trap => ({
+  name,
+  why,
+  data,
+  ...(sharesKey ? { sharesKey } : {}),
+});
 
 // A charge `daysAgo` days before the fixtures' today.
 const at = (
@@ -97,6 +106,79 @@ const onCard = (over: Partial<DetectionTransaction>) => ({ accountId: CARD.id, .
 const refund = (daysAgo: number, cents: number, over: Partial<DetectionTransaction>) =>
   at(daysAgo, -cents, over);
 
+// Two bank streams at one merchant at two prices (held-deploy 6a3d7e2: Spotify $16.99 and $5.99): they
+// share one key on the Subscriptions page, and each keeps its card.
+const bankStream = (n: string, account: string, merchant: string, pfc: string, cents: number) =>
+  plaidStream({
+    id: `row${n}`,
+    plaidStreamId: `plaid${n}`,
+    accountId: account,
+    merchantName: merchant,
+    lastAmountCents: cents,
+    averageAmountCents: cents,
+    pfcDetailed: pfc,
+    transactionIds: [`${n}a`, `${n}b`, `${n}c`],
+  });
+const planCharges = (n: string, account: string, merchant: string, pfc: string, cents: number) =>
+  ["a", "b", "c", "d"].map((letter, i) =>
+    tx({
+      id: `${n}${letter}`,
+      plaidTransactionId: `${n}${letter}`,
+      accountId: account,
+      date: addDays(AS_OF, -(3 - i) * 30),
+      amountCents: cents,
+      description: merchant.toUpperCase(),
+      merchantName: merchant,
+      pfcPrimary: pfc.startsWith("ENTERTAINMENT")
+        ? "ENTERTAINMENT"
+        : pfc.startsWith("RENT_AND_UTILITIES")
+          ? "RENT_AND_UTILITIES"
+          : "GENERAL_SERVICES",
+      pfcDetailed: pfc,
+    }),
+  );
+const twoPlans = (merchant: string, pfc: string, dear: number, cheap: number) =>
+  input({
+    transactions: [
+      ...planCharges("1", CARD.id, merchant, pfc, dear),
+      ...planCharges("2", CHECKING.id, merchant, pfc, cheap),
+    ],
+    recurringStreams: [
+      {
+        ...bankStream("1", CARD.id, merchant, pfc, dear),
+        transactionIds: ["1a", "1b", "1c", "1d"],
+      },
+      {
+        ...bankStream("2", CHECKING.id, merchant, pfc, cheap),
+        transactionIds: ["2a", "2b", "2c", "2d"],
+      },
+    ],
+  });
+// The dearer plan's own charges: four at the old price, the newest higher.
+const risingPlan = (merchant: string, pfc: string, old: number, now: number) =>
+  input({
+    transactions: ["1a", "1b", "1c", "1d", "1e"].map((id, i) =>
+      tx({
+        id,
+        plaidTransactionId: id,
+        accountId: CARD.id,
+        date: addDays(AS_OF, -(4 - i) * 30),
+        amountCents: i === 4 ? now : old,
+        description: merchant.toUpperCase(),
+        merchantName: merchant,
+        pfcPrimary: pfc.split("_")[0] === "ENTERTAINMENT" ? "ENTERTAINMENT" : "GENERAL_SERVICES",
+        pfcDetailed: pfc,
+      }),
+    ),
+    recurringStreams: [
+      {
+        ...bankStream("1", CARD.id, merchant, pfc, now),
+        transactionIds: ["1a", "1b", "1c", "1d", "1e"],
+      },
+      bankStream("2", CHECKING.id, merchant, pfc, 299),
+    ],
+  });
+
 const geicoBills = [3, 2, 1, 0].map((m) =>
   tx({ ...GEICO, date: monthsAgo(m, 1), amountCents: 9_800 }),
 );
@@ -104,6 +186,12 @@ const geicoBills = [3, 2, 1, 0].map((m) =>
 export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
   subscription_review: {
     fires: [
+      trap(
+        "Spotify at $16.99 and $5.99",
+        "two streams at one merchant, one key: both keep their review card",
+        twoPlans("Spotify", "ENTERTAINMENT_MUSIC_AND_AUDIO", 1_699, 599),
+        true,
+      ),
       trap(
         "Netflix every month",
         "five months of one streaming price",
@@ -194,6 +282,11 @@ export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
   },
   price_increase: {
     fires: [
+      trap(
+        "Apple goes up on the dearer of two plans",
+        "the rise is on the $10.99 plan, beside a $2.99 one at the same merchant",
+        risingPlan("Apple", "ENTERTAINMENT_TV_AND_MOVIES", 1_099, 1_399),
+      ),
       trap(
         "Netflix goes up",
         "four steady months, then a higher price",
@@ -644,6 +737,12 @@ export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
   insurance_reshop: {
     fires: [
       trap(
+        "Two State Farm policies",
+        "two premiums at one insurer, different prices",
+        twoPlans("State Farm", "GENERAL_SERVICES_INSURANCE", 14_000, 4_500),
+        true,
+      ),
+      trap(
         "Geico every month",
         "a recurring car insurance premium",
         input({ transactions: monthly(5, 9_800, onCard(GEICO)) }),
@@ -690,6 +789,12 @@ export const FINDING_TRAPS: Record<FindingType, TrapSet> = {
   },
   bill_negotiation: {
     fires: [
+      trap(
+        "Two Verizon lines",
+        "two phone bills at one carrier, both above the typical price",
+        twoPlans("Verizon Wireless", "RENT_AND_UTILITIES_TELEPHONE", 18_000, 11_500),
+        true,
+      ),
       trap(
         "A $180 phone bill",
         "well above the typical phone range",

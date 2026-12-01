@@ -5,6 +5,7 @@ import { promisesHiddenPage } from "@/config/hidden-pages";
 import { ADVICE_TOPICS, rankValue } from "@/config/suggestions";
 import { tellsThemToAct } from "@/lib/real-account-text";
 import { runDetectors } from "@/detectors";
+import { CARD_CHECK_MODE } from "@/config/detection";
 import {
   checkCodeOf,
   checkSuggestion,
@@ -415,7 +416,10 @@ async function scanSuggestionsWork(
     const firing = new Set(found.map((f) => f.id));
     // An idea kept from before is held to the outflow ceiling too (its worth is the sum of its parts').
     const tooMuch = (e: { key: string; worthKind: string; worthCents: number }) =>
-      isIdea(e.key) && e.worthKind === "saves" && savesMoreThanTheyPay(e.worthCents, input);
+      CARD_CHECK_MODE === "hold" &&
+      isIdea(e.key) &&
+      e.worthKind === "saves" &&
+      savesMoreThanTheyPay(e.worthCents, input);
     const first = stillChosen(chosen, firing);
     const keep = first.keep.filter((e) => !tooMuch(e));
     const outdated = [...first.outdated, ...first.keep.filter(tooMuch)];
@@ -488,9 +492,21 @@ async function scanSuggestionsWork(
   }
   // A strategist idea's worth is the sum of its parts', so it is held to the same re-check as a card
   // (src/detectors/check.ts): two parts that each pass can add up to more than the person pays out.
-  const ideas = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now).filter(
-    (idea) => checkSuggestion(idea, input).ok,
-  );
+  const ideasNow = openIdeas(existing, new Map(found.map((s) => [s.id, s])), now);
+  const ideas: Suggestion[] = [];
+  for (const idea of ideasNow) {
+    if (checkSuggestion(idea, input).ok) ideas.push(idea);
+    else {
+      await recordOpsEvent("card_check_failed", {
+        code: checkCodeOf(idea),
+        userId,
+        client,
+        now,
+      });
+      // In "report" mode the idea is kept; in "hold" mode it is left out.
+      if (CARD_CHECK_MODE === "report") ideas.push(idea);
+    }
+  }
   const ranked = mergeOverlaps(
     rankSuggestions([...found, ...ideas], {
       history: history as TopicHistory,

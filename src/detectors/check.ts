@@ -1,4 +1,6 @@
 import {
+  CARD_CHECK_MODE,
+  type CardCheckMode,
   CHECK_DEDUCTION_TOP_RATE,
   CHECK_RECURRING_MIN_GAP_DAYS,
   CHECK_SAVING_MAX_SHARE_OF_OUTFLOW,
@@ -63,13 +65,15 @@ export function checkSuggestion(s: Suggestion, data: ProfileInput): SuggestionCh
 export function checkSuggestions(
   data: ProfileInput,
   suggestions: readonly Suggestion[],
+  mode: CardCheckMode = CARD_CHECK_MODE,
 ): { kept: Suggestion[]; dropped: { suggestion: Suggestion; reason: string }[] } {
   const kept: Suggestion[] = [];
   const dropped: { suggestion: Suggestion; reason: string }[] = [];
   for (const s of suggestions) {
     const result = checkSuggestion(s, data);
-    if (result.ok) kept.push(s);
-    else dropped.push({ suggestion: s, reason: result.reason });
+    // "report" keeps every card and only reports the failure; "hold" drops it (CARD_CHECK_MODE).
+    if (result.ok || mode === "report") kept.push(s);
+    if (!result.ok) dropped.push({ suggestion: s, reason: result.reason });
   }
   return { kept, dropped };
 }
