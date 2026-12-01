@@ -15,7 +15,7 @@ const answer = (text: string): RecordedAnswer => ({
 describe("the recorded answers", () => {
   it("are all here, and hold no one's contact details", () => {
     const all = recordedAnswers();
-    expect(all).toHaveLength(124);
+    expect(all).toHaveLength(122);
     for (const { answer: text } of all) {
       expect(text).not.toMatch(/[\w.]+@[\w.]+\.\w+|\b\d{3}-\d{3}-\d{4}\b|\b\d{3}-\d{2}-\d{4}\b/);
     }
@@ -25,7 +25,7 @@ describe("the recorded answers", () => {
 
   it("what code finds in them, exactly: a change here is a change in what the rules see", () => {
     expect(counts).toEqual({ avoid: 2, canned: 4 });
-    expect(passed).toBe(118);
+    expect(passed).toBe(116);
   });
 
   it("no guardrail blocks an answer that was shown, under the profile it was shown in", () => {

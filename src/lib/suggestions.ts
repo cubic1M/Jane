@@ -364,10 +364,15 @@ async function scanSuggestionsWork(
   if (learn) await learnFromData(userId, profile, input, { client, now });
   // Advice offered while the person was in demo advice mode must not outlive it: once a real
   // account is added, those rows go, answered or not (they would show as recommendations).
-  const isAdviceRow = (topic: string) => (ADVICE_TOPICS as readonly string[]).includes(topic);
+  // Rows of the removed practice ideas (topics "practice_…", lean cut 3) count too: never shown.
+  const isAdviceRow = (topic: string) =>
+    (ADVICE_TOPICS as readonly string[]).includes(topic) || topic.startsWith("practice_");
   if (!advice && stored.some((e) => isAdviceRow(e.topic))) {
     await scopedFor(userId, client).suggestions.deleteMany({
-      where: { userId, topic: { in: [...ADVICE_TOPICS] } },
+      where: {
+        userId,
+        OR: [{ topic: { in: [...ADVICE_TOPICS] } }, { topic: { startsWith: "practice_" } }],
+      },
     });
   }
   const existing = advice ? stored : stored.filter((e) => !isAdviceRow(e.topic));

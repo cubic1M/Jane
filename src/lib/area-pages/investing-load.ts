@@ -51,7 +51,10 @@ export async function loadInvestingArea(userId: string) {
       orderBy: [...BEST_FIRST],
     }),
   ]);
-  const mine = suggestions.filter((s) => areaOfCapability(s.capability) === "investments");
+  // Rows of the removed practice ideas ("practice_…") may still be stored: never listed.
+  const mine = suggestions.filter(
+    (s) => areaOfCapability(s.capability) === "investments" && !s.topic.startsWith("practice_"),
+  );
   const byHerself = investmentsByHerself(level, investing);
   const profile = profileSummary(answers, data.asOf);
   const months = monthsToShow(data.months);
