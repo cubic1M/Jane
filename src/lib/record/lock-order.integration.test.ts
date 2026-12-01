@@ -78,7 +78,10 @@ describe.runIf(url)("record lock order against a bank link replacement", () => {
       client,
     );
 
-  it("never deadlocks, and a write is saved on the new link or refused, never lost or left behind", async () => {
+  // A stress run, not a proof of the re-check: it shows that the two never fail with a lock error
+  // however they interleave. The interleaving the re-check is for is made to happen on purpose, with
+  // the real replacement, in src/lib/plaid/replace.integration.test.ts.
+  it("never fails with a lock error, and leaves nothing on the replaced link, in 12 random interleavings", async () => {
     const runs = await Promise.all(
       Array.from({ length: 12 }, async (_, i) => {
         const { userId, oldId, newId } = await setup();
@@ -96,23 +99,12 @@ describe.runIf(url)("record lock order against a bank link replacement", () => {
           { client },
         );
         // A lock error would reject one of these.
-        const [, written] = await Promise.all([replacing, writing]);
-        return { userId, oldId, newId, value, written };
+        await Promise.all([replacing, writing]);
+        return { userId, oldId };
       }),
     );
-    for (const { userId, oldId, newId, value, written } of runs) {
-      const rows = await client.recordFact.findMany({ where: { userId, subjectKind: "bank" } });
-      // Nothing is left on the replaced link.
-      expect(rows.filter((r) => r.subjectKey === oldId)).toEqual([]);
-      const there = rows.find((r) => r.subjectKey === newId && r.key === "bank.support_email");
-      if (written.ok) {
-        // Saved: and it is on the new link, as the person's newest value.
-        expect(there?.value).toEqual({ v: value });
-      } else {
-        // Refused, with the reason said; the earlier fact moved to the new link intact.
-        expect(written).toEqual({ ok: false, reason: "subject" });
-        expect(there?.value).toEqual({ v: "first@bank.example" });
-      }
+    for (const { userId, oldId } of runs) {
+      expect(await client.recordFact.count({ where: { userId, subjectKey: oldId } })).toBe(0);
     }
   });
 

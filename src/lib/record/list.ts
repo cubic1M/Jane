@@ -46,6 +46,46 @@ const titled = (key: string) =>
 export const dayWords = (asOf: string, today: string): string =>
   dayLabel(asOf, { year: asOf.slice(0, 4) !== today.slice(0, 4) });
 
+type Db = ReturnType<typeof scopedFor>;
+
+// The name each linked bank is shown under: its institution's name, and when two links have the same
+// name, which account each holds ("Chase (checking ending 4821)"), or "Chase, link 2" when that is not
+// known either. Never an id.
+async function bankDisplayNames(
+  db: Db,
+  banks: { id: string; institutionName: string | null }[],
+): Promise<Map<string, string>> {
+  const base = (b: { institutionName: string | null }) => b.institutionName ?? "Your bank";
+  const names = new Map<string, string>();
+  const count = new Map<string, number>();
+  for (const b of banks) count.set(base(b), (count.get(base(b)) ?? 0) + 1);
+  const sameName = banks.filter((b) => (count.get(base(b)) ?? 0) > 1);
+  const accounts =
+    sameName.length > 0
+      ? await db.accounts.findMany({
+          where: { itemId: { in: sameName.map((b) => b.id) } },
+          select: { itemId: true, subtype: true, type: true, mask: true },
+          orderBy: { createdAt: "asc" },
+        })
+      : [];
+  const seen = new Map<string, number>();
+  for (const b of banks) {
+    const name = base(b);
+    if ((count.get(name) ?? 0) < 2) {
+      names.set(b.id, name);
+      continue;
+    }
+    const held = accounts
+      .filter((a) => a.itemId === b.id)
+      .slice(0, 2)
+      .map((a) => `${a.subtype ?? a.type}${a.mask ? ` ending ${a.mask}` : ""}`);
+    const nth = (seen.get(name) ?? 0) + 1;
+    seen.set(name, nth);
+    names.set(b.id, held.length > 0 ? `${name} (${held.join(" and ")})` : `${name}, link ${nth}`);
+  }
+  return names;
+}
+
 export async function listRecordFacts(
   userId: string,
   today: string,
@@ -71,9 +111,11 @@ export async function listRecordFacts(
       bankIds.length > 0
         ? await db.plaidItems.findMany({
             where: { id: { in: bankIds } },
-            select: { id: true, institutionName: true },
+            select: { id: true, institutionName: true, createdAt: true },
+            orderBy: { createdAt: "asc" },
           })
         : [];
+    const bankNames = await bankDisplayNames(db, banks);
     const merchantKeys = shown.filter((r) => r.subjectKind === "merchant").map((r) => r.subjectKey);
     const merchants =
       merchantKeys.length > 0
@@ -86,7 +128,7 @@ export async function listRecordFacts(
           })
         : [];
 
-    return shown.flatMap((row): RecordFactRow[] => {
+    const listed = shown.flatMap((row): RecordFactRow[] => {
       if (!isRecordFactKey(row.key)) return [];
       const stored = (row.value as { v?: unknown } | null)?.v;
       if (typeof stored !== "string") return [];
@@ -96,7 +138,7 @@ export async function listRecordFacts(
         row.subjectKind === "merchant"
           ? (merchants.find((m) => m.key === row.subjectKey)?.name ?? titled(row.subjectKey))
           : row.subjectKind === "bank"
-            ? (banks.find((b) => b.id === row.subjectKey)?.institutionName ?? "Your bank")
+            ? (bankNames.get(row.subjectKey) ?? "Your bank")
             : null;
       const day = dayWords(row.asOf.toISOString().slice(0, 10), today);
       return [
@@ -113,6 +155,10 @@ export async function listRecordFacts(
         },
       ];
     });
+    // By who it is about, then by what it is: never by an internal id.
+    return listed.sort(
+      (a, b) => (a.about ?? "").localeCompare(b.about ?? "") || a.label.localeCompare(b.label),
+    );
   } catch (error) {
     // Never Prisma's own text: it can carry the arguments of the call.
     throw new RecordStoreError(error);

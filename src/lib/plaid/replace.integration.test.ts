@@ -21,6 +21,7 @@ import {
 import { decrypt, encrypt } from "@/lib/crypto";
 import { scopedFor } from "@/lib/db-scoped";
 import { moveBankFactsIn } from "@/lib/record/rekey";
+import { writeRecordFact } from "@/lib/record/store";
 import { ReplaceRefused, removeLeftoverReplaced, replaceWithFullHistory } from "./replace";
 import { syncItem } from "./sync";
 
@@ -270,6 +271,63 @@ describe.runIf(url)("one tap for the full history, nothing lost", () => {
       const result = await run();
       const rows = await client.recordFact.findMany({ where: { userId } });
       expect(rows.map((r) => r.subjectKey)).toEqual([result.itemId]);
+    });
+
+    // The race the store's re-check under the lock is for, made to happen on purpose with the real
+    // replacement (replaceWithFullHistory) and the real move of the facts: the replacement holds the
+    // person's record lock with its commit still to come; a write about the old link starts, has
+    // already passed its own check that the link exists, and is seen WAITING on that lock; the
+    // replacement then commits. Without the re-check the write wakes up, saves a row on the replaced
+    // link and that row is lost with the link. With it, the write is refused and nothing is left.
+    it("a write waiting behind the replacement is refused once it commits, and nothing is left on the removed link", async () => {
+      await told();
+      const real = await vi.importActual<typeof import("@/lib/record/rekey")>("@/lib/record/rekey");
+      let holding!: () => void;
+      const lockHeld = new Promise<void>((resolve) => (holding = resolve));
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      vi.mocked(moveBankFactsIn).mockImplementationOnce(async (...args) => {
+        // The real move runs first: it takes the record lock and moves the rows. Then the commit waits.
+        const moved = await real.moveBankFactsIn(...args);
+        holding();
+        await gate;
+        return moved;
+      });
+      const replacing = run();
+      await lockHeld;
+
+      let settled = false;
+      const writing = writeRecordFact(
+        userId,
+        {
+          key: "bank.support_email",
+          subject: { kind: "bank", key: oldItem },
+          value: "late@slow-platypus.example.com",
+          origin: "told",
+        },
+        { client },
+      ).finally(() => {
+        settled = true;
+      });
+      // The write is waiting for the lock (seen in the database), and has not finished.
+      const waiting = async () =>
+        (
+          await client.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`
+        )[0].n;
+      for (let i = 0; i < 200 && (await waiting()) === 0; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      expect(await waiting()).toBeGreaterThan(0);
+      expect(settled).toBe(false);
+
+      release();
+      const [result, written] = await Promise.all([replacing, writing]);
+      expect(written).toEqual({ ok: false, reason: "subject" });
+      const rows = await client.recordFact.findMany({ where: { userId } });
+      expect(rows.map((r) => [r.subjectKey, (r.value as { v: string }).v])).toEqual([
+        [result.itemId, "help@slow-platypus.example.com"],
+      ]);
     });
 
     it("a failed move fails the replacement: the old link and the fact stay, and the retry moves it", async () => {

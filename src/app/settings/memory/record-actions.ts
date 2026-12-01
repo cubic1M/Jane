@@ -31,7 +31,7 @@ const CONTACT = {
 
 const SAY_NO: Partial<Record<Extract<RecordWriteResult, { ok: false }>["reason"], string>> = {
   sample: SAMPLE,
-  name: "Use letters only, like Priya Raman.",
+  name: "Use letters, spaces and . ' - , · only, with at least two letters, like Priya Raman.",
   email: "Enter one email address, like priya@example.com.",
   digits: "Leave out long numbers. Jane doesn't keep them.",
   cap: "Jane is keeping as much as it can for now. Forget something first.",
@@ -71,29 +71,41 @@ export async function saveContactFact(
   return { ok: true, message: "Saved.", fact: which };
 }
 
+const GONE = "That is already gone.";
+
 // Forgets one fact by the id of its row: another person's id, or one that is not there, finds
-// nothing (the read is scoped to the signed-in person) and nothing is deleted.
+// nothing (the read is scoped to the signed-in person) and nothing is deleted. It forgets the fact
+// for that subject whatever its origin: a told value and a copy of their account's name for the same
+// fact go together (one audit entry), since forgotten means gone. Every path that says the fact is
+// not there refreshes the page, so a second tab does not go on listing it.
 export async function forgetRecordFactAction(
   _previous: RecordActionState,
   formData: FormData,
 ): Promise<RecordActionResult> {
   const user = await requireUser();
   const id = String(formData.get("factId") ?? "");
+  const gone = (): RecordActionResult => {
+    revalidatePath("/settings/memory");
+    return { ok: false, message: GONE };
+  };
   try {
-    if (!(await hit("recordEdits", user.id)).ok) return { ok: false, message: TOO_MANY };
+    if (!(await hit("recordForgets", user.id)).ok) return { ok: false, message: TOO_MANY };
     if (await onSampleDataOnly(user.id)) return { ok: false, message: SAMPLE };
     const row = id.length > 0 && id.length <= 64 ? await findRecordFactRow(user.id, id) : null;
-    if (!row || !isRecordFactKey(row.key)) return { ok: false, message: "That is already gone." };
-    const isSelf = row.subjectKind === "self";
+    if (!row || !isRecordFactKey(row.key)) return gone();
     const removed = await forgetRecordFacts(user.id, {
       keys: [row.key],
-      subject: isSelf
-        ? { kind: "self" }
-        : { kind: row.subjectKind as "merchant" | "bank", key: row.subjectKey },
+      subject:
+        row.subjectKind === "self"
+          ? { kind: "self" }
+          : { kind: row.subjectKind as "merchant" | "bank", key: row.subjectKey },
     });
-    // Nothing removed means the fact moved (a bank link was replaced) between the read and the
-    // delete: it is still there, so this is not "forgotten".
-    if (removed === 0) return { ok: false, message: FORGET_FAILED };
+    if (removed === 0) {
+      // Another tab (or a double tap) took it first, or a bank link was replaced and the fact moved
+      // to the new link. Gone for this id: say so. Still there: it is not forgotten.
+      if ((await findRecordFactRow(user.id, id)) === null) return gone();
+      return { ok: false, message: FORGET_FAILED };
+    }
   } catch (error) {
     logFailure("Forgetting a record fact failed", error);
     return { ok: false, message: FORGET_FAILED };

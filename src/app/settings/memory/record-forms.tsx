@@ -1,11 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/submit-button";
 import { forgetAllMemory, type DeleteAllState } from "./actions";
 import { forgetRecordFactAction, saveContactFact, type RecordActionState } from "./record-actions";
 
-// The forms on What Jane knows for the names and emails Jane keeps to fill things in, and for
+// The forms on What Jane knows for the names and emails Jane keeps, and for
 // "Delete all memory". Each says in a plain sentence when it did not work, and nothing says it worked
 // until it did.
 
@@ -48,6 +48,15 @@ export function ContactFact({
 }) {
   const [state, action] = useActionState<RecordActionState, FormData>(saveContactFact, null);
   const field = `record-${fact}`;
+  // What is in the box is state, not the form's own: React empties an uncontrolled field when an
+  // action finishes, and a refused value has to stay where the person can see what to fix. When what
+  // is saved changes (saved here, forgotten, or changed in another tab) the box follows it.
+  const [typed, setTyped] = useState(current);
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    setTyped(current);
+  }
   return (
     <form action={action} className="flex flex-col gap-2">
       <input type="hidden" name="fact" value={fact} />
@@ -56,13 +65,13 @@ export function ContactFact({
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <input
-          key={current}
           id={field}
           name="value"
           type={type}
           required
           maxLength={254}
-          defaultValue={current}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
           autoComplete={fact === "name" ? "name" : "email"}
           placeholder={fact === "name" ? "Priya Raman" : "priya@example.com"}
           className="h-11 min-w-0 flex-1 basis-56 rounded-lg border border-zinc-300 bg-white px-3 dark:border-zinc-700 dark:bg-zinc-900"

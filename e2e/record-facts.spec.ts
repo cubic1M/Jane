@@ -95,7 +95,7 @@ async function openPage(
   await signInWith(context, token, baseURL);
   await page.goto("/settings/memory");
   await expect(
-    page.getByRole("heading", { level: 2, name: "Names and emails for filling in" }),
+    page.getByRole("heading", { level: 2, name: "Names and emails Jane keeps" }),
   ).toBeVisible({
     timeout: 60_000,
   });
@@ -162,14 +162,24 @@ test("my name and my email for letters are typed in, saved, and kept after a rel
   await name.fill("Priya 4111 1111 1111 1111");
   await page.getByRole("button", { name: /^Save\s*: My name/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Leave out long numbers" })).toBeVisible();
+  // The refused text stays in the box, so the person can see what to fix (React empties an
+  // uncontrolled field when an action finishes).
+  await expect(name).toHaveValue("Priya 4111 1111 1111 1111");
+  await name.fill("Priya Raman");
+  await page.getByLabel("My email").fill("priya@localhost");
+  await page.getByRole("button", { name: /^Save\s*: My email/ }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Enter one email address" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("My email")).toHaveValue("priya@localhost");
 
-  await page.getByLabel("My email for letters").fill("priya@example.com");
-  await page.getByRole("button", { name: /^Save\s*: My email for letters/ }).click();
+  await page.getByLabel("My email").fill("priya@example.com");
+  await page.getByRole("button", { name: /^Save\s*: My email/ }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved." }).first()).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel("My name")).toHaveValue("Priya Raman");
-  await expect(page.getByLabel("My email for letters")).toHaveValue("priya@example.com");
+  await expect(page.getByLabel("My email")).toHaveValue("priya@example.com");
   const stored = await withClient(
     async (client) =>
       (
@@ -222,7 +232,7 @@ test("a forget that fails says so in a plain sentence, and nothing says it worke
     await page.getByRole("button", { name: "Delete all memory" }).click();
     await expect(
       page.getByRole("alert").filter({ hasText: "Not everything was deleted." }),
-    ).toContainText("2 names and emails kept for filling in");
+    ).toContainText("2 names and emails Jane keeps");
     expect(await rowCount(userId)).toBe(2);
   } finally {
     await withClient((client) =>
@@ -251,7 +261,7 @@ test("Delete all memory clears the record on the page and in the table", async (
     expect(await rowCount(userId!)).toBe(0);
   }).toPass({ timeout: 60_000 });
   await page.reload();
-  await expect(page.getByText("Nothing yet. When you give Jane a name or an email")).toBeVisible();
+  await expect(page.getByText("Nothing about a company or a bank is kept yet.")).toBeVisible();
   await expect(
     page.getByRole("list", { name: "What Jane keeps about companies and banks" }),
   ).toHaveCount(0);

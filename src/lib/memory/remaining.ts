@@ -41,11 +41,7 @@ export function stillThereSentence(left: StillThere | null): string {
     left.told > 0 && plural(left.told, "thing you told Jane", "things you told Jane"),
     left.messages > 0 && plural(left.messages, "chat message", "chat messages"),
     left.record > 0 &&
-      plural(
-        left.record,
-        "name or email kept for filling in",
-        "names and emails kept for filling in",
-      ),
+      plural(left.record, "name or email Jane keeps", "names and emails Jane keeps"),
   ].filter((p): p is string => typeof p === "string");
   if (parts.length === 0) {
     return "The last step didn't finish, so some of it may still be there. Try again.";

@@ -51,6 +51,7 @@ export async function forgetAllMemory(
   } catch (error) {
     log.error("Delete all memory failed", {
       code: error instanceof RecordStoreError ? error.code : "unknown",
+      name: error instanceof Error ? error.name : "unknown",
     });
     const left = await stillThere(user.id).catch(() => null);
     return { ok: false, message: stillThereSentence(left) };

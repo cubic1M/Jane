@@ -127,6 +127,8 @@ export const RATE_LIMITS = {
   householdInvites: { limit: 5, windowSeconds: 60 * 60 },
   // Saving or forgetting a name or email Jane keeps to fill things in (What Jane knows), per person.
   recordEdits: { limit: 30, windowSeconds: 10 * 60 },
+  // Forgetting them one by one has its own count, so pruning a long list is not stopped by saves.
+  recordForgets: { limit: 120, windowSeconds: 10 * 60 },
   // Rows, not requests (hit's `by`): what one temporary person may hold, however many uploads run at
   // once, and what all of them may add in a UTC day.
   statementRows: {

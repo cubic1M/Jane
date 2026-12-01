@@ -76,7 +76,9 @@ describe.runIf(url)("listing the record for What Jane knows", () => {
     await w("bank.support_email", { kind: "bank", key: bank.id }, "help@harbor.example", "told");
 
     const facts = await listRecordFacts(id, "2026-12-01", { client });
+    // By who it is about (the person first), then by what it is.
     expect(facts.map((f) => [f.label, f.about, f.value, f.from, f.checkIt])).toEqual([
+      ["Your name", null, "Priya Raman", "Your answer, Oct 3", false],
       [
         "Their support email",
         "Harbor Credit Union",
@@ -84,13 +86,59 @@ describe.runIf(url)("listing the record for What Jane knows", () => {
         "Your answer, Oct 3",
         false,
       ],
-      ["Your name", null, "Priya Raman", "Your answer, Oct 3", false],
       ["Email on the account", "Streamflix", "p@example.com", "Your answer, Oct 3", false],
       ["Name on the account", "Streamflix", "Priya Raman", "From your account name, Oct 3", true],
     ]);
     expect(facts.every((f) => f.id.length > 0)).toBe(true);
     // The listing never carries a stored source reference, a subject key or a bank id.
     expect(JSON.stringify(facts)).not.toContain(bank.id);
+  });
+
+  it("tells two banks with the same name apart by what they hold, never by an id", async () => {
+    const id = await person();
+    const link = async (account: { subtype: string; mask: string } | null) => {
+      const item = await client.plaidItem.create({
+        data: {
+          userId: id,
+          plaidItemId: `item-${crypto.randomUUID()}`,
+          accessTokenEncrypted: "x",
+          institutionName: "Chase",
+        },
+      });
+      if (account) {
+        await client.account.create({
+          data: {
+            userId: id,
+            source: "plaid",
+            itemId: item.id,
+            name: "Acct",
+            type: "depository",
+            ...account,
+          },
+        });
+      }
+      await writeRecordFact(
+        id,
+        {
+          key: "bank.support_email",
+          subject: { kind: "bank", key: item.id },
+          value: `help${account?.mask ?? "x"}@chase.example`,
+          origin: "told",
+        },
+        { client, now: NOW },
+      );
+      return item.id;
+    };
+    const first = await link({ subtype: "checking", mask: "4821" });
+    const second = await link({ subtype: "savings", mask: "9930" });
+    const third = await link(null);
+    const facts = await listRecordFacts(id, "2026-12-01", { client });
+    expect(facts.map((f) => f.about)).toEqual([
+      "Chase (checking ending 4821)",
+      "Chase (savings ending 9930)",
+      "Chase, link 3",
+    ]);
+    expect(JSON.stringify(facts)).not.toMatch(new RegExp(`${first}|${second}|${third}`));
   });
 
   it("shows what they told Jane, not a copy of their account, when it has both", async () => {

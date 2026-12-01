@@ -117,7 +117,13 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     });
     expect(await save("name", "P")).toMatchObject({
       ok: false,
-      message: "Use letters only, like Priya Raman.",
+      message:
+        "Use letters, spaces and . ' - , · only, with at least two letters, like Priya Raman.",
+    });
+    // An ordinary address with digits in it is fine; a card number in the box says why it is not.
+    expect(await save("email", "user12345678@school.edu")).toMatchObject({ ok: true });
+    expect(await save("email", "4111 1111 1111 1111")).toMatchObject({
+      message: "Leave out long numbers. Jane doesn't keep them.",
     });
     expect(await save("email", "a@b.com?cc=x@y.com")).toMatchObject({
       ok: false,
@@ -125,7 +131,8 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     });
     // Only those two facts can be typed in here: any other fact name is refused.
     expect(await save("merchant.account_email", "a@b.com")).toMatchObject({ ok: false });
-    expect(await rows(id)).toEqual([]);
+    // Only the ordinary address was kept.
+    expect((await rows(id)).map((r) => r.key)).toEqual(["contact.email"]);
   });
 
   it("forgets one fact by its row's id, and no other", async () => {
@@ -141,6 +148,40 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     const audit = JSON.stringify(vi.mocked(logAudit).mock.calls);
     expect(audit).toContain("record_fact_forgotten");
     expect(audit).not.toContain("Priya");
+  });
+
+  it("two tabs forgetting the same fact: one says Forgotten, the other says already gone, never 'wasn't forgotten'", async () => {
+    const id = await person();
+    await save("name", "Priya Raman");
+    const [row] = await rows(id);
+    vi.mocked(revalidatePath).mockClear();
+    const both = await Promise.all([
+      forgetRecordFactAction(null, form({ factId: row.id })),
+      forgetRecordFactAction(null, form({ factId: row.id })),
+    ]);
+    expect(both.map((r) => r.message).sort()).toEqual(["Forgotten.", "That is already gone."]);
+    expect(await rows(id)).toEqual([]);
+    // The tab that was told it is gone gets a fresh page too.
+    expect(vi.mocked(revalidatePath).mock.calls.length).toBe(2);
+  });
+
+  it("forgetting a fact removes a copy of the account's value for it too, with one audit entry", async () => {
+    const id = await person();
+    for (const origin of ["account", "told"] as const) {
+      await writeRecordFact(
+        id,
+        { key: "contact.full_name", subject: { kind: "self" }, value: "Priya Raman", origin },
+        { client },
+      );
+    }
+    expect(await rows(id)).toHaveLength(2);
+    vi.mocked(logAudit).mockClear();
+    const [shown] = await rows(id);
+    expect((await forgetRecordFactAction(null, form({ factId: shown.id }))).ok).toBe(true);
+    expect(await rows(id)).toEqual([]);
+    expect(
+      vi.mocked(logAudit).mock.calls.filter((c) => c[1] === "record_fact_forgotten"),
+    ).toHaveLength(1);
   });
 
   it("forgets a merchant's and a bank's fact by their ids", async () => {
@@ -266,7 +307,7 @@ describe.runIf(url)("What Jane knows: names and emails kept to fill things in", 
     const state = await forgetAllMemory(null, form({ confirm: "yes" }));
     expect(state?.ok).toBe(false);
     expect(state?.message).toBe(
-      "Not everything was deleted. Still there: 2 names and emails kept for filling in. Try again.",
+      "Not everything was deleted. Still there: 2 names and emails Jane keeps. Try again.",
     );
     expect(await rows(id)).toHaveLength(2);
     // Try again: nothing is left, and now it says so.

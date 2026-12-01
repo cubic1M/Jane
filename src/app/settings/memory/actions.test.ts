@@ -77,7 +77,7 @@ describe("what Jane knows, in Settings", () => {
     expect(state).toEqual({
       ok: false,
       message:
-        "Not everything was deleted. Still there: 2 things Jane learned, 1 chat message, 3 names and emails kept for filling in. Try again.",
+        "Not everything was deleted. Still there: 2 things Jane learned, 1 chat message, 3 names and emails Jane keeps. Try again.",
     });
     // The error text (it can hold a value) is never logged: a code only.
     expect(JSON.stringify(vi.mocked(log.error).mock.calls)).not.toContain("priya");
