@@ -83,6 +83,23 @@ describe("refunds seen in transactions", () => {
     ).toBe(true);
   });
 
+  it("keeps a pay app's refund out and a finance company's late fee refund in", () => {
+    const on = { accountId: "checking", amountCents: -3_400 };
+    expect(
+      isRefundFor(fees, credit({ ...on, description: "EARNIN FEE REFUND", pfcPrimary: null })),
+    ).toBe(false);
+    expect(
+      isRefundFor(
+        fees,
+        credit({
+          ...on,
+          description: "CHASE AUTO FINANCE LATE FEE REFUND",
+          pfcPrimary: "BANK_FEES",
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("expects the card's amount, or for fees the total charged", () => {
     expect(expectedCents({ annualSavingsCents: 6_420 }, {})).toBe(6_420);
     expect(expectedCents({ annualSavingsCents: null }, { totalCents: 23_400 })).toBe(23_400);

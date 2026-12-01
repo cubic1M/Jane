@@ -59,6 +59,7 @@ const MUST_NET: readonly (readonly [fee: string, cents: number, credits: readonl
       "COURTESY FEE REVERSAL",
       "FEE REVERSAL - THANK YOU",
       "FEE REVERSAL REF 447192",
+      "CHASE AUTO FINANCE LATE FEE REFUND",
     ],
   ],
   [
@@ -123,6 +124,8 @@ const MUST_NOT_NET: readonly (readonly [credit: string, pfcOverride?: string])[]
   ["DELIVERY SERVICE FEE REFUND"],
   ["FEE REFUND FOR TUITION"],
   ["TUITION LATE FEE REFUND"],
+  ["TUITION FEE REFUND BANK TRANSFER"],
+  ["EARNIN FEE REFUND"],
   ["BOOKING SERVICE CHARGE REFUND"],
   ["STRIPE PROCESSING FEE REFUND"],
   ["INTEREST CHARGE REVERSAL"],

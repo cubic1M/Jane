@@ -39,8 +39,8 @@ function kindOfLine(line: FeeCreditLine): string | null {
 const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
 
 // Clearly about something that is not a bank or card fee, the issuer's own name aside.
-export function notABankFee(description: string): boolean {
-  return NOT_A_BANK_FEE.test(description.replace(ISSUER_NAME, " "));
+export function notABankFee(text: string): boolean {
+  return NOT_A_BANK_FEE.test(text.replace(ISSUER_NAME, " "));
 }
 
 // An interest or finance charge given back: it is no bank fee, so it cancels none and confirms no fee refund.
