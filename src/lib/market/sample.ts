@@ -1,9 +1,9 @@
 import { PRACTICE_ETFS } from "@/config/portfolios";
-import type { Bar, Filing, Headline, MarketData } from "./types";
+import type { Bar, MarketData } from "./types";
 import { DAY_MS } from "@/lib/dates";
 import { dayNumber, fromDayNumber } from "@/detection/units";
 
-// The sample market (spec step 289): synthetic daily prices and recorded headlines, the same
+// The sample market (spec step 289): synthetic daily prices, the same
 // for the same date, with planted events (a 2022-style crash and recovery, a dip this autumn and
 // next spring) so every scan and backtest has something to find. Nothing here is a real price.
 
@@ -179,90 +179,12 @@ function barsFor(ticker: string): Bar[] {
   return bars;
 }
 
-// Recorded headlines, dated, including ones on the planted events' days.
-const HEADLINES: readonly Omit<Headline, "id" | "source" | "url">[] = [
-  {
-    ticker: "NVDA",
-    date: "2026-10-08",
-    title: "Nvidia says demand for its newest chips is running ahead of supply",
-  },
-  {
-    ticker: "TSLA",
-    date: "2026-10-09",
-    title: "Tesla recalls vehicles over a software fault; shares slip",
-  },
-  {
-    ticker: null,
-    date: "2026-10-12",
-    title: "Stocks fall for a third day as investors weigh slower growth",
-  },
-  {
-    ticker: "VTI",
-    date: "2026-10-14",
-    title: "US stock market ends the week's slide at its lowest in six months",
-  },
-  {
-    ticker: "AAPL",
-    date: "2026-10-15",
-    title: "Apple's supplier cuts its outlook for the next quarter",
-  },
-  { ticker: "BND", date: "2026-10-13", title: "Bond yields ease as investors seek safety" },
-  {
-    ticker: "MSFT",
-    date: "2026-10-16",
-    title: "Microsoft announces a large new data-center investment",
-  },
-  // The news themes' kinds of event (src/config/themes.ts), in the sample's own October.
-  {
-    ticker: null,
-    date: "2026-10-15",
-    title: "Chip makers surge as demand for AI chips hits a record",
-  },
-  {
-    ticker: null,
-    date: "2026-10-16",
-    title: "Troops cross the border as a war breaks out overseas",
-  },
-  {
-    ticker: "NVDA",
-    date: "2026-03-05",
-    title: "Nvidia shares jump after a better-than-expected earnings report",
-  },
-  { ticker: "TSLA", date: "2026-03-18", title: "Tesla delivers fewer cars than analysts expected" },
-  { ticker: null, date: "2025-04-07", title: "Markets swing sharply as trade worries spread" },
-  {
-    ticker: null,
-    date: "2022-10-12",
-    title: "Stocks hit their low for the year as rates keep rising",
-  },
-  { ticker: "AAPL", date: "2027-03-10", title: "Apple names a new head of services" },
-];
-
-const FILINGS: readonly Omit<Filing, "id" | "url">[] = [
-  { ticker: "TSLA", date: "2026-10-09", form: "8-K", title: "Current report: recall of vehicles" },
-  { ticker: "NVDA", date: "2026-08-27", form: "10-Q", title: "Quarterly report" },
-  { ticker: "AAPL", date: "2026-08-01", form: "10-Q", title: "Quarterly report" },
-  { ticker: "MSFT", date: "2026-10-16", form: "8-K", title: "Current report: capital investment" },
-];
-
 const inRange = (d: string, from: string, to: string) => d >= from && d <= to;
 
 // The sample market read without waiting, for pure replays (the detector harness's sample
-// people, src/profile/sample-practice.ts): the same closes and headlines the class gives.
+// people, src/profile/sample-practice.ts): the same closes the class gives.
 function sampleBars(ticker: string, from: string, to: string): Bar[] {
   return barsFor(ticker.toUpperCase()).filter((b) => inRange(b.date, from, to));
-}
-
-function sampleNews(tickers: readonly string[], from: string, to: string): Headline[] {
-  const wanted = new Set(tickers.map((t) => t.toUpperCase()));
-  return HEADLINES.filter(
-    (h) => inRange(h.date, from, to) && (h.ticker === null || wanted.has(h.ticker)),
-  ).map((h, i) => ({
-    ...h,
-    id: `sample-news-${h.date}-${h.ticker ?? "market"}-${i}`,
-    source: "Sample newswire",
-    url: null,
-  }));
 }
 
 export class SampleMarketData implements MarketData {
@@ -281,15 +203,5 @@ export class SampleMarketData implements MarketData {
       found = b;
     }
     return found;
-  }
-
-  async news(tickers: readonly string[], from: string, to: string): Promise<Headline[]> {
-    return sampleNews(tickers, from, to);
-  }
-
-  async filings(ticker: string, from: string, to: string): Promise<Filing[]> {
-    return FILINGS.filter(
-      (f) => f.ticker === ticker.toUpperCase() && inRange(f.date, from, to),
-    ).map((f) => ({ ...f, id: `sample-filing-${f.ticker}-${f.date}`, url: null }));
   }
 }

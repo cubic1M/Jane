@@ -93,7 +93,6 @@ import { DEBT_CHAT_PAGES, DEBT_TOOLS } from "./debt-tools";
 import { isDebtTool, runDebtTool } from "./debt-tools-run";
 import { INVESTMENT_TOOLS, isInvestmentTool } from "./investments/tools";
 import { runInvestmentTool } from "./investments/tools-run";
-import { NEWS_TOOLS, isNewsTool, runNewsTool } from "./news-tools";
 import { CHARGE_CHAT_PAGES, CHARGE_TOOLS, isChargeTool, runChargeTool } from "./charge-tools";
 import {
   SETTINGS_CHAT_PAGES,
@@ -511,8 +510,6 @@ export const CHAT_TOOLS: Anthropic.Tool[] = [
   ...TAX_TOOLS,
   // Spec step 128 on.
   ...INVESTMENT_TOOLS,
-  // Spec step 293: the practice portfolio's news.
-  ...NEWS_TOOLS,
   // Connected banks and what Jane sends the person (./settings-tools.ts).
   ...SETTINGS_TOOLS,
   // One merchant's charge explained, and a pasted invoice read (./charge-tools.ts).
@@ -544,7 +541,6 @@ async function runChatToolWork(
   if (isDebtTool(name)) return runDebtTool(userId, name, input, { client, now });
   if (isTaxTool(name)) return runTaxTool(userId, name, input, { client, now });
   if (isInvestmentTool(name)) return runInvestmentTool(userId, name, input, { client, now });
-  if (isNewsTool(name)) return runNewsTool(userId, name, input, { client, now });
   if (isInsuranceTool(name)) return runInsuranceTool(userId, name, input, { client, now });
   if (isSettingsTool(name)) return runSettingsTool(userId, name, input, { client, now });
   if (isChargeTool(name)) return runChargeTool(userId, name, input, { client, now });

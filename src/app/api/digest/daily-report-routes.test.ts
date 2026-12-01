@@ -25,9 +25,7 @@ vi.mock("@/lib/health", () => ({
 vi.mock("@/lib/jobs", () => ({
   runDueJobs: vi.fn(async () => ({ done: 0, retried: 0, failed: 0 })),
 }));
-// The cron's other steps never run here for real: the news summaries could call a market-data or
-// model provider when their keys are set, and the chat and monthly runs read every person.
-vi.mock("@/lib/news/store", () => ({ runNews: vi.fn(async () => ({})) }));
+// The cron's other steps never run here for real: the chat and monthly runs read every person.
 vi.mock("@/lib/jane-agent/run", () => ({ runJaneAgentForAll: vi.fn(async () => ({})) }));
 vi.mock("@/lib/monthly-report", () => ({ runMonthlyReports: vi.fn(async () => ({})) }));
 vi.mock("@/lib/error-alerts", () => ({ sendErrorDigest: vi.fn(async () => undefined) }));
@@ -45,7 +43,6 @@ import { unsubscribeToken } from "@/lib/digest/unsubscribe";
 import { runJaneAgentForAll } from "@/lib/jane-agent/run";
 import { runDueJobs } from "@/lib/jobs";
 import { runMonthlyReports } from "@/lib/monthly-report";
-import { runNews } from "@/lib/news/store";
 import { GET as cron } from "../cron/digest/route";
 import { POST as unsubscribe } from "../unsubscribe/route";
 
@@ -108,14 +105,13 @@ describe("GET /api/cron/digest and the daily report", () => {
 
   // Enough people at a couple of seconds each would use up the function's 300 seconds: the report
   // gets a share of the time that is left, and runs after what was there before it, so it can't
-  // starve the chat, the monthly reports or the news.
-  it("runs after the chat, the monthly reports and the news, with a time budget of its own", async () => {
+  // starve the chat or the monthly reports.
+  it("runs after the chat and the monthly reports, with a time budget of its own", async () => {
     await call();
 
     const order = (fn: unknown) => vi.mocked(fn as () => unknown).mock.invocationCallOrder[0];
     expect(order(runDailyReports)).toBeGreaterThan(order(runJaneAgentForAll));
     expect(order(runDailyReports)).toBeGreaterThan(order(runMonthlyReports));
-    expect(order(runDailyReports)).toBeGreaterThan(order(runNews));
     expect(order(runDailyReports)).toBeLessThan(order(runDueJobs));
 
     const { budgetMs } = vi.mocked(runDailyReports).mock.calls[0][0] ?? {};

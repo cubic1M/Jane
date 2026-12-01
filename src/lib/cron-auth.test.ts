@@ -40,7 +40,7 @@ describe("every cron route asks for the secret first", () => {
   ].filter((file) => existsSync(file));
 
   it("finds the routes", () => {
-    expect(routes.length).toBeGreaterThanOrEqual(9);
+    expect(routes.length).toBeGreaterThanOrEqual(8);
   });
 
   it.each(routes)("%s", (file) => {

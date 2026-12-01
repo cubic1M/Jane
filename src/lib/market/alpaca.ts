@@ -1,9 +1,9 @@
 import { OUTSIDE_CALL_TIMEOUT_MS } from "@/config/outside-calls";
 import { CRYPTO_TICKERS } from "@/config/portfolios";
-import type { Bar, Headline, MarketData } from "./types";
-import { MarketDataError, MarketDataNotConfigured, type Filing } from "./types";
+import type { Bar, MarketData } from "./types";
+import { MarketDataError, MarketDataNotConfigured } from "./types";
 
-// Alpaca market data and news (spec step 289). A stub for Stage B: the request URLs and the
+// Alpaca market data (spec step 289). A stub for Stage B: the request URLs and the
 // parsing of its responses are written and tested against recorded responses, and nothing calls
 // out unless ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are set. Jane never creates an Alpaca account:
 // the founder does, and the keys go in the environment, never in code.
@@ -14,17 +14,6 @@ type AlpacaBars = {
   bars?: Record<string, { t: string; c: number }[]> | null;
   next_page_token?: string | null;
 };
-type AlpacaNews = {
-  news?: {
-    id: number;
-    headline: string;
-    created_at: string;
-    source?: string;
-    url?: string | null;
-    symbols?: string[];
-  }[];
-};
-
 // The feed: the free IEX feed unless ALPACA_DATA_FEED says otherwise (spec step 289).
 const DEFAULT_FEED = "iex";
 
@@ -41,8 +30,6 @@ export const barsUrl = (
 const cryptoPair = (ticker: string) => `${ticker.slice(0, -3)}/${ticker.slice(-3)}`;
 const cryptoBarsUrl = (ticker: string, from: string, to: string, pageToken?: string | null) =>
   `${ALPACA_DATA_URL}/v1beta3/crypto/us/bars?symbols=${encodeURIComponent(cryptoPair(ticker))}&timeframe=1Day&start=${from}&end=${to}&limit=10000${pageToken ? `&page_token=${encodeURIComponent(pageToken)}` : ""}`;
-export const newsUrl = (tickers: readonly string[], from: string, to: string) =>
-  `${ALPACA_DATA_URL}/v1beta1/news?symbols=${encodeURIComponent(tickers.join(","))}&start=${from}&end=${to}&limit=50`;
 
 export function parseBars(json: AlpacaBars, ticker: string): Bar[] {
   return (json.bars?.[ticker] ?? []).map((b) => ({
@@ -52,17 +39,6 @@ export function parseBars(json: AlpacaBars, ticker: string): Bar[] {
 }
 
 const nextPage = (json: AlpacaBars): string | null => json.next_page_token ?? null;
-
-export function parseNews(json: AlpacaNews): Headline[] {
-  return (json.news ?? []).map((n) => ({
-    id: `alpaca-${n.id}`,
-    ticker: n.symbols?.[0] ?? null,
-    date: n.created_at.slice(0, 10),
-    title: n.headline,
-    source: n.source ?? "Alpaca",
-    url: n.url ?? null,
-  }));
-}
 
 type Fetcher = (
   url: string,
@@ -89,7 +65,6 @@ export class AlpacaMarketData implements MarketData {
   constructor(
     private readonly keys: { id: string; secret: string } | null,
     private readonly fetcher: Fetcher = fetch as unknown as Fetcher,
-    private readonly filingsFrom?: MarketData,
     private readonly feed: string = DEFAULT_FEED,
   ) {}
 
@@ -132,14 +107,5 @@ export class AlpacaMarketData implements MarketData {
       .slice(0, 10);
     const bars = await this.prices(ticker, start, on);
     return bars[bars.length - 1] ?? null;
-  }
-
-  async news(tickers: readonly string[], from: string, to: string): Promise<Headline[]> {
-    const res = await this.fetcher(newsUrl(tickers, from, to), this.request());
-    return parseNews((await bodyOf(res)) as AlpacaNews);
-  }
-
-  async filings(ticker: string, from: string, to: string): Promise<Filing[]> {
-    return this.filingsFrom ? this.filingsFrom.filings(ticker, from, to) : [];
   }
 }
