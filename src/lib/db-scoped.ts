@@ -323,6 +323,8 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     taxHouseholdMembers: scoped.taxHouseholdMember,
     // What the rule engine found (src/lib/tax-findings.ts); worked out again by every scan.
     taxFindings: scoped.taxFinding,
+    // What Jane keeps to fill things in for the person (src/lib/record/).
+    recordFacts: scoped.recordFact,
     taxForms: scoped.taxForm,
     taxDocuments: scoped.taxDocument,
     priorReturns: scoped.priorReturn,
