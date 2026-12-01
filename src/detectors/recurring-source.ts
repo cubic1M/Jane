@@ -15,7 +15,8 @@ export type { RecurringRow };
 
 const cache = new WeakMap<object, readonly RecurringRow[]>();
 
-function detectionInputOf(data: ProfileInput): DetectionInput {
+// Also the input Coming up (/bills) reads, for the cards that must say the same bills.
+export function detectionInputOf(data: ProfileInput): DetectionInput {
   return {
     asOf: data.today,
     accounts: data.accounts.map((a) => ({

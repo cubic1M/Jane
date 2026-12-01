@@ -8,13 +8,15 @@ import {
   LARGE_CHARGE_MIN_CENTS,
   REFUND_MAX_AGE_DAYS,
 } from "@/config/detection";
+import { FORECAST_DAYS } from "@/config/detection";
+import { comingUpBills } from "@/detection/forecast";
 import { duplicatePairs } from "@/detection/rules/duplicate-charge";
 import { merchantOf } from "@/detection/streams";
 import { cheaperPhonePlan } from "./cover-facts";
 import type { DetectionInput } from "@/detection/types";
 import { formatCents } from "@/lib/money";
 import type { ProfileInput, ProfileTx } from "@/profile/build";
-import { recurringRowFor } from "./recurring-source";
+import { detectionInputOf, recurringRowFor } from "./recurring-source";
 import { type Confidence, type Detector, suggestion } from "./contract";
 import {
   evidence,
@@ -460,13 +462,15 @@ const lowBalance: Detector = {
     // the shortfall against the month's bills.
     if (data.accounts.some((a) => a.type === "depository" && a.balanceKnown === false)) return null;
     const checking = liquidCents(data);
-    // A month's regular bills: the latest charge of each regular series.
-    const bills = regular(data).filter(
-      (s) =>
-        !(s.pfc ?? "").startsWith("TRANSFER") && !(s.pfc ?? "").startsWith("LOAN_PAYMENTS_CREDIT"),
-    );
-    const monthly = bills.reduce((n, s) => n + last(s), 0);
-    if (bills.length === 0 || checking >= monthly * S.lowBalanceShare) return null;
+    // The bills of the next month, exactly as Coming up (/bills) lists them: the same function over the same
+    // days, so a weekly bill counts as many times as it falls in the month and the two pages always say one
+    // figure.
+    const bills = comingUpBills(detectionInputOf(data), FORECAST_DAYS);
+    const monthly = bills.reduce((n, b) => n + b.amountCents, 0);
+    // A person whose only regular payments are to their own card has no bills of their own to run short of
+    // (a card payment is not a bill of its own); beside real bills it counts, as Coming up lists it.
+    const hasOwnBills = bills.some((b) => !b.cardPayment);
+    if (!hasOwnBills || monthly <= 0 || checking >= monthly * S.lowBalanceShare) return null;
     const fees = outCents(
       tx(
         data,
@@ -482,27 +486,39 @@ const lowBalance: Detector = {
         : weeks < 1
           ? "Your cash covers under a week of your regular bills"
           : `Your cash covers about ${plural(weeks, "week")} of your regular bills`;
+    // The fact in full, as the title says it and the reason begins.
+    const fact =
+      checking < 0
+        ? `${covers}, against about ${formatCents(monthly)} a month in regular bills`
+        : `${covers}: ${formatCents(checking)} against about ${formatCents(monthly)} a month`;
     return suggestion("safe_to_spend", "low_balance", {
-      title:
+      title: fact,
+      // The fact is on the card's face (a headline is eight words and the card shows nothing else): the weeks
+      // in words, the figures in the title and the reason.
+      headline:
         checking < 0
-          ? `${covers}, against about ${formatCents(monthly)} a month in regular bills`
-          : `${covers}: ${formatCents(checking)} against about ${formatCents(monthly)} a month`,
-      headline: headlineOf(
-        checking < 0 ? "Note your account is overdrawn" : "Note your cash against bills",
-        shortBy,
-        "risk",
-      ),
+          ? "Note your account is overdrawn"
+          : weeks < 1
+            ? "Note cash covers under a week of bills"
+            : `Note cash covers about ${plural(weeks, "week")} of bills`,
+      factOnly: true,
       short: `${checking < 0 ? `You're ${formatCents(-checking)} overdrawn, with` : `You hold ${formatCents(checking)} against`} about ${formatCents(monthly)} a month in bills.`,
       worthCents: shortBy,
       worthKind: "risk",
-      confidence: evidence("seen", profile.months, bills.length, "regular bills"),
+      confidence: evidence(
+        "seen",
+        profile.months,
+        new Set(bills.map((b) => b.merchant)).size,
+        "regular bills",
+      ),
       // Under half a month of bills in cash is urgent, and ranks by what's short (risk is
       // otherwise a fraction of its dollars).
       urgency: checking < monthly * S.lowCashUrgentShare ? "now" : "soon",
       ...(checking < monthly * S.lowCashUrgentShare
         ? { rankCents: Math.round((monthly - checking) * S.lowCashRank) }
         : {}),
-      why: `Your checking and savings ${checking < 0 ? `are ${formatCents(-checking)} overdrawn` : `hold ${formatCents(checking)}`} and your regular bills come to about ${formatCents(monthly)} a month${fees ? `; overdraft fees have cost you ${formatCents(fees)}` : ""}. The Coming up page lists the bills expected in the next month and the lowest point your balance reaches.`,
+      // The fact first, in full: the card's face carries only its headline.
+      why: `${fact}${fees ? `; overdraft fees have cost you ${formatCents(fees)}` : ""}. The Coming up page lists the bills expected in the next month and the lowest point your balance reaches.`,
       action: { label: "See your bills ahead", href: "/bills" },
     });
   },
