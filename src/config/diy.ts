@@ -128,7 +128,8 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Switch only once the new policy starts, and cancel the old one so the dates meet with no gap.",
     ],
     message: "none",
-    summary: "If you want to compare quotes for the same coverage, Jane can fill in the steps.",
+    summary:
+      "If you want to compare quotes for the same coverage, Jane can fill in the steps; you keep your current policy until a new one starts.",
   },
   review_cash_flow: {
     link: "support",
