@@ -427,6 +427,88 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         null,
       ),
     ),
+    // Matching fix 5 (walker 12-02 on 3869a69): a bank's own refund, whatever bank, credit union or card product it
+    // names, gives its fee back; a shop Jane knows does not.
+    ...(
+      [
+        ["MONTHLY SERVICE FEE", 1_200, "WF SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "PNC SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "VYSTAR CREDIT UNION SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "CUSTOMER SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "ADJ MONTHLY SERVICE FEE"],
+        ["ANNUAL FEE", 55_000, "CHASE SAPPHIRE RESERVE ANNUAL FEE REFUND"],
+        ["ANNUAL FEE", 9_500, "FREEDOM UNLIMITED ANNUAL FEE REFUND"],
+        ["STATEMENT FEE", 300, "ELECTRONIC STATEMENT FEE REFUND"],
+      ] as const
+    ).map(([feeText, cents, w]) =>
+      person(
+        `A $${cents / 100} "${feeText}" and the bank's own "${w}"`,
+        "no shop Jane knows is named: the refund is the bank's and gives the fee back",
+        source,
+        null,
+        [
+          { description: feeText, daysAgo: 30, cents, on: "checking" },
+          { description: w, daysAgo: 25, cents: -cents, on: "checking" },
+        ],
+        null,
+      ),
+    ),
+    ...[
+      "UBER SERVICE FEE REFUND",
+      "TICKETMASTER SERVICE FEE REFUND",
+      "COMCAST SERVICE FEE REFUND",
+    ].map((w) =>
+      person(
+        `A $12 "MONTHLY SERVICE FEE" and a $12 "${w}"`,
+        "a shop Jane's category rules know is a third party: the fee stays owed",
+        source,
+        null,
+        [
+          { description: "MONTHLY SERVICE FEE", daysAgo: 30, cents: 1_200, on: "checking" },
+          { description: w, daysAgo: 25, cents: -1_200, on: "checking" },
+        ],
+        1_200,
+      ),
+    ),
+    ...["INTEREST AND LATE FEE REVERSAL", "INTEREST & LATE FEE REFUND"].map((w) =>
+      person(
+        `A late fee and "${w}"`,
+        "a line that names the fee and the interest gives the fee back",
+        source,
+        null,
+        [
+          { ...FEE, daysAgo: 40, cents: 3_900 },
+          { description: w, daysAgo: 25, cents: -3_900 },
+        ],
+        null,
+      ),
+    ),
+    // The walker's on-screen people (d3vfwf, d3vfcust): two $12 service fees, each refunded four days later.
+    ...["WF MONTHLY SERVICE FEE REFUND", "CUSTOMER SERVICE FEE REFUND"].map((w) =>
+      person(
+        `Two $12 monthly service fees, each refunded four days later by "${w}"`,
+        "no fee paid: no fee card and no bank fees on the fee list",
+        source,
+        null,
+        [
+          { description: "MONTHLY SERVICE FEE", daysAgo: 60, cents: 1_200, on: "checking" },
+          { description: w, daysAgo: 56, cents: -1_200, on: "checking" },
+          { description: "MONTHLY SERVICE FEE", daysAgo: 29, cents: 1_200, on: "checking" },
+          { description: w, daysAgo: 25, cents: -1_200, on: "checking" },
+        ],
+        null,
+      ),
+    ),
+    person(
+      'A late fee and "INTEREST ON LATE FEE REFUND"',
+      "interest named first refunds the interest alone: the late fee stays",
+      source,
+      { cents: 3_900, count: 1 },
+      [
+        { ...FEE, daysAgo: 40, cents: 3_900 },
+        { description: "INTEREST ON LATE FEE REFUND", daysAgo: 25, cents: -3_900 },
+      ],
+    ),
     person(
       "Two $34 overdraft fees and two $400 consulting-fee deposits",
       "income worded 'credit ... fee' cancels no overdraft fee: both stay paid",

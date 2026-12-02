@@ -48,6 +48,7 @@ export const GIVEN_BACK_WEAK: ReadonlySet<string> = new Set([
   "adjust",
   "adjusted",
   "adjustment",
+  "adj",
 ]);
 // What makes a "fee" a bank's: the kind of fee, or the account or card it is on.
 export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
@@ -74,6 +75,7 @@ export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
   "courtesy",
   "account",
   "checking",
+  "banking",
   "savings",
   "card",
   "wire",
@@ -134,6 +136,26 @@ export const FEE_CONNECTORS: ReadonlySet<string> = new Set([
 // card word) that is none of the bank's own fee words (BANK_FEE_KIND_WORDS, FEE_PREFIX_BANK_WORDS), a word for
 // giving back, a connector or a number is such a name, and the credit can cancel only a fee whose own text
 // carries it too. Words a bank puts in front of a fee that name no kind of fee by themselves:
+// PAYEE, the evidence: a refund is a third party's only on positive evidence, never because a word is not on a
+// list of banks (no such list is ever complete: WF, PNC, a credit union, "SAPPHIRE RESERVE", "CUSTOMER SERVICE" are
+// the bank's). The evidence is one of: the words in front are a shop or service Jane's own category rules know
+// (src/planning/fee-credits.ts, knownShop); the line's own category is one of these primaries (a shop's, not a bank
+// fee, a transfer, income or a loan); or a NOT_A_BANK_SUBJECT word (a school, gym, ticket).
+export const MERCHANT_PRIMARIES: readonly string[] = [
+  "FOOD_AND_DRINK",
+  "TRANSPORTATION",
+  "TRAVEL",
+  "ENTERTAINMENT",
+  "GENERAL_MERCHANDISE",
+  "RENT_AND_UTILITIES",
+  "PERSONAL_CARE",
+  "HOME_IMPROVEMENT",
+  "MEDICAL",
+];
+// Kinds of fee only a bank or a card company charges: a card's annual fee and a paper statement fee. No shop has
+// one, so the payee question is never asked of a credit of these kinds ("DELTA SKYMILES ANNUAL FEE REFUND" is the
+// card's, though Delta is a name Jane knows), and such a credit cancels only a fee of its own kind or of no kind.
+export const BANK_ONLY_KINDS: readonly string[] = ["annual", "paper statement"];
 export const FEE_PREFIX_BANK_WORDS: ReadonlySet<string> = new Set([
   "debit",
   "deposit",

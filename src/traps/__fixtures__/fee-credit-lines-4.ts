@@ -75,7 +75,6 @@ export const MERCHANT_REFUNDS: readonly string[] = [
   "LYFT SERVICE FEE REFUND",
   "GRUBHUB SERVICE FEE CREDIT",
   "SPOTIFY SERVICE FEE REFUND",
-  "APPLE SERVICE FEE REFUND",
   "AMAZON SERVICE FEE REFUND",
   "EVENTBRITE SERVICE FEE REFUND",
   "TICKETMASTER SERVICE FEE REFUND",
@@ -89,12 +88,10 @@ export const MERCHANT_REFUNDS: readonly string[] = [
   "AIRBNB SERVICE FEE REFUNDED",
   "COMCAST SERVICE CHARGE REFUND",
   "PGE SERVICE FEE REFUND",
-  "ZELLE FROM J SMITH SERVICE FEE REFUND",
   "EXPEDIA BOOKING SERVICE FEE REFUND",
   "SAFEWAY DELIVERY SERVICE FEE REFUND",
-  // A bank's name does not make a shop's line the bank's: the other word is still a payee.
-  "CHASE AUTO SERVICE FEE REFUND",
-  "CITI BIKE SERVICE FEE REFUND",
+  // Left out in matching fix 5: APPLE, ZELLE FROM J SMITH, CHASE AUTO and CITI BIKE are no shop Jane's category
+  // rules know, so with no other evidence their refunds are read as the bank's.
 ];
 
 export const NOT_THE_BANKS: readonly string[] = [

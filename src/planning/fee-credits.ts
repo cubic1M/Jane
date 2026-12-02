@@ -1,5 +1,8 @@
+import { categorizeByRules } from "@/categorize/rules";
+import { categoryOf } from "@/categorize/taxonomy";
 import {
   ACCOUNT_MARKER_WORDS,
+  BANK_ONLY_KINDS,
   BANK_FEE_KIND_WORDS,
   CARD_ISSUERS,
   FEE_CONNECTORS,
@@ -10,6 +13,7 @@ import {
   GIVEN_BACK_STRONG,
   GIVEN_BACK_WEAK,
   INCOME_CREDIT_PHRASES,
+  MERCHANT_PRIMARIES,
   FEE_FILLER_WORDS,
   FEE_PREFIX_BANK_WORDS,
   NOT_A_BANK_SUBJECT,
@@ -45,7 +49,7 @@ export const specificFeeKind = (pfc: string | null | undefined): string | null =
 // interest is an interest credit.
 const INTEREST_KIND = "BANK_FEES_INTEREST_CHARGE";
 function kindOfLine(line: FeeCreditLine): string | null {
-  const description = line.description ?? "";
+  const description = withoutJoinedInterest(line.description ?? "");
   const kind =
     specificFeeKind(line.pfc) ??
     FEE_WORD_KINDS.find(([words]) => words.test(description))?.[1] ??
@@ -60,8 +64,8 @@ function hardFeeNamed(description: string): string | null {
     if (!FEE_NOUNS.has(words[i]!)) continue;
     // "Overdraft interest charge" is interest on an overdraft, not an overdraft fee.
     if (words[i - 1] === "interest" || words[i - 1] === "finance") continue;
-    // Interest named first governs the fee after it: "INTEREST ON LATE FEE REFUND" refunds interest, while
-    // "LATE FEE AND INTEREST REVERSAL" names the fee first.
+    // Interest named first governs the fee after it: "INTEREST ON LATE FEE REFUND" refunds interest. (Interest
+    // joined to the fee by "and" was taken out of the line already: withoutJoinedInterest.)
     if (words.slice(0, i).some((w) => w === "interest" || w === "finance")) continue;
     const phrase = words.slice(Math.max(0, i - 2), i + 1).join(" ");
     const hit = FEE_WORD_KINDS.find(
@@ -72,11 +76,17 @@ function hardFeeNamed(description: string): string | null {
   }
   return null;
 }
+// Interest joined to a fee by "and" ("LATE FEE AND INTEREST REVERSAL", "INTEREST AND LATE FEE REVERSAL",
+// "INTEREST & FEES REVERSED", "FINANCE CHARGE AND LATE FEE REFUND") is taken out: the line gives the fee back
+// as well, and reads as the fee's words alone. Interest named alone, or first with "on", stays interest.
+const JOINED_INTEREST =
+  /\b(?:interest|finance)(?: charges?)?\s*(?:and|&|\/|\+|,)\s*(?!interest|finance)|\s*(?:and|&|\/|\+|,)\s*(?:interest|finance)(?: charges?)?\b/gi;
+const withoutJoinedInterest = (text: string): string => text.replace(JOINED_INTEREST, " ");
 const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
 
 // The words of a line, lower case, a deposit's own "ACH CREDIT" / "WIRE CREDIT" left out.
 const wordsOf = (text: string): string[] =>
-  text
+  withoutJoinedInterest(text)
     .toLowerCase()
     .replace(INCOME_CREDIT_PHRASES, " ")
     .replace(/[^a-z0-9]+/g, " ")
@@ -149,6 +159,14 @@ export function namesOtherFee(description: string): boolean {
 // unless the line's own fee is something else's; with no category the words must say it.
 export function creditMayGiveFeeBack(description: string, pfc: string | null | undefined): boolean {
   if (isInterestCredit(description)) return false;
+  // Filed as a shop's or a service's, not the bank's: a company's own fee coming back, whatever its words.
+  // (Not for a card's annual fee or a paper statement fee, which only a bank charges: a co-branded card's "UBER VISA
+  // ANNUAL FEE CREDIT" is filed under Uber by Jane's own rules.)
+  if (
+    isMerchantCategory(pfc) &&
+    !BANK_ONLY_KINDS.includes(kindOfLine({ date: "", amountCents: 0, description }) ?? "")
+  )
+    return false;
   if (specificFeeKind(pfc) !== null && pfc !== "BANK_FEES_INTEREST_CHARGE") return true;
   if (pfc === "BANK_FEES_OTHER_BANK_FEES")
     return hasDepositPhrase(description)
@@ -171,9 +189,28 @@ const bankNameWords = (description: string): Set<string> =>
     }),
   );
 
-// A word in front of a fee noun that names a third party: none of a bank's own name, its own fee words, a word
-// for giving back, a connector, a filler or a number (PAYEE in src/config/detection/fees.ts).
-const namesPayee = (w: string, banks: ReadonlySet<string>): boolean =>
+// Whether a category is a shop's or a service's (MERCHANT_PRIMARIES in src/config/detection/fees.ts).
+const isMerchantCategory = (pfc: string | null | undefined): boolean => {
+  const primary = pfc ? categoryOf(pfc)?.primary : undefined;
+  return primary !== undefined && MERCHANT_PRIMARIES.includes(primary);
+};
+
+// Whether Jane already knows these words as a shop or a service that is not a bank: its own category rules
+// (src/categorize/rules.ts, the one place that says "DOORDASH is a restaurant, UBER a ride") file them under a
+// shop's category, read both ways since a refund is money in and the rules know some names only as money out.
+// Words no rule knows are not evidence of a third party: a bank, a credit union or a card's product name is in no
+// list, and a refund that names no known company is the bank's (src/config/detection/fees.ts, PAYEE).
+const knownShop = (text: string): boolean =>
+  [-1, 1].some((sign) =>
+    isMerchantCategory(
+      categorizeByRules({ description: text.toUpperCase(), amountCents: sign * 1_200, hints: {} })
+        ?.detailed,
+    ),
+  );
+
+// A word in front of a fee noun that could name a third party: none of a bank's own name, its own fee words, a
+// word for giving back, a connector, a filler or a number.
+const couldNamePayee = (w: string, banks: ReadonlySet<string>): boolean =>
   w.length > 1 &&
   !banks.has(w) &&
   !BANK_FEE_KIND_WORDS.has(w) &&
@@ -199,19 +236,27 @@ export function refundSubject(
   const words = wordsOf(description);
   let anchor = words.findIndex((w) => FEE_NOUNS.has(w));
   // Only a line with a fee phrase has a payee in front of it.
-  const askPayee = !isHard(kind) && anchor >= 0;
+  // A card's annual fee and a paper statement fee are charged by a bank or card company only (BANK_ONLY_KINDS): the
+  // words in front are a card's name ("DELTA SKYMILES", "MARRIOTT BONVOY"), never a shop's refund.
+  const askPayee = !isHard(kind) && !BANK_ONLY_KINDS.includes(kind ?? "") && anchor >= 0;
   const banks = bankNameWords(description);
   if (anchor < 0)
     anchor = words.findIndex((w) => GIVEN_BACK_STRONG.has(w) || GIVEN_BACK_WEAK.has(w));
   if (anchor < 0) return [];
   const found = new Set<string>();
+  const maybe: string[] = [];
   for (let j = anchor - 1; j >= Math.max(0, anchor - SUBJECT_WINDOW); j--) {
     const w = words[j]!;
     if (SUBJECT_STOP_WORDS.has(w)) break;
     // A card's "annual membership fee" is the bank's.
     if (w === "membership" && words[j - 1] === "annual") continue;
-    if (NOT_A_BANK_SUBJECT.has(w) || (askPayee && namesPayee(w, banks))) found.add(w);
+    if (NOT_A_BANK_SUBJECT.has(w)) found.add(w);
+    else if (askPayee && couldNamePayee(w, banks)) maybe.unshift(w);
   }
+  // A name in front is a third party's only when Jane knows it as a shop or a service: the words together, or
+  // any one of them. Otherwise the line is the bank's.
+  if (maybe.length > 0)
+    for (const w of knownShop(maybe.join(" ")) ? maybe : maybe.filter(knownShop)) found.add(w);
   for (let k = anchor + 1; k < words.length; k++) {
     if (SUBJECT_STOP_WORDS.has(words[k]!)) break;
     if (words[k] !== "for") continue;
@@ -247,7 +292,12 @@ export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
     refundSubject(credit.description, kind).every((w) => feeWords.has(w)) &&
     // A credit that names a kind of fee gives back that kind: a hard kind (late, overdraft, ATM...) only its own,
     // a soft one (service, annual, paper statement) its own or a fee of no hard kind, never an overdraft or late fee.
-    (kind === null || kind === feeKind || (!isHard(kind) && !isHard(feeKind))) &&
+    // A bank-only kind (an annual or paper statement fee) gives back only its own kind or a fee of no kind.
+    (kind === null ||
+      kind === feeKind ||
+      (!isHard(kind) &&
+        !isHard(feeKind) &&
+        (!BANK_ONLY_KINDS.includes(kind) || feeKind === null))) &&
     credit.date >= fee.date &&
     daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
   );
