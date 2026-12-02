@@ -5,7 +5,7 @@ vi.mock("@/lib/investments/cash", () => ({ loadCash: vi.fn() }));
 
 import { loadCash } from "@/lib/investments/cash";
 import { calculate } from "./calculate";
-import { hasIsoDate, pageDates } from "./answer-dates";
+import { pageDatesInJson, pageDatesInProse } from "./answer-dates";
 import { FigureLedger } from "./figure-ledger";
 import { runInvestmentTool } from "./investments/tools-run";
 
@@ -187,7 +187,7 @@ describe("3. dates read the way the pages write them", () => {
     ["(2026-01-09)", "(Jan 9, 2026)"],
     ["2026-12-31,2027-01-01", "Dec 31, 2026,Jan 1, 2027"],
   ])("%s", (raw, shown) => {
-    expect(pageDates(raw)).toBe(shown);
+    expect(pageDatesInProse(raw)).toBe(shown);
   });
 
   it("leaves what is not a date alone", () => {
@@ -198,7 +198,7 @@ describe("3. dates read the way the pages write them", () => {
       "Account ····0006",
       "2026-12-01T10:00:00Z",
     ]) {
-      expect(pageDates(text)).toBe(text);
+      expect(pageDatesInProse(text)).toBe(text);
     }
   });
 
@@ -207,8 +207,8 @@ describe("3. dates read the way the pages write them", () => {
       until: "2026-10-30",
       rows: [{ on: "2026-11-02", month: "2026-11" }],
     });
-    expect(hasIsoDate(pageDates(raw))).toBe(false);
-    expect(pageDates(raw)).toContain("Oct 30, 2026");
+    expect(/\d{4}-\d{2}-\d{2}/.test(pageDatesInJson(raw))).toBe(false);
+    expect(pageDatesInJson(raw)).toContain("Oct 30, 2026");
   });
 });
 

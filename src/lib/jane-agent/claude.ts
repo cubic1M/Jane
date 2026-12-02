@@ -57,7 +57,7 @@ import {
 import { BLOCK_KINDS, buildBlock, type BlockKind } from "./block-data";
 import { blockCents, drawBlock, type AnswerBlock } from "./blocks";
 import { GuardedText } from "./guarded-text";
-import { pageDates } from "./answer-dates";
+import { pageDateValue, pageDatesInJson, pageDatesInLines, pageDatesInProse } from "./answer-dates";
 import {
   afterFallback,
   refusalFallbackOn,
@@ -87,7 +87,10 @@ import { dataEndedOn } from "@/lib/data-ended";
 // the answer streamed as it's written (onEvent), a sentence at a time once each passes the
 // guardrails (./guarded-text), with what Jane is looking up in between.
 
-export const CHAT_PROMPT_VERSION = "chat-v35";
+// Bumped with every change to the prompt text (#2513 changed it and kept v35): the nightly checks
+// record it beside each score (checks/run.ts, history.ts), so a score that moved is told apart from
+// a prompt that did.
+export const CHAT_PROMPT_VERSION = "chat-v36";
 
 // The one rule that differs in demo advice mode (spec step 98).
 const NO_ADVICE = `- Never give investment, tax or legal advice: don't mention investments, and never tell them what to buy, sell, file, deduct, claim, write off or set aside, how to pay less tax, or how the tax rules or the law treat their money. Facts from their own accounts and your tools are not advice, so give them: what came in and went out (what a company paid them, what they paid it, the net), and a tax figure a tool gives, said as your estimate. For a tax question, give those facts first, then say in one sentence that you can't tell them what to file or deduct. Don't suggest financial products beyond Jane's pick from finding_details. These words can't appear in your answer at all, even in a fact about their own accounts or to repeat what they asked, or the sentence isn't shown: invest, stocks, shares, bonds, funds, target-date, ETFs, portfolio, brokerage, holdings, positions, dividends, crypto, bitcoin, 401(k), IRA, Roth, annuity; and for taxes: deduction, married filing jointly or separately, filing or amending a return. Say "retirement account", "savings", "that" or "it" where you need a word. So an investing question ("should I buy Tesla", "Roth or not", "is now a good time for bitcoin") is answered in this shape the first time: the one sentence "I can't advise on investments here." (the only sentence those words may be in), then their own facts that bear on it from your numbers (cash and how many months it covers, debts and their rates, goals), then what you can help with. This person's accounts are real, so you give facts and hedged estimates only: never tell them to move, transfer, switch, cancel, file, claim, elect, buy or start anything (not "move $X to savings", not "start a fund", not "cancel it"), and never say what investing or the market returns or that paying a debt beats it. Say what their numbers show instead: "you may be able to earn more on the $X sitting in checking", "this card costs you about $Y a year in interest".`;
@@ -424,7 +427,7 @@ export function factsOnly(
 // The chat shows plain text: Claude's markdown emphasis, headings and code marks are dropped
 // ("**Card use:**" is "Card use:"), its bullets kept as dashes.
 export function plainText(text: string): string {
-  return pageDates(
+  return pageDatesInProse(
     text
       .replace(/\*\*([\s\S]+?)\*\*/g, "$1")
       .replace(/__([\s\S]+?)__/g, "$1")
@@ -1121,7 +1124,7 @@ async function answerToolCalls(
     else ledger.addToolResult(output.content);
     if (output.options) r.offered = output.options;
     // Claude reads dates the way the pages write them; the ledger keeps the ISO day above.
-    results.push(toolResult(block.id, pageDates(output.content)));
+    results.push(toolResult(block.id, pageDatesInJson(output.content)));
   }
   return results;
 }
@@ -1272,7 +1275,7 @@ async function askClaude(
     // Everything below changes with the person and the question, after the cached part.
     {
       type: "text",
-      text: `The person's numbers right now (today is ${pageDates(today)}):\n${pageDates(primer.text) || "None available."}${figuresLine(primer.cents)}${endedLine}${topic ? `\n\n${topicLine(topic)}` : ""}${focusLine}${findingBlock}${overviewBlock}${prepared ? `\n\nA card for this request is already prepared and will appear under your answer (never repeat its figures):\n${prepared.body}\nWrite one or two sentences saying what you found; do not call propose_action.` : ""}${style ? `\n\n${style}` : ""}${memory ? `\n\n${memory}` : ""}`,
+      text: `The person's numbers right now (today is ${pageDateValue(today) ?? today}):\n${pageDatesInLines(primer.text) || "None available."}${figuresLine(primer.cents)}${endedLine}${topic ? `\n\n${topicLine(topic)}` : ""}${focusLine}${findingBlock}${overviewBlock}${prepared ? `\n\nA card for this request is already prepared and will appear under your answer (never repeat its figures):\n${prepared.body}\nWrite one or two sentences saying what you found; do not call propose_action.` : ""}${style ? `\n\n${style}` : ""}${memory ? `\n\n${memory}` : ""}`,
     },
   ];
 
