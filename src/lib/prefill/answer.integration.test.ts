@@ -283,7 +283,8 @@ describe.runIf(url)("answering a blank on a fill sheet", () => {
     const first = await ask(userId, { ref: f.id, blank: "holder", value: "Sam Sample" });
     expect(first).toMatchObject({ ok: true, kept: false });
     if (!first.ok) return;
-    expect(first.note).toBe("This is sample data, so nothing is saved.");
+    // Said once at the top of the sheet, not after each answer.
+    expect(first.note).toBeNull();
     const second = await ask(userId, {
       ref: f.id,
       blank: "to",

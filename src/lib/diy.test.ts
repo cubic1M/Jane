@@ -127,7 +127,9 @@ describe("selfServe (read-only mode)", () => {
       expect(shown.whatChanges).toBe(
         card.cardFirst ? CARD_FIRST_KIT.summary : DIY_KITS[card.actionType]?.summary,
       );
-      expect(shown.whatChanges).toMatch(/^You /);
+      // A fact and an offer, never that Jane or "we" does it, and never an order to the person.
+      expect(shown.whatChanges).not.toMatch(/^You /);
+      expect(shown.whatChanges).not.toMatch(/Jane (?:does|will|cancels|asks|watches|gives)/i);
       expect(shown.whatChanges).not.toMatch(/\b(we|our team)\b/i);
       expect({ ...shown, whatChanges: card.whatChanges }).toEqual(card);
     }

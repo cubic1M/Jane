@@ -75,6 +75,7 @@ test("a cancel sheet: asks, changes, copies, and marks done @critical", async ({
   await expect(page).toHaveURL(new RegExp(`/report/${finding}$`));
 
   await takeDiy(page);
+  await expectNoWeLine(page);
   const sheet = page.locator("[data-fill-sheet]");
   await expect(sheet.locator("[data-fill-count]")).toContainText(/^Jane filled \d of \d/);
   await noSidewaysScroll(page);
@@ -94,7 +95,9 @@ test("a cancel sheet: asks, changes, copies, and marks done @critical", async ({
       .locator("xpath=ancestor::form")
       .getByRole("button", { name: "Save", exact: true })
       .click();
-    await expect(sheet.getByText("This is sample data, so nothing is saved.")).toBeVisible();
+    // Said once, at the top: not repeated after an answer.
+    await expect(sheet.getByText("This is sample data, so nothing is saved.")).toHaveCount(0);
+    await expect(sheet.getByText("Sample data: nothing you type here is saved.")).toHaveCount(1);
     await expect(sheet.locator("[data-fill-count]")).not.toHaveText(before);
   }
   // A value changed through its Change button.
@@ -118,6 +121,8 @@ test("a cancel sheet: asks, changes, copies, and marks done @critical", async ({
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain("Subject: Please cancel my");
   expect(copied).toContain("Sam Sample");
+  // The e2e account's address is on a reserved domain: never filled in, so Copy carries no internal id.
+  expect(copied).not.toMatch(/@[\w.-]*(?:\.test|\.invalid|\.example)\b/);
 
   // Save as text downloads the whole sheet.
   const download = page.waitForEvent("download");
@@ -143,6 +148,7 @@ test("a fee sheet: the fees add up and the bank's own words are kept", async ({
   const finding = await findingOf(userId, "bank_fees");
   await page.goto(`/report/${finding}`);
   await takeDiy(page);
+  await expectNoWeLine(page);
   const sheet = page.locator("[data-fill-sheet]");
   await expect(sheet.locator("[data-fill-count]")).toContainText(/^Jane filled \d of \d/);
   await expect(sheet.getByText(/The total of these is \$/)).toBeVisible();
@@ -169,3 +175,10 @@ test("a tax sheet: papers and what you told Jane, with no count", async ({
   await page.goto("/fill/tax-papers-and-answers/1999");
   await expect(page.locator("[data-fill-sheet]")).toHaveCount(0);
 });
+
+// Above the sheet the card says what happens in this mode: the person does it. No "We cancel ..." or
+// "We ask your bank ..." beside a sheet that has them do it.
+async function expectNoWeLine(page: Page) {
+  await expect(page.getByRole("heading", { name: "If you do it yourself" })).toBeVisible();
+  await expect(page.getByText(/^We (cancel|ask|contact|get|help)\b/)).toHaveCount(0);
+}

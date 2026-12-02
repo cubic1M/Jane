@@ -235,7 +235,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
           {view.accountLine && <p className="text-sm">{view.accountLine}</p>}
         </div>
         {view.sample && Object.keys(view.asks).length > 0 && (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p data-no-print className="text-sm text-zinc-600 dark:text-zinc-400">
             Sample data: nothing you type here is saved.
           </p>
         )}
@@ -264,7 +264,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
         </div>
       )}
       {note && (
-        <p role="status" className="text-sm text-zinc-700 dark:text-zinc-300">
+        <p role="status" data-no-print className="text-sm text-zinc-700 dark:text-zinc-300">
           {note}
         </p>
       )}

@@ -12,7 +12,7 @@ import { track } from "@/lib/analytics";
 import { log } from "@/lib/log";
 import { loadBankContext } from "@/lib/prefill/load/bank";
 import { loadMerchantContext } from "@/lib/prefill/load/merchant";
-import { loadSheet, type AppliedAnswer } from "@/lib/prefill/load/sheet";
+import { accountDetails, loadSheet, type AppliedAnswer } from "@/lib/prefill/load/sheet";
 import { loadTaxContext } from "@/lib/prefill/load/tax";
 import { recordTaxFact } from "@/lib/tax-facts/write";
 
@@ -292,7 +292,7 @@ describe.runIf(url)("the prefill loaders", () => {
       const total = lines.reduce((a, b) => a + b, 0);
       const said = /total of these is \$([\d,]+\.\d{2})/.exec(message.body)?.[1] ?? "";
       expect(Math.round(Number(said.replace(/,/g, "")) * 100)).toBe(total);
-      expect(message.body).toContain("These are the 12 most recent of 14.");
+      expect(message.body).toContain("These are the 12 most recent of 14 on this account.");
       expect(loaded!.sheet.blanks.find((b) => b.id === "total")?.source).toBe("bank");
     });
 
@@ -539,6 +539,75 @@ describe.runIf(url)("the prefill loaders", () => {
       const loaded = await open(userId, "cancel-subscription-email", f.id);
       expect(loaded).toMatchObject({ sample: true, canStore: false });
       expect(loaded!.sheet.blanks.find((b) => b.id === "merchant")?.value).toBe(COMPANY);
+    });
+
+    it("never fills a Try person's internal address or a name that is not a person's: the blanks ask", async () => {
+      const id = `trial_${crypto.randomUUID().replace(/-/g, "")}`;
+      const userId = await person(id);
+      await client.user.update({
+        where: { id: userId },
+        data: { email: `${id}@try.jane.invalid`, name: "Sample person" },
+      });
+      const f = await finding(userId, "subscription_review", equinox());
+      const loaded = await open(userId, "cancel-subscription-email", f.id);
+      expect(loaded!.sheet.accountUsed).toEqual([]);
+      expect(loaded!.sheet.missing.map((m) => m.blankId)).toEqual(
+        expect.arrayContaining(["holder", "account_email"]),
+      );
+      const everything = JSON.stringify(loaded!.sheet);
+      expect(everything).not.toMatch(/try\.jane\.invalid|trial_|Sample person/);
+    });
+
+    it("keeps a real person's own name and address on a real domain, and drops a reserved one", () => {
+      const keep = accountDetails("real1", { name: "Priya Raman", email: "priya@gmail.com" });
+      expect(keep).toEqual({ name: "Priya Raman", email: "priya@gmail.com" });
+      for (const email of [
+        "a@b.invalid",
+        "a@b.test",
+        "a@b.example",
+        "a@host.localhost",
+        "x@TRY.JANE.INVALID",
+      ]) {
+        expect(accountDetails("real1", { name: "Priya Raman", email }).email, email).toBeNull();
+      }
+      // A trial person's own address is never used, whatever its domain.
+      expect(
+        accountDetails("trial_abc", { name: "Pat Lee", email: "pat@gmail.com" }).email,
+      ).toBeNull();
+      expect(accountDetails("real1", { name: "  ", email: null })).toEqual({
+        name: null,
+        email: null,
+      });
+      expect(
+        accountDetails("real1", { name: "Sample Person", email: "p@gmail.com" }).name,
+      ).toBeNull();
+    });
+
+    it("writes the name the card shows, and gives a different product no other product's page", async () => {
+      await ownMerchant({
+        key: "youtube premium",
+        name: "YouTube Premium",
+        aliases: ["youtubepremium", "youtube tv"],
+        cancelUrl: "https://www.youtube.com/paid_memberships",
+        supportEmail: "help@youtube.example",
+        reviewedAt: NOW,
+      });
+      const tv = await loadMerchantContext(
+        { type: "subscription_review", evidence: { ...equinox(), merchant: "YouTube TV" } },
+        { client },
+      );
+      expect(tv.context["merchant.name"]?.value).toBe("YouTube TV");
+      expect(tv.aboutName).toBe("YouTube TV");
+      expect(tv.context["merchant.cancelUrl"]).toBeUndefined();
+      expect(tv.context["merchant.supportEmail"]).toBeUndefined();
+      const premium = await loadMerchantContext(
+        { type: "subscription_review", evidence: { ...equinox(), merchant: "YouTube Premium" } },
+        { client },
+      );
+      expect(premium.context["merchant.name"]?.value).toBe("YouTube Premium");
+      expect(premium.context["merchant.cancelUrl"]?.value).toBe(
+        "https://www.youtube.com/paid_memberships",
+      );
     });
 
     it("finds the same nothing for another person's finding and a made-up one", async () => {

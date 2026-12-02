@@ -17,6 +17,7 @@ import {
   type RecordSubject,
 } from "@/lib/record/store";
 import { checkRecordValue } from "@/lib/record/validate";
+import { isTrialEmail, isTrialUser } from "@/lib/trial-ids";
 import { todayOf } from "@/lib/today";
 
 // Opens a sheet (design note E). The subject is never a client string: the ref is a finding id or a
@@ -100,6 +101,29 @@ function readerOf(
   };
 }
 
+// A made-up address: a reserved top-level name (RFC 2606: .invalid, .test, .example, .localhost) or a
+// trial person's own. It is never filled into a message (Copy would carry an internal id).
+const RESERVED_ADDRESS = /\.(?:invalid|test|example|localhost)$/i;
+// What a Try person's account holds for a name when no persona was chosen; not a person's name.
+const NOT_A_NAME = /^sample person$/i;
+
+// The signed-in account's name and email as the sheet may use them: a trial person's address, an
+// address on a reserved domain and a name that is not a person's are left out, so the blank asks.
+export function accountDetails(
+  userId: string,
+  me: { name?: string | null; email?: string | null } | null,
+): { name: string | null; email: string | null } {
+  const name = me?.name?.trim() || null;
+  const email = me?.email?.trim() || null;
+  return {
+    name: name && !NOT_A_NAME.test(name) ? name : null,
+    email:
+      email && !isTrialUser(userId) && !isTrialEmail(email) && !RESERVED_ADDRESS.test(email)
+        ? email
+        : null,
+  };
+}
+
 export async function loadSheet(
   userId: string,
   entryId: string,
@@ -158,7 +182,7 @@ export async function loadSheet(
     ref,
     record: readerOf(views, loaded.subject, entry, applied, today),
     context: loaded.context,
-    account: { name: me?.name?.trim() || null, email: me?.email?.trim() || null },
+    account: accountDetails(userId, me),
     flags: { sample },
   });
   return {
