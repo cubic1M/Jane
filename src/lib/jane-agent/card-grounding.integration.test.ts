@@ -124,6 +124,8 @@ describe.runIf(url)("the dock and the chat agree for every sample person", () =>
           /^Return window for (.+)$/.exec(item.what)?.[1] ?? /^(.+) renews$/.exec(item.what)?.[1];
         if (item.kind !== "deadline" || !merchant || item.amount === null) continue;
         const found = await searched(merchant, year);
+        // A renewal with no purchase behind it is a policy's (its premium is checked with cover).
+        if (found.length === 0 && / renews$/.test(item.what)) continue;
         expect(
           found.map((t) => t.amount),
           item.what,

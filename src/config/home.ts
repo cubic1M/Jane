@@ -11,6 +11,9 @@ export const HOME_PATH = "/home";
 // month window /bills and the low balance card use. Nothing caps the rows: a cap drawn from the
 // rows once cut the count and the total with them.
 export const COMING_UP_DAYS = 31;
+// How many of those rows are drawn or listed in words at once: the count and the total say them
+// all, and "and N more" with a link to /bills says the rest.
+export const COMING_UP_DRAWN = 7;
 
 // The first-weeks checklist shows for this many days after signing up, until every item
 // is done or the person hides it.

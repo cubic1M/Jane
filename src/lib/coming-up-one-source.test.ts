@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMING_UP_DAYS } from "@/config/home";
+import { COMING_UP_DAYS, COMING_UP_DRAWN } from "@/config/home";
 import { PEOPLE } from "@/config/people";
 import { billsNextMonth } from "@/detection/forecast";
 import { detectionInputOf } from "@/detectors/recurring-source";
@@ -100,8 +100,10 @@ describe("what's coming up: the chat, Home's strip and /bills read one function"
     expect(chat.count).toBe(9);
     expect(chat.total).toBe("$1,920.49");
     expect(chat.rows).toHaveLength(9);
-    // And the full list when it is listed in words.
-    expect(chat.body.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(9);
+    // Seven are listed in words, then "and 2 more": the head's count and total are all nine.
+    const lines = chat.body.split("\n").filter((l) => l.startsWith("- "));
+    expect(lines).toHaveLength(COMING_UP_DRAWN + 1);
+    expect(lines.at(-1)).toBe("- and 2 more: see Bills");
   });
 
   it.each(["2026-12-01", "2026-12-02", "2026-11-30"])(
@@ -116,6 +118,10 @@ describe("what's coming up: the chat, Home's strip and /bills read one function"
       }
     },
   );
+
+  it("seven bills or fewer: no 'more' line", () => {
+    expect(chatSays(person("2026-12-01", FIVE(false))).body).not.toContain("more: see Bills");
+  });
 
   it("a person with no bills hears what they heard before", () => {
     const data = person("2026-12-01", []);

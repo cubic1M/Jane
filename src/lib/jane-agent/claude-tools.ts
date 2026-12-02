@@ -635,7 +635,14 @@ async function runChatToolWork(
               .catch(() => [])
           : [],
       );
+      // The count and the total are all the rows', as the chat's backup answer says them (a return
+      // window is never owed).
+      const owed = rows
+        .filter((r) => r.kind !== "return")
+        .reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
       return out({
+        count: rows.length,
+        ...(owed > 0 ? { totalOwed: money(owed) } : {}),
         items: rows.map((r) => {
           const varies = r.href === "/bills" ? vary.get(r.label) : undefined;
           return {

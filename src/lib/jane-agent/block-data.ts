@@ -1,3 +1,4 @@
+import { COMING_UP_DRAWN } from "@/config/home";
 import { CHAT_BLOCK_ROWS } from "@/config/agent-chat";
 import { INSIGHT_MONTHS } from "@/config/insights";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -54,7 +55,9 @@ export function comingUpBlock(rows: readonly ComingUpRow[], title: string): Answ
     : {
         type: "timeline",
         title,
-        rows: rows.map((r) => ({ date: r.date, label: r.label, cents: r.amountCents })),
+        rows: rows
+          .slice(0, COMING_UP_DRAWN)
+          .map((r) => ({ date: r.date, label: r.label, cents: r.amountCents })),
       };
 }
 
