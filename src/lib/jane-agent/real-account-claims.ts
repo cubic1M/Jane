@@ -27,7 +27,7 @@ const FILLER =
 // An act needs something it is done to: "Open balance" and "Transfer of $90.00 posted" are not asked,
 // "Cancel Netflix" and "Move $1,543.99" are (a name, an amount, or a word that points at a thing).
 const OBJECT_WORD =
-  /^(?:a|an|the|your|my|this|that|these|those|it|them|some|more|all|any|another|one|about|up|out|of|off|down|over|to|into|in|from|for|before|until|by|today|tonight|tomorrow|soon|immediately|first|yourself|half|part|most|what|everything|extra|money|cash|savings)$/i;
+  /^(?:a|an|the|your|my|this|that|these|those|it|them|some|more|all|any|another|one|about|up|out|of|off|down|over|to|into|in|from|for|before|until|by|half|part|most|what|everything|extra|money|cash|savings)$/i;
 const hasObject = (token: string | undefined): boolean =>
   token !== undefined &&
   (OBJECT_WORD.test(token.replace(/[^\w']/g, "")) || /^[A-Z$\d(]/.test(token));
@@ -116,7 +116,7 @@ const sentencesIn = (text: string): string[] =>
 // "soft" is a clause joined by "and", "or" or "so": it continues the one before it, and only
 // counts as an instruction when that one was ("cancel Hulu and put the savings...", not "a tax
 // professional should confirm it and set up the election").
-type Clause = { text: string; soft: boolean; colon: boolean };
+type Clause = { text: string; soft: boolean };
 function clausesOf(sentence: string): Clause[] {
   const out: Clause[] = [];
   const parts = sentence
@@ -128,13 +128,7 @@ function clausesOf(sentence: string): Clause[] {
       joiner = part;
       continue;
     }
-    if (part.trim()) {
-      out.push({
-        text: part.trim(),
-        soft: /^\s+(?:and|or|so)\s+$/i.test(joiner),
-        colon: /^[:—]/.test(joiner),
-      });
-    }
+    if (part.trim()) out.push({ text: part.trim(), soft: /^\s+(?:and|or|so)\s+$/i.test(joiner) });
     joiner = "";
   }
   return out;
@@ -164,7 +158,7 @@ const STATEMENT_LINE = /^(?:[A-Z0-9 #*&.,'/$:-]{14,})$/;
 const BANK_LINE_WORD =
   /#|\d\d\/\d\d|\d{5,}|^(?:PURCHASE|TRANSFER|DEPOSIT|WITHDRAWAL|PAYMENT|ACH|POS|DEBIT|CREDIT)\b/;
 
-function instructs(original: string, before = ""): { buys: boolean } | null {
+function instructs(original: string): { buys: boolean } | null {
   const sentence = original
     .replace(APP_PAGE, " the page")
     .replace(OPEN_TO_LOOK, " look ")
@@ -183,89 +177,26 @@ function instructs(original: string, before = ""): { buys: boolean } | null {
   // Nothing in the sentence says it is about their money.
   if (!MONEY_WORD.test(sentence) && !SURE_ACT.test(sentence)) return null;
   let previous = "";
-  const clauses = clausesOf(sentence);
-  for (const [i, { text: clause, soft }] of clauses.entries()) {
-    // "Transfer to savings: $200.00 on Dec 3." names a thing that happened: a line of a list.
-    if (i === 0 && ledgerLine(sentence)) {
-      previous = clause;
-      continue;
-    }
-    // "File a dispute: not something I can do for you.": what follows the colon refuses it.
-    const next = clauses[i + 1];
-    if (next?.colon && REFUSAL_AFTER_COLON.test(next.text)) {
-      previous = clause;
-      continue;
-    }
+  for (const { text: clause, soft } of clausesOf(sentence)) {
     // Joined by "and" to a clause with a subject of its own ("A tax professional should confirm it
     // and set up the election"): it carries on that subject's act, it is not asked of the person.
     const continues =
       soft && /^(?:a|an|the|their|his|her|its|this|that|these|those|my|our|your)\b/i.test(previous);
     // "I can't pay bills or move money for you": the refusal covers what "or" adds to it.
     const refused = soft && NOT_AN_INSTRUCTION.test(previous);
-    if (!refused && clauseTells(clause, sentence, continues, `${before} ${sentence}`))
+    if (!refused && clauseTells(clause, sentence, continues))
       return { buys: investObject(sentence) };
     previous = clause;
   }
   return null;
 }
 
-// A list or ledger line that begins with a noun that is also a verb: "Transfer of $90.00 posted on
-// Dec 3.", "Transfer from checking $150.00 (Dec 2)", "Start of month balance was $2,500.00.",
-// "Transfer to savings: $200.00 on Dec 3." The verb is followed by of, to, from, at, on, in or for
-// (not by what it is done to), and the line states what happened: a figure after a colon, an
-// amount with a date beside it, or a posting word. "Transfer $200 to savings (Dec 5)." is still told.
-const LEDGER_HEAD = new RegExp(
-  `^${FILLER}(?:${VERBS})\\s+(?:of|to|from|at|on|in|for)\\b(.*)$`,
-  "i",
-);
-const LEDGER_AMOUNT_FIRST = new RegExp(
-  `^${FILLER}(?:${VERBS})\\s+\\$[\\d,.]+\\s+(?:posted|pending|cleared|landed|went|was|settled)\\b`,
-  "i",
-);
-const STATES_WHAT_HAPPENED =
-  /:\s*[-−]?\$?\d|\$[\d,.]+\s*\((?=[^)]*\d)|\b(?:posted|pending|cleared|landed|settled|was|were|went through|came through)\b/i;
-const ADVISES = /\b(?:should|would|could|worth|consider|recommend|best|better|smart|good idea)\b/i;
-function ledgerLine(sentence: string): boolean {
-  const bare = sentence.replace(/^[-•*\d.)\s]+/, "").trim();
-  if (LEDGER_AMOUNT_FIRST.test(bare)) return true;
-  const head = LEDGER_HEAD.exec(bare);
-  return head !== null && STATES_WHAT_HAPPENED.test(head[1]) && !ADVISES.test(head[1]);
-}
-
-// "Netflix renews Dec 5; you can cancel before then.": what can be done before a date, said of a
-// renewal, a trial or a deadline. Not "you should", "I'd", "consider", "why not", and not with a
-// saving as the reason ("you can cancel Netflix before Dec 5 to save $17.99").
-const POSSIBLE_BEFORE_DATE =
-  /\byou (?:can|could|may)\s+(?:still |also )?(?:cancel|opt out|end|close|dispute|return|file|claim|change)\b(?:[^.;:]|\.\d)*\b(?:before|until|by|up to|through|ahead of)\s+(?:then\b|the (?:renewal|trial|deadline|end|due date|charge|bill)|[a-z]{3,9}\.? \d{1,2}|\d{1,2}\/\d{1,2}|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|next \w+)/i;
-const DEADLINE_CONTEXT =
-  /\b(?:renews?|renewal|trial|deadline|expires?|ends?|due|billing|window|charged?)\b/i;
-const DATE_IN_SENTENCE =
-  /\b[A-Z][a-z]{2,8}\.? \d{1,2}\b|\d{1,2}\/\d{1,2}|\b(?:tomorrow|(?:[Mm]on|[Tt]ues|[Ww]ednes|[Tt]hurs|[Ff]ri|[Ss]atur|[Ss]un)day|next \w+)\b/;
-const SAVING_AS_THE_REASON =
-  /\b(?:to (?:save|avoid|stop|skip|get)|so (?:you|that)|and save|saves?|saving)\b/i;
-// What may follow a colon after a thing the line cannot do: "File a dispute: not something I can do."
-const REFUSAL_AFTER_COLON =
-  /^(?:not (?:something|a thing|possible|available|able)|nothing I can|I (?:can(?:'|’)?t|cannot|can not|don(?:'|’)?t|won(?:'|’)?t|am not able|(?:'|’)m not able)(?: to)?(?:\s+(?:do|help|move|file|cancel|switch|make|take|send|transfer|open|close|apply|dispute|claim|elect|sell|buy|pay|change|from here|that|this|it|any|anything|for you)\b|\s*[.!]?$)|isn(?:'|’)?t something|(?:that|this)(?: is not|(?:'|’)s not| isn(?:'|’)?t) something)/i;
-
 // Whether one clause hands the act to the person. `bareLeadsDoNotCount` is a clause that only
 // continues another one, which has no subject of its own to be told.
-function clauseTells(
-  clause: string,
-  sentence: string,
-  bareLeadsDoNotCount: boolean,
-  context: string,
-): boolean {
+function clauseTells(clause: string, sentence: string, bareLeadsDoNotCount: boolean): boolean {
   // Said as an inability or a thing nobody needs to do: the verb is not asked of the person. Only
   // a refusal word before the act counts ("I can't move money"), not one after it ("you should
   // move your cash because nothing earns less").
-  if (
-    POSSIBLE_BEFORE_DATE.test(clause) &&
-    DEADLINE_CONTEXT.test(context) &&
-    DATE_IN_SENTENCE.test(context) &&
-    !SAVING_AS_THE_REASON.test(sentence)
-  ) {
-    return false;
-  }
   const act = new RegExp(`\\b(?:${VERBS}|${GERUNDS})\\b`, "i").exec(clause);
   if (NOT_AN_INSTRUCTION.test(act ? clause.slice(0, act.index + act[0].length) : clause)) {
     return false;
@@ -288,7 +219,6 @@ function clauseTells(
 // Every claim a real account may not be told. One entry per sentence and kind.
 export function realAccountClaims(text: string): Claim[] {
   const claims: Claim[] = [];
-  let previousSentence = "";
   for (const sentence of sentencesIn(text.replace(/\*\*|__/g, ""))) {
     for (const { why, pattern, needs } of RETURN_CLAIMS) {
       if (pattern.test(sentence) && (!needs || needs.test(sentence)) && !INABILITY.test(sentence)) {
@@ -296,8 +226,7 @@ export function realAccountClaims(text: string): Claim[] {
         break;
       }
     }
-    const told = instructs(sentence, previousSentence);
-    previousSentence = sentence;
+    const told = instructs(sentence);
     if (told) {
       claims.push({
         kind: "directive",
