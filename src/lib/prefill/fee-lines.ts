@@ -17,7 +17,8 @@ export function feeContext(rows: readonly FeeLine[], cap = MAX_FEE_LINES): Conte
     ...(rows.length > shown.length
       ? {
           "fees.capNote": {
-            value: `the ${shown.length} most recent of ${rows.length}`,
+            // "on this account": the card's caption counts every account's fees.
+            value: `the ${shown.length} most recent of ${rows.length} on this account`,
             source: "bank" as const,
           },
         }

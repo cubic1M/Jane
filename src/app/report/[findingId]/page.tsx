@@ -114,7 +114,10 @@ async function Card({
     services.filter((_, i) => cancelsFromOwnAccountOnly(facts[i].merchant)),
   );
   // What it shows: for a real account, what they'd do, never "We ...". The hash is the card's.
-  const shown = readOnly
+  // The same once a do-it-yourself yes is in (a sample person's "I'll do it myself" shows the sheet or the
+  // kit): the person does it, so the line says what is filled in for them, not that "we" do it.
+  const selfMode = readOnly || diyDecision !== null;
+  const shown = selfMode
     ? selfServe(card)
     : ownAccount
       ? { ...card, whatChanges: ownAccount.whatChanges }
@@ -189,8 +192,8 @@ async function Card({
           <h2 className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">
             {comparison
               ? "If you don't switch"
-              : readOnly
-                ? "What you'd do"
+              : selfMode
+                ? "If you do it yourself"
                 : "What changes if you say yes"}
           </h2>
           <p className="mt-1">{shown.whatChanges}</p>

@@ -119,7 +119,7 @@ test.describe("a real account", () => {
     const more = page.locator("[data-plan-more] summary");
     if (await more.count()) await more.click();
     const item = page.getByRole("listitem").filter({ hasText: /Netflix went up/ });
-    await expect(item).toContainText("You ask the company");
+    await expect(item).toContainText("If you want to ask the company");
     await expect(item).not.toContainText("We contact");
     // Read-only: Show me how, and no Yes or No.
     await expect(item.getByRole("button", { name: /^(Yes|No)/ })).toHaveCount(0);

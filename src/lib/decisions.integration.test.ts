@@ -307,7 +307,8 @@ describe.runIf(url)("decisions against a real database", () => {
 
     it("counts its savings once in saved-to-date, after it's marked done", async () => {
       const before = await savedToDate(userId, { client });
-      const { f, result } = await diy();
+      // Not bank fees: a request sent to the bank counts nothing (decisions-sent.integration.test.ts).
+      const { f, result } = await diy("price_increase");
       expect(await savedToDate(userId, { client })).toBe(before);
 
       await markDiyDone(userId, result.decisionId, { client });

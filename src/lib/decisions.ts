@@ -387,6 +387,12 @@ export async function undoPick(
 
 // "I did it" on a do-it-yourself decision. Marks the finding done; from then on its
 // savings count in saved-to-date, once (a second click changes nothing).
+//
+// A finding of bank fees is the exception: what the person did is send a request, and a request
+// sent is not money back. It records that it was sent (the decision's day, the finding done, the
+// audit line and the funnel event) and nothing else: no record of an expected saving
+// (suggestion_outcomes) and no figure in saved-to-date (src/lib/membership/service.ts leaves such a
+// decision out). Whether the fees come back is for a later check to say.
 export async function markDiyDone(
   userId: string,
   decisionId: string,
@@ -421,6 +427,12 @@ export async function markDiyDone(
     { decision_id: decision.id },
   );
   await track(userId, "diy_done", {});
-  // The verified savings record: watched from today for the transactions to show it.
+  // The verified savings record: watched from today for the transactions to show it. Not for bank
+  // fees: a request sent claims no saving.
+  const sentOnly = await db.findings.findFirst({
+    where: { id: decision.findingId, type: "bank_fees" },
+    select: { id: true },
+  });
+  if (sentOnly) return;
   await recordFindingDone(userId, decision.findingId, { client, now });
 }

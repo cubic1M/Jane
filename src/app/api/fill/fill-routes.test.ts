@@ -195,7 +195,7 @@ describe("the fill code never logs what a person typed", () => {
     "src/lib/prefill/event.ts",
     "src/lib/prefill/view.ts",
     "src/lib/prefill/load/sheet.ts",
-    "src/app/fill/[entry]/[ref]/page.tsx",
+    "src/app/fill/[entry]/[ref]/fill-body.tsx",
   ];
   // The arguments of every logger call in a source.
   const logCalls = (source: string) =>

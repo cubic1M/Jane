@@ -40,6 +40,7 @@ export type SheetView = {
   decisionId: string | null;
   doneOn: string | null;
   doneLabel: string;
+  doneWord: "sent" | "done";
   // Where the told answers of a tax sheet are changed.
   changeHref: string | null;
 };
@@ -92,6 +93,8 @@ export function viewOf(
     decisionId,
     doneOn,
     doneLabel: entry.about === "bank_account" ? "I sent it" : "I did it",
+    // A message to the bank that was sent: nothing to congratulate and nothing counted.
+    doneWord: entry.about === "bank_account" ? "sent" : "done",
     changeHref: tax ? "/taxes" : null,
   };
 }

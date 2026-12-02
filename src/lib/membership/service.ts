@@ -187,12 +187,16 @@ export async function savedItems(
       cents: actionWorthCents(a, estimateOf(a.decision.cardSnapshot)) ?? 0,
       yearly: a.refundCents === null,
     })),
-    ...diy.map((d) => ({
-      title: titleOf(d.cardSnapshot),
-      kind: "done_yourself" as const,
-      cents: estimateOf(d.cardSnapshot),
-      yearly: true,
-    })),
+    // A request sent to the bank (a bank-fees finding marked "I sent it") is not money back: it counts
+    // nothing here (src/lib/decisions.ts markDiyDone).
+    ...diy
+      .filter((d) => (d.cardSnapshot as Card)?.actionType !== "recover_bank_fees")
+      .map((d) => ({
+        title: titleOf(d.cardSnapshot),
+        kind: "done_yourself" as const,
+        cents: estimateOf(d.cardSnapshot),
+        yearly: true,
+      })),
     ...acted.map((o) => ({
       title: o.title,
       kind: "done_yourself" as const,

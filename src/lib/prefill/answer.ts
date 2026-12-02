@@ -126,7 +126,8 @@ export async function answerBlank(
     note: kept
       ? null
       : loaded.sample
-        ? "This is sample data, so nothing is saved."
+        ? // Said once, at the top of the sheet ("Sample data: nothing you type here is saved").
+          null
         : loaded.sensitive
           ? "Jane doesn't keep anything about this company, so it asks again next time."
           : "Used on this page only.",

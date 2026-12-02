@@ -341,19 +341,19 @@ describe("fill: fees", () => {
     expect(sheet.counts).toEqual({ filled: 5, total: 7, told: 1, bank: 4 });
   });
 
-  it("the cap says 'the 12 most recent of 14' and the total is the lines shown", () => {
+  it('the cap says "the 12 most recent of 14 on this account" and the total is the lines shown', () => {
     const fourteen = Array.from({ length: 14 }, (_, i) =>
       fee(`2026-10-${String(i + 1).padStart(2, "0")}`, 1000 + i * 100),
     );
     const context = feeContext(fourteen);
-    expect(context["fees.capNote"].value).toBe("the 12 most recent of 14");
+    expect(context["fees.capNote"].value).toBe("the 12 most recent of 14 on this account");
     expect(context["fees.shown"].value).toBe(12);
     // The two oldest are left out: 1000 + 1100.
     const all = fourteen.reduce((s, f) => s + f.cents, 0);
     expect(context["fees.total"].value).toBe(all - 2100);
     const sheet = fill(feeRefundRequest, marcus({ context: { ...harborContext(), ...context } }));
     const body = message(sheet).body;
-    expect(body).toContain("These are the 12 most recent of 14.");
+    expect(body).toContain("These are the 12 most recent of 14 on this account.");
     expect(body.match(/\$\d+\.\d\d, overdraft fee/g)).toHaveLength(12);
     expect(body).not.toContain("Oct 1, 2026");
     expect(body).not.toContain("Oct 2, 2026");

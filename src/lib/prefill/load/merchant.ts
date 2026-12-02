@@ -72,6 +72,29 @@ const signature = (name: string): string =>
     .join("")
     .replace(/[^a-z0-9]/g, "");
 
+// Whether a merchant name is one of these names, by the whole-name rule (generic words and
+// punctuation aside), not by one name being inside the other.
+export function isCompany(name: string, names: readonly string[]): boolean {
+  const wanted = signature(name);
+  return wanted !== "" && names.some((n) => signature(n) === wanted);
+}
+
+// Whether a directory row is this charge's company: the row's name (or key) is the charge's name by the
+// whole-name rule, or the steps file (which holds the company's names by the same rule) says the charge
+// is a company whose names include the row's. The row's own list of other names is not trusted: a row
+// can list a different product among them (the seed's YouTube Premium row lists "youtube tv").
+export function directoryRowIsCompany(
+  chargeKey: string,
+  row: { name: string; key: string },
+): boolean {
+  if (isCompany(chargeKey, [row.name, row.key])) return true;
+  const method = cancelMethodOf(chargeKey);
+  return method !== null && isCompany(row.name, [method.merchant, ...method.aliases]);
+}
+
+// A name that still reads like a statement line: a processor's star, or a store number.
+const statementLike = (name: string): boolean => /[*#]|\d{3,}/.test(name);
+
 // The company's own documented way to end it. The match is on the WHOLE name, by structure: the name
 // without its generic words must be one of the company's names. A name that adds anything more says
 // it is another product (YouTube TV is not YouTube Premium; an OpenAI API charge is not ChatGPT), so
@@ -104,10 +127,13 @@ export async function loadMerchantContext(
   if (!given) return empty;
   const normalized = normalizeMerchant(given);
   const key = normalized?.key ?? null;
-  // The name as a person writes it: a name that still reads like a statement line ("SQ *GYM 4821",
-  // with a processor's prefix and a store number) goes into an email's subject as the company's
-  // own name, and a name with a long number in it is never used as it is.
-  const name = normalized?.name && !hasTooManyDigits(normalized.name) ? normalized.name : given;
+  // The name the card shows (the evidence's own, "YouTube TV"), unless it still reads like a statement
+  // line ("SQ *GYM 4821": a processor's prefix, a store number), when the cleaned name stands in. A
+  // name with a long number in it is never used.
+  const name =
+    statementLike(given) && normalized?.name && !hasTooManyDigits(normalized.name)
+      ? normalized.name
+      : given;
   if (hasTooManyDigits(name)) return empty;
 
   const context: Context = { "merchant.name": { value: name, source: "bank" } };
@@ -150,7 +176,11 @@ export async function loadMerchantContext(
   const documented = validEmail(method?.email);
   if (documented) context["merchant.cancelEmail"] = { value: documented };
 
-  const { merchant: row } = await companyFacts(name, { client });
+  const { merchant: found } = await companyFacts(given, { client });
+  // A directory row reaches the sheet only when it IS this company, by the same whole-name rule as the
+  // steps (cancelMethodOf): the directory's loose match put YouTube Premium's page on a YouTube TV
+  // charge. Otherwise the sheet has no page and no reviewed email from the directory.
+  const row = found && key && directoryRowIsCompany(key, found) ? found : null;
   if (row?.cancelUrl) context["merchant.cancelUrl"] = { value: row.cancelUrl };
   // Only an address a person on the team has checked (reviewedAt); never the suggested one.
   const reviewed = row?.reviewedAt ? validEmail(row.supportEmail) : null;

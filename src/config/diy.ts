@@ -10,7 +10,8 @@ export type DiyKitConfig = {
   steps: string[];
   // An email to write, a call script to read, or neither (the steps are the whole kit).
   message: "email" | "call" | "none";
-  // What a yes means for a real account, in place of the card's "We ...": what they do.
+  // What the card says when the person does it themselves (a real account, or a do-it-yourself yes):
+  // a fact and an offer, never that Jane or "we" does it.
   summary: string;
 };
 
@@ -26,7 +27,7 @@ export const ANNUAL_FEE_KIT: DiyKitConfig = {
   ],
   message: "call",
   summary:
-    "You ask your card company to waive the annual fee or move you to a no-fee card: Jane gives you the steps and what to say.",
+    "If you want to ask your card company about the annual fee, Jane can fill in the steps and what to say.",
 };
 
 // Idle cash while a card charges interest: the title says so, so the steps can't only be about a
@@ -40,7 +41,7 @@ export const CARD_FIRST_KIT: DiyKitConfig = {
   ],
   message: "none",
   summary:
-    "You pay down the card charging interest from the extra cash, then save what's left: Jane gives you the steps.",
+    "If you want to pay down the card charging interest from the extra cash, Jane can fill in the steps.",
 };
 
 export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
@@ -52,7 +53,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Keep the confirmation email or number until the next billing date passes.",
     ],
     message: "email",
-    summary: "You cancel it yourself: Jane gives you the steps and a cancellation email to copy.",
+    summary: "If you want to end it, Jane can fill in the steps and a cancellation email.",
   },
   fight_price_increase: {
     link: "support",
@@ -63,7 +64,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "email",
     summary:
-      "You ask the company for your old price or a cheaper plan: Jane gives you the steps and an email to copy.",
+      "If you want to ask the company for your old price or a cheaper plan, Jane can fill in the steps and an email.",
   },
   request_refund: {
     link: "support",
@@ -73,7 +74,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "email",
     summary:
-      "You ask the company for your money back: Jane gives you the steps and an email to copy.",
+      "If you want to ask the company for your money back, Jane can fill in the steps and an email.",
   },
   recover_bank_fees: {
     link: "support",
@@ -84,7 +85,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "email",
     summary:
-      "You ask your bank or card company to refund these fees: Jane gives you the steps and what to say.",
+      "If you want to ask your bank to review these fees, Jane can fill in the steps and a message.",
   },
   negotiate_bill: {
     link: "support",
@@ -95,7 +96,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "call",
     summary:
-      "You call the company and ask for a lower rate or a cheaper plan: Jane gives you the steps and a call script.",
+      "If you want to ask the company for a lower rate or a cheaper plan, Jane can fill in the steps and a call script.",
   },
   card_interest: {
     link: "support",
@@ -106,7 +107,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "call",
     summary:
-      "You ask your card company for a lower rate: Jane gives you the steps and a call script.",
+      "If you want to ask your card company for a lower rate, Jane can fill in the steps and a call script.",
   },
   move_idle_cash: {
     link: "support",
@@ -117,7 +118,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "none",
     summary:
-      "You open a high-yield savings account and move the extra cash yourself: Jane gives you the steps.",
+      "If you want to look at a high-yield savings account for the extra cash, Jane can fill in the steps.",
   },
   insurance_reshop: {
     link: "support",
@@ -128,7 +129,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "none",
     summary:
-      "You compare quotes for the same coverage and keep your current policy until a new one starts: Jane gives you the steps.",
+      "If you want to compare quotes for the same coverage, Jane can fill in the steps; you keep your current policy until a new one starts.",
   },
   review_cash_flow: {
     link: "support",
@@ -139,6 +140,6 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
     ],
     message: "none",
     summary:
-      "You ask your billers to move due dates to after your payday: Jane gives you the steps.",
+      "If you want to ask your billers to move due dates to after your payday, Jane can fill in the steps.",
   },
 };
