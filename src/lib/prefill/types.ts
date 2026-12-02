@@ -32,6 +32,9 @@ export type Blank = {
   // Never filled from anything and never stored (a Social Security number): the person types it
   // themself, in their own copy.
   neverStore?: boolean;
+  // Asked and counted only while this holds (a company's own support email is not asked for a charge
+  // that looks billed through an app store, where the company does not end it).
+  when?: Cond;
   ask?: {
     question: string;
     type: "choice" | "name" | "email";
@@ -50,8 +53,10 @@ export type Line = { text: string; needs?: string[]; when?: Cond; tight?: boolea
 export type Part =
   | { kind: "link"; label: string; from: string; when?: Cond }
   // The only place a sentence may start with a verb (shown after the person's own Yes).
+  // `lines` may be empty: the frame alone is then a hedged statement (an app-store charge: "Apple, not
+  // the company, ends it").
   | { kind: "steps"; frame: string; sourceFrom?: string; when?: Cond; lines: string[] }
-  | { kind: "message"; to?: string; subject: string; lines: Line[] }
+  | { kind: "message"; to?: string; subject: string; lines: Line[]; when?: Cond }
   | { kind: "papers"; title: string; note?: string }
   | { kind: "told"; title: string; note?: string; keys: TaxFactKey[] }
   | {

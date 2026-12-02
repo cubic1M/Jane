@@ -25,6 +25,10 @@ import { comparisonFor } from "@/lib/compare";
 import { BestOption } from "./best-option";
 import { DecisionButtons } from "./decision-buttons";
 import { DiyKit } from "./diy-kit";
+import { FillSheet } from "@/components/fill-sheet";
+import { log } from "@/lib/log";
+import { entryFor } from "@/lib/prefill/entry-for";
+import { sheetForPage } from "@/lib/prefill/view";
 import { conciergeMode } from "@/lib/concierge-mode";
 import { savingsLine } from "@/lib/savings-text";
 import { policyForMerchant, policyLines } from "@/lib/documents/dates";
@@ -134,6 +138,17 @@ async function Card({
     hasKit(card.actionType) && (open || diyDecision)
       ? buildKit(card.actionType, finding, company?.merchant ?? null)
       : null;
+  // The fill sheet where the do-it-yourself kit is (behind PREFILL_SHEET: off for real accounts, on
+  // for sample data): an entry for this kind of finding, opened after the person's own Yes. With none,
+  // or when it is off, the kit stays as it was; a failed read says so and the kit is still there.
+  const entry = entryFor(card);
+  const sheet = diyDecision
+    ? await sheetForPage(user.id, entry?.id ?? null, finding.id, {}, (error) =>
+        log.error("Opening a fill sheet failed", {
+          name: error instanceof Error ? error.name : "unknown",
+        }),
+      )
+    : null;
 
   return (
     <>
@@ -262,19 +277,36 @@ async function Card({
             // The title asks a question, so the buttons answer it.
             {...(onlyItsPrice ? { showLabel: "Yes, show me how", noLabel: "No, it isn't" } : {})}
           />
+        ) : diyDecision && sheet?.state === "ok" ? (
+          <>
+            {switchLink && (
+              <a
+                href={switchLink.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center self-start font-medium underline underline-offset-2 hover:no-underline"
+              >
+                {switchLink.label} ↗
+              </a>
+            )}
+            <FillSheet result={sheet} />
+          </>
         ) : diyDecision && kit ? (
-          <DiyKit
-            kit={kit}
-            switchLink={switchLink}
-            usually={outcome?.medianMinutes ?? null}
-            decisionId={diyDecision.id}
-            // The person's own day (debugger 11-15: UTC's read tomorrow in a US evening).
-            doneOn={
-              diyDecision.diyDoneAt
-                ? localDate(diyDecision.diyDoneAt, await timezoneOf(user.id))
-                : null
-            }
-          />
+          <>
+            {sheet?.state === "failed" && <FillSheet result={sheet} />}
+            <DiyKit
+              kit={kit}
+              switchLink={switchLink}
+              usually={outcome?.medianMinutes ?? null}
+              decisionId={diyDecision.id}
+              // The person's own day (debugger 11-15: UTC's read tomorrow in a US evening).
+              doneOn={
+                diyDecision.diyDoneAt
+                  ? localDate(diyDecision.diyDoneAt, await timezoneOf(user.id))
+                  : null
+              }
+            />
+          </>
         ) : (
           <p className="rounded-xl bg-zinc-100 p-4 dark:bg-zinc-900">
             {answer

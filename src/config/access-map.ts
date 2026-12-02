@@ -231,6 +231,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/debt/page.tsx": "signed-in",
   "src/app/documents/page.tsx": "signed-in",
   "src/app/figures/[id]/page.tsx": "signed-in",
+  "src/app/fill/[entry]/[ref]/page.tsx": "signed-in",
   "src/app/goals/page.tsx": "signed-in",
   "src/app/goodbye/page.tsx": public_("Shown after an account is deleted: nothing of anyone's."),
   "src/app/home/page.tsx": "signed-in",

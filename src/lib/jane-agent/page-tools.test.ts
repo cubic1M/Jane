@@ -16,6 +16,8 @@ const NOT_ASKABLE = new Set([
   "admin",
   "api",
   "favicon.ico",
+  // A sheet opened from a card ("I'll do it myself"): its words are the card's, so nothing new to ask.
+  "fill",
   "goodbye",
   "icons",
   "join",

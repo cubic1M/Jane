@@ -76,6 +76,7 @@ const condPaths = (cond: Cond | undefined): string[] => {
   return cond.all.flatMap(condPaths);
 };
 const contextPathsOf = (entry: Entry): string[] => [
+  ...entry.blanks.flatMap((b) => condPaths(b.when)),
   ...entry.blanks.flatMap((b) => b.fill.flatMap((f) => (f.from === "context" ? [f.path] : []))),
   ...entry.parts.flatMap((part: Part) => [
     ...("when" in part ? condPaths(part.when) : []),

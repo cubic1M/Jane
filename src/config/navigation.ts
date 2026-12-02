@@ -97,7 +97,7 @@ export const TABS: readonly Tab[] = [
     key: "jane",
     label: "What Jane did",
     href: "/jane",
-    paths: ["/jane", "/plan", "/report", "/actions", "/saved", "/close", "/profile"],
+    paths: ["/jane", "/plan", "/report", "/fill", "/actions", "/saved", "/close", "/profile"],
   },
 ];
 
