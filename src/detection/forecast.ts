@@ -28,7 +28,8 @@ import {
   type Stream,
 } from "./streams";
 import type { DetectionAccount, DetectionInput, DetectionTransaction } from "./types";
-import { addDays, daysBetween, monthsBetweenLines } from "./units";
+import { addMonths } from "@/lib/dates";
+import { addDays, dayOfMonth, daysBetween, monthsBetweenLines } from "./units";
 
 // Upcoming bills and income, and a day-by-day balance forecast for checking accounts.
 // Pure: built from the same recurring streams the detection rules use.
@@ -463,6 +464,30 @@ export function comingUpBills(input: DetectionInput, days: number): Expected[] {
   );
   return [...regular, ...rare].sort(
     (a, b) => a.date.localeCompare(b.date) || a.merchant.localeCompare(b.merchant),
+  );
+}
+
+// The day a month ahead ends, not included: Dec 1 runs to Dec 31 (a bill on Jan 1 is next month's), Jan 31 to
+// Feb 28 or 29, a day a shorter month lacks taking the whole of that month. A bill monthly on any one day falls
+// in it once, so a rent due on both the 1sts is counted once (walker 12-02: $3,320.49 for Dec 1 to Jan 1, the real
+// month $1,920.49).
+export function monthAheadEnd(asOf: string): string {
+  const end = addMonths(asOf, 1);
+  return dayOfMonth(asOf) > dayOfMonth(end) ? addDays(end, 1) : end;
+}
+
+// What Coming up (/bills) lists for the next month, and the low balance card and the chat count: the bills that
+// fall from today up to, not including, the same day next month. A weekly bill is counted as many times as it falls
+// in it; the forecast's balance line still looks FORECAST_DAYS ahead, to the same date next month included.
+export function billsNextMonth(input: DetectionInput): Expected[] {
+  const end = monthAheadEnd(input.asOf);
+  const rows = comingUpBills(input, FORECAST_DAYS).filter((b) => b.date < end);
+  // From the 29th to the 31st the month runs through the last day of a shorter next month, and a bill on the
+  // 31st lands on both (today and that last day): it is one bill in the month, so today's is the one kept.
+  const last = addMonths(input.asOf, 1);
+  if (dayOfMonth(input.asOf) <= dayOfMonth(last)) return rows;
+  return rows.filter(
+    (b) => b.date !== last || !rows.some((o) => o.merchant === b.merchant && o.date === input.asOf),
   );
 }
 

@@ -5,7 +5,7 @@ import { accountCopies, copiesAndKeepers, withoutCopies } from "@/lib/account-co
 import { areaOfCapability } from "@/config/areas";
 import { BUDGET_SUGGESTION_MONTHS } from "@/config/budgets";
 import { FORECAST_DAYS, LOW_BALANCE_CUSHION_CENTS } from "@/config/detection";
-import { addDays, forecastAccounts, comingUpBills } from "@/detection/forecast";
+import { addDays, forecastAccounts, billsNextMonth } from "@/detection/forecast";
 import { loadDetectionInput } from "@/detection/input";
 import { recurringCharges } from "@/detection/subscriptions";
 import { recurringMarks, type RepeatMark } from "@/lib/recurring-marks";
@@ -221,7 +221,7 @@ export async function loadMoneyArea(
         lowCents: f.lowest.balanceCents,
         date: f.lowest.date,
       })),
-    bills: comingUpBills(input, FORECAST_DAYS).map((b) => ({
+    bills: billsNextMonth(input).map((b) => ({
       merchant: b.merchant,
       date: b.date,
       amountCents: b.amountCents,

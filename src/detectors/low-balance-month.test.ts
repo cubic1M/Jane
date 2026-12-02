@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FORECAST_DAYS } from "@/config/detection";
 import { DETECTORS } from "@/detectors";
 import { detectionInputOf } from "@/detectors/recurring-source";
-import { comingUpBills } from "@/detection/forecast";
+import { billsNextMonth } from "@/detection/forecast";
 import { buildProfile, type ProfileInput } from "@/profile/build";
 import { SAMPLE_TODAY } from "@/profile/sample";
 import { account, built, line, monthly } from "@/traps/__fixtures__/built";
@@ -36,7 +35,7 @@ const person = (cashCents: number) =>
 describe("the low balance card's month of bills is Coming up's", () => {
   it("counts a weekly bill as many times as it falls in the month: $1,440.00 by hand", () => {
     const data = person(50_000);
-    const listed = comingUpBills(detectionInputOf(data), FORECAST_DAYS);
+    const listed = billsNextMonth(detectionInputOf(data));
     expect(SAMPLE_TODAY).toBe("2026-10-17");
     expect(
       listed.filter((b) => b.merchant.includes("WEEKLY CLEANER") || /cleaner/i.test(b.merchant)),
@@ -69,7 +68,7 @@ describe("the low balance card's month of bills is Coming up's", () => {
         // The person's own day is the data's today, whatever the clock says.
         const base = person(50_000);
         const data = { ...base, today };
-        const listed = comingUpBills(detectionInputOf(data), FORECAST_DAYS).reduce(
+        const listed = billsNextMonth(detectionInputOf(data)).reduce(
           (n, b) => n + b.amountCents,
           0,
         );

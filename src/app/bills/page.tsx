@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { FORECAST_DAYS, LOW_BALANCE_CUSHION_CENTS } from "@/config/detection";
 import { loadDetectionInput } from "@/detection/input";
-import { comingUpBills, forecastAccounts, otherMoneyIn, unevenPay } from "@/detection/forecast";
+import { billsNextMonth, forecastAccounts, otherMoneyIn, unevenPay } from "@/detection/forecast";
 import { formatCents } from "@/lib/money";
 import { requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/empty-state";
@@ -25,7 +25,7 @@ async function Bills() {
   const user = await requireUser();
   const input = await loadDetectionInput(user.id);
   if (input.accounts.length === 0) redirect("/connect");
-  const bills = comingUpBills(input, FORECAST_DAYS);
+  const bills = billsNextMonth(input);
   const forecasts = forecastAccounts(input, FORECAST_DAYS);
   const byDate = Map.groupBy(bills, (b) => b.date);
   const cards = await offeredCardsOpening(user.id, "/bills");

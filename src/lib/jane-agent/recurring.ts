@@ -1,6 +1,6 @@
 import { FORECAST_DAYS } from "@/config/detection";
 import { loadDetectionInput } from "@/detection/input";
-import { comingUpBills } from "@/detection/forecast";
+import { billsNextMonth } from "@/detection/forecast";
 import { nextPayday } from "@/detection/paydays";
 import { billsAheadOf } from "@/detectors/recurring-source";
 import type { BillsAhead, RecurringRow } from "@/profile/build";
@@ -52,7 +52,7 @@ export async function loadRecurring(
       openFindingId: findingFor.get(r.key) ?? null,
     })),
     nextIncome,
-    billsAhead: billsAheadOf(comingUpBills(input, FORECAST_DAYS)),
+    billsAhead: billsAheadOf(billsNextMonth(input)),
   };
 }
 
