@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { categorizeByRules } from "@/categorize/rules";
 import {
   BANK_REFUNDS,
+  INTEREST_FIRST_GIVES_BACK,
+  INTEREST_ONLY,
   SHOP_BY_CATEGORY,
   SHOP_REFUNDS,
 } from "@/traps/__fixtures__/fee-credit-lines-5";
@@ -39,17 +41,25 @@ const credit = (description: string, cents: number, pfc: string | null): FeeTx =
 const left = (txs: FeeTx[]) => allocateFeeCredits(txs).map((r) => r.leftCents);
 
 describe("a bank's refund cancels its fee, whatever bank, credit union or card product it names", () => {
+  // The walker's four modes: the credit filed by rules, as other bank fees or with no category, and the fee filed
+  // as the rules file it or as other bank fees.
+  const FEE_MODES = [
+    { name: "fee by rules", pfc: null },
+    { name: "fee filed as other bank fees", pfc: "BANK_FEES_OTHER_BANK_FEES" },
+  ] as const;
   for (const [feeText, feeCents, creditText] of BANK_REFUNDS) {
-    SOURCES.forEach((source) => {
-      it(`${feeText} $${feeCents / 100} and "${creditText}" (${source.name})`, () => {
-        const txs = [
-          fee(feeText, feeCents),
-          credit(creditText, feeCents, source.pfc(creditText, -feeCents)),
-        ];
-        expect(left(txs)).toEqual([0]);
-        expect(bankFeesYear(txs, 3)).toBeNull();
-      });
-    });
+    for (const source of SOURCES) {
+      for (const mode of FEE_MODES) {
+        it(`${feeText} $${feeCents / 100} and "${creditText}" (${source.name}, ${mode.name})`, () => {
+          const txs = [
+            fee(feeText, feeCents, mode.pfc ? { pfc: mode.pfc } : {}),
+            credit(creditText, feeCents, source.pfc(creditText, -feeCents)),
+          ];
+          expect(left(txs)).toEqual([0]);
+          expect(bankFeesYear(txs, 3)).toBeNull();
+        });
+      }
+    }
   }
 });
 
@@ -90,12 +100,18 @@ describe("interest and a fee in one line", () => {
     for (const source of SOURCES) {
       const give = (text: string, cents = 3_900) =>
         left([fee("LATE FEE", 3_900), credit(text, cents, source.pfc(text, -cents))]);
+      for (const text of INTEREST_FIRST_GIVES_BACK)
+        expect(give(text), `${text} (${source.name})`).toEqual([0]);
+      for (const text of INTEREST_ONLY)
+        expect(give(text), `${text} (${source.name})`).toEqual([3_900]);
       expect(give("INTEREST AND LATE FEE REVERSAL"), source.name).toEqual([0]);
       expect(give("INTEREST & LATE FEE REVERSAL")).toEqual([0]);
       expect(give("LATE FEE AND INTEREST REVERSAL")).toEqual([0]);
       expect(give("LATE FEE/INTEREST ADJUSTMENT")).toEqual([0]);
       expect(give("INTEREST ON LATE FEE REFUND")).toEqual([3_900]);
       expect(give("INTEREST CHARGE REVERSAL")).toEqual([3_900]);
+      expect(give("INTEREST CHARGE AND LATE FEE REVERSAL")).toEqual([0]);
+      expect(give("INTEREST AND FINANCE CHARGE ON LATE FEE REFUND")).toEqual([3_900]);
       expect(give("RETURNED CHECK FEE REFUND")).toEqual([3_900]);
     }
   });

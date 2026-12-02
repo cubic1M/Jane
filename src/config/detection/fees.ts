@@ -75,6 +75,7 @@ export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
   "courtesy",
   "account",
   "checking",
+  "banking",
   "savings",
   "card",
   "wire",

@@ -483,6 +483,22 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
         null,
       ),
     ),
+    // The walker's on-screen people (d3vfwf, d3vfcust): two $12 service fees, each refunded four days later.
+    ...["WF MONTHLY SERVICE FEE REFUND", "CUSTOMER SERVICE FEE REFUND"].map((w) =>
+      person(
+        `Two $12 monthly service fees, each refunded four days later by "${w}"`,
+        "no fee paid: no fee card and no bank fees on the fee list",
+        source,
+        null,
+        [
+          { description: "MONTHLY SERVICE FEE", daysAgo: 60, cents: 1_200, on: "checking" },
+          { description: w, daysAgo: 56, cents: -1_200, on: "checking" },
+          { description: "MONTHLY SERVICE FEE", daysAgo: 29, cents: 1_200, on: "checking" },
+          { description: w, daysAgo: 25, cents: -1_200, on: "checking" },
+        ],
+        null,
+      ),
+    ),
     person(
       'A late fee and "INTEREST ON LATE FEE REFUND"',
       "interest named first refunds the interest alone: the late fee stays",

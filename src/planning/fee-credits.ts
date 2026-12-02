@@ -48,7 +48,7 @@ export const specificFeeKind = (pfc: string | null | undefined): string | null =
 // interest is an interest credit.
 const INTEREST_KIND = "BANK_FEES_INTEREST_CHARGE";
 function kindOfLine(line: FeeCreditLine): string | null {
-  const description = line.description ?? "";
+  const description = withoutJoinedInterest(line.description ?? "");
   const kind =
     specificFeeKind(line.pfc) ??
     FEE_WORD_KINDS.find(([words]) => words.test(description))?.[1] ??
@@ -63,13 +63,9 @@ function hardFeeNamed(description: string): string | null {
     if (!FEE_NOUNS.has(words[i]!)) continue;
     // "Overdraft interest charge" is interest on an overdraft, not an overdraft fee.
     if (words[i - 1] === "interest" || words[i - 1] === "finance") continue;
-    // Interest named first governs the fee after it ("INTEREST ON LATE FEE REFUND" refunds interest), unless
-    // the two are joined by "and" ("INTEREST AND LATE FEE REVERSAL", "LATE FEE AND INTEREST REVERSAL": both).
-    if (
-      words.slice(0, i).some((w) => w === "interest" || w === "finance") &&
-      !JOINED.test(description)
-    )
-      continue;
+    // Interest named first governs the fee after it: "INTEREST ON LATE FEE REFUND" refunds interest. (Interest
+    // joined to the fee by "and" was taken out of the line already: withoutJoinedInterest.)
+    if (words.slice(0, i).some((w) => w === "interest" || w === "finance")) continue;
     const phrase = words.slice(Math.max(0, i - 2), i + 1).join(" ");
     const hit = FEE_WORD_KINDS.find(
       ([pattern, kind]) =>
@@ -79,13 +75,17 @@ function hardFeeNamed(description: string): string | null {
   }
   return null;
 }
-const JOINED =
-  /\b(?:interest|finance(?: charges?)?)\s*(?:and|&|\/|\+|,)\s*(?:\w+\s+){0,2}(?:fee|charge)/i;
+// Interest joined to a fee by "and" ("LATE FEE AND INTEREST REVERSAL", "INTEREST AND LATE FEE REVERSAL",
+// "INTEREST & FEES REVERSED", "FINANCE CHARGE AND LATE FEE REFUND") is taken out: the line gives the fee back
+// as well, and reads as the fee's words alone. Interest named alone, or first with "on", stays interest.
+const JOINED_INTEREST =
+  /\b(?:interest|finance)(?: charges?)?\s*(?:and|&|\/|\+|,)\s*(?!interest|finance)|\s*(?:and|&|\/|\+|,)\s*(?:interest|finance)(?: charges?)?\b/gi;
+const withoutJoinedInterest = (text: string): string => text.replace(JOINED_INTEREST, " ");
 const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
 
 // The words of a line, lower case, a deposit's own "ACH CREDIT" / "WIRE CREDIT" left out.
 const wordsOf = (text: string): string[] =>
-  text
+  withoutJoinedInterest(text)
     .toLowerCase()
     .replace(INCOME_CREDIT_PHRASES, " ")
     .replace(/[^a-z0-9]+/g, " ")
