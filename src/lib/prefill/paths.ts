@@ -39,6 +39,10 @@ export const CONTEXT_PATHS: Record<Entry["about"], Record<string, PathSpec>> = {
     "merchant.supportEmail": { type: "text", origin: "reference" },
     // apple | google | direct, guessed from the charge's descriptor.
     "merchant.billedVia": { type: "text", origin: "guess" },
+    // The app store's own steps and its help page with the day it was read: only for a charge that
+    // looks billed through that store (cancel-methods.ts APP_STORE_STEPS).
+    "merchant.storeSteps": { type: "list", origin: "reference" },
+    "merchant.storeSource": { type: "text", origin: "reference" },
     "stream.lastCharge": { type: "date", origin: "bank" },
     "stream.lastAmount": { type: "money", origin: "bank" },
   },

@@ -6,6 +6,7 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 // A counting stand-in: what the loaders hand to analytics is checked, and nothing goes out.
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
+import { APP_STORE_STEPS } from "@/config/cancel-methods";
 import { CONTEXT_PATHS } from "@/lib/prefill/paths";
 import { track } from "@/lib/analytics";
 import { log } from "@/lib/log";
@@ -189,6 +190,21 @@ describe.runIf(url)("the prefill loaders", () => {
       expect(JSON.stringify(found)).not.toContain("help@unreviewedco");
     });
 
+    it("shows a directory cancel page without waiting for a review, as the kit does today (the founder's decision)", async () => {
+      await ownMerchant({
+        key: "cancelurlco",
+        name: "Cancelurlco",
+        cancelUrl: "https://www.cancelurlco.example/cancel",
+      });
+      const found = await loadMerchantContext(
+        { type: "subscription_review", evidence: { ...equinox(), merchant: "Cancelurlco" } },
+        { client },
+      );
+      expect(found.context["merchant.cancelUrl"]).toEqual({
+        value: "https://www.cancelurlco.example/cancel",
+      });
+    });
+
     it("leaves out steps it cannot name a source for, and a company it does not know", async () => {
       const found = await loadMerchantContext(
         {
@@ -221,6 +237,27 @@ describe.runIf(url)("the prefill loaders", () => {
       );
       expect(found.context["merchant.billedVia"]).toEqual({ value: "apple" });
       expect(JSON.stringify(found)).not.toContain(SECRET);
+      // The store's own steps and where they were read, from the config, not from memory.
+      expect(found.context["merchant.storeSteps"]?.value).toEqual([...APP_STORE_STEPS.apple.steps]);
+      expect(found.context["merchant.storeSource"]?.value).toBe(
+        "Apple's help page, https://support.apple.com/en-us/118428, read Dec 2, 2026",
+      );
+    });
+
+    it("gives a direct charge no store steps, and a Google Play charge Google's", async () => {
+      const direct = await loadMerchantContext(
+        { type: "subscription_review", evidence: equinox() },
+        { client },
+      );
+      expect(direct.context["merchant.storeSteps"]).toBeUndefined();
+      const google = await loadMerchantContext(
+        { type: "subscription_review", evidence: equinox("GOOGLE *NETFLIX") },
+        { client },
+      );
+      expect(google.context["merchant.billedVia"]).toEqual({ value: "google" });
+      expect(google.context["merchant.storeSteps"]?.value).toEqual([
+        ...APP_STORE_STEPS.google.steps,
+      ]);
     });
   });
 
@@ -457,6 +494,45 @@ describe.runIf(url)("the prefill loaders", () => {
       expect(await client.recordFact.count({ where: { userId } })).toBe(0);
     });
 
+    it("writes a statement-like company name as the company's own name, in the subject and the body", async () => {
+      const userId = await person();
+      const f = await finding(userId, "subscription_review", {
+        ...equinox(),
+        merchant: "SQ *GYM 4821",
+      });
+      const loaded = await open(userId, "cancel-subscription-email", f.id);
+      const message = loaded!.sheet.parts.find((p) => p.kind === "message");
+      if (message?.kind !== "message") throw new Error("no message");
+      for (const text of [message.subject, message.body, loaded!.sheet.text]) {
+        expect(text).not.toMatch(/SQ|\*|4821/);
+      }
+      expect(message.subject).toMatch(/Please cancel my .*Gym.* subscription/);
+    });
+
+    it("is a sample person only when every bank is the demo bank: one demo and one real is real", async () => {
+      const item = (userId: string, demo: boolean) =>
+        client.plaidItem.create({
+          data: {
+            userId,
+            plaidItemId: `${demo ? "demo-" : "item-"}${crypto.randomUUID()}`,
+            accessTokenEncrypted: "x",
+          },
+        });
+      const kinds: [string, boolean[], boolean][] = [
+        ["only the demo bank", [true], true],
+        ["a demo bank and a real one", [true, false], false],
+        ["a real bank", [false], false],
+      ];
+      for (const [, banks, sample] of kinds) {
+        const userId = await person();
+        for (const demo of banks) await item(userId, demo);
+        const f = await finding(userId, "subscription_review", equinox());
+        const loaded = await open(userId, "cancel-subscription-email", f.id);
+        expect(loaded?.sample).toBe(sample);
+        expect(loaded?.canStore).toBe(!sample);
+      }
+    });
+
     it("builds a sample person's sheet from their sample data and reads no record", async () => {
       const userId = await person(`trial_${crypto.randomUUID().replace(/-/g, "")}`);
       const f = await finding(userId, "subscription_review", equinox());
@@ -497,7 +573,8 @@ describe.runIf(url)("the prefill loaders", () => {
   describe("the registry", () => {
     // Paths a loader may leave out, and why: they come from a list Jane does not have for every
     // company, or from facts that only some people have.
-    const OPTIONAL_MERCHANT = new Set<string>();
+    // Only for a charge that looks billed through an app store (checked in the merchant loader tests).
+    const OPTIONAL_MERCHANT = new Set(["merchant.storeSteps", "merchant.storeSource"]);
     const OPTIONAL_BANK = new Set<string>();
     const OPTIONAL_TAX = new Set<string>();
 

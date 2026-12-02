@@ -94,16 +94,38 @@ export const cancelSubscriptionEmail: Entry = {
       from: "merchant.cancelUrl",
       when: BILLED_DIRECT,
     },
+    // An app-store charge: the store's own steps with their source when Jane holds them, else only
+    // the hedged line (never steps from memory).
     {
       kind: "steps",
-      when: { eq: ["merchant.billedVia", "apple"] },
+      when: { all: [{ eq: ["merchant.billedVia", "apple"] }, { has: "merchant.storeSteps" }] },
+      frame:
+        "This charge looks like it is billed through Apple, not by {merchant}. If so, Apple says it is managed here:",
+      sourceFrom: "merchant.storeSource",
+      lines: ["{merchant.storeSteps}"],
+    },
+    {
+      kind: "steps",
+      when: {
+        all: [{ eq: ["merchant.billedVia", "apple"] }, { not: { has: "merchant.storeSteps" } }],
+      },
       frame:
         "This charge looks like it is billed through Apple, not by {merchant}. If so, Apple ends it, and a message to {merchant} may not.",
       lines: [],
     },
     {
       kind: "steps",
-      when: { eq: ["merchant.billedVia", "google"] },
+      when: { all: [{ eq: ["merchant.billedVia", "google"] }, { has: "merchant.storeSteps" }] },
+      frame:
+        "This charge looks like it is billed through Google Play, not by {merchant}. If so, Google says it is managed here:",
+      sourceFrom: "merchant.storeSource",
+      lines: ["{merchant.storeSteps}"],
+    },
+    {
+      kind: "steps",
+      when: {
+        all: [{ eq: ["merchant.billedVia", "google"] }, { not: { has: "merchant.storeSteps" } }],
+      },
       frame:
         "This charge looks like it is billed through Google Play, not by {merchant}. If so, Google ends it, and a message to {merchant} may not.",
       lines: [],
