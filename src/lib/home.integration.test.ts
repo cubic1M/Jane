@@ -136,6 +136,7 @@ describe.runIf(url)("home summary against a real database", () => {
         daysLeft: 31,
         href: "/bills",
         kind: "bill",
+        bill: true,
       },
     ]);
     expect(home?.lastUpdated).toBeInstanceOf(Date);
