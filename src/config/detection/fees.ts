@@ -152,6 +152,10 @@ export const MERCHANT_PRIMARIES: readonly string[] = [
   "HOME_IMPROVEMENT",
   "MEDICAL",
 ];
+// Kinds of fee only a bank or a card company charges: a card's annual fee and a paper statement fee. No shop has
+// one, so the payee question is never asked of a credit of these kinds ("DELTA SKYMILES ANNUAL FEE REFUND" is the
+// card's, though Delta is a name Jane knows), and such a credit cancels only a fee of its own kind or of no kind.
+export const BANK_ONLY_KINDS: readonly string[] = ["annual", "paper statement"];
 export const FEE_PREFIX_BANK_WORDS: ReadonlySet<string> = new Set([
   "debit",
   "deposit",

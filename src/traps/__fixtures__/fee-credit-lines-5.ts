@@ -87,6 +87,36 @@ export const BANK_REFUNDS: readonly Line5[] = [
   [SERVICE, 1_200, "RELATIONSHIP SERVICE FEE REFUND"],
 ];
 
+// Co-branded cards: the words in front of the card's annual fee are a shop, an airline or a hotel Jane knows, and the fee
+// line itself ("ANNUAL FEE", "ANNUAL MEMBERSHIP FEE") does not carry the product name. The card company's refund
+// of its own annual fee gives it back.
+export const COBRAND: readonly string[] = [
+  "DELTA SKYMILES ANNUAL FEE REFUND",
+  "SOUTHWEST RAPID REWARDS ANNUAL FEE REFUND",
+  "UNITED EXPLORER ANNUAL FEE CREDIT",
+  "MARRIOTT BONVOY ANNUAL FEE REFUND",
+  "HILTON HONORS ANNUAL FEE REVERSAL",
+  "AMAZON PRIME VISA ANNUAL FEE REFUND",
+  "COSTCO ANYWHERE VISA ANNUAL FEE REFUND",
+  "DISNEY VISA ANNUAL FEE REFUND",
+  "JETBLUE PLUS ANNUAL FEE REFUND",
+  "UBER VISA ANNUAL FEE CREDIT",
+  "STARBUCKS REWARDS VISA ANNUAL FEE REFUND",
+  "AMERICAN AIRLINES AADVANTAGE ANNUAL FEE REFUND",
+  "TARGET REDCARD ANNUAL FEE REFUND",
+  "TARGET CIRCLE CARD ANNUAL FEE REFUND",
+  "ALASKA AIRLINES VISA ANNUAL FEE REFUND",
+  "SPIRIT AIRLINES MASTERCARD ANNUAL FEE REFUND",
+  "HYATT WORLD OF HYATT ANNUAL FEE REFUND",
+  "IHG REWARDS ANNUAL FEE REFUND",
+  "SAFEWAY MASTERCARD ANNUAL FEE REFUND",
+  "UBER EATS VISA ANNUAL FEE REFUND",
+  "LYFT PINK VISA ANNUAL FEE REFUND",
+  "CHEVRON TEXACO CARD ANNUAL FEE REFUND",
+  "AMAZON ANNUAL MEMBERSHIP FEE REFUND CARD",
+  "VERIZON VISA ANNUAL FEE REFUND",
+];
+
 // Interest named first, with a bank fee: the line gives the late fee back too.
 export const INTEREST_FIRST_GIVES_BACK: readonly string[] = [
   "INTEREST AND LATE FEE REVERSAL",
@@ -106,6 +136,14 @@ export const INTEREST_ONLY: readonly string[] = [
   "INTEREST ADJUSTMENT",
   "INTEREST REFUND",
   "INTEREST AND FINANCE CHARGE ON LATE FEE REFUND",
+];
+
+// A shop's own annual plan refunded ("NETFLIX ANNUAL FEE REFUND"): it cancels no service fee, and no hard fee. Against a
+// card's annual fee of exactly its size it reads as the card's (an annual fee is only a bank's, BANK_ONLY_KINDS).
+export const SHOP_ANNUAL_PLANS: readonly string[] = [
+  "AMAZON ANNUAL FEE REFUND",
+  "SPOTIFY ANNUAL FEE REFUND",
+  "NETFLIX ANNUAL FEE REFUND",
 ];
 
 export const SHOP_REFUNDS: readonly string[] = [
@@ -131,9 +169,6 @@ export const SHOP_REFUNDS: readonly string[] = [
   "UBER TRIP FEE CREDIT",
   "AIRBNB CLEANING FEE REFUND",
   "TICKETMASTER ORDER FEE REFUND",
-  "AMAZON ANNUAL FEE REFUND",
-  "SPOTIFY ANNUAL FEE REFUND",
-  "NETFLIX ANNUAL FEE REFUND",
   "TUITION SERVICE FEE REFUND",
   "GYM SERVICE FEE REFUND",
   "TICKET SERVICE FEE REFUND",

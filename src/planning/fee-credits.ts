@@ -2,6 +2,7 @@ import { categorizeByRules } from "@/categorize/rules";
 import { categoryOf } from "@/categorize/taxonomy";
 import {
   ACCOUNT_MARKER_WORDS,
+  BANK_ONLY_KINDS,
   BANK_FEE_KIND_WORDS,
   CARD_ISSUERS,
   FEE_CONNECTORS,
@@ -159,7 +160,13 @@ export function namesOtherFee(description: string): boolean {
 export function creditMayGiveFeeBack(description: string, pfc: string | null | undefined): boolean {
   if (isInterestCredit(description)) return false;
   // Filed as a shop's or a service's, not the bank's: a company's own fee coming back, whatever its words.
-  if (isMerchantCategory(pfc)) return false;
+  // (Not for a card's annual fee or a paper statement fee, which only a bank charges: a co-branded card's "UBER VISA
+  // ANNUAL FEE CREDIT" is filed under Uber by Jane's own rules.)
+  if (
+    isMerchantCategory(pfc) &&
+    !BANK_ONLY_KINDS.includes(kindOfLine({ date: "", amountCents: 0, description }) ?? "")
+  )
+    return false;
   if (specificFeeKind(pfc) !== null && pfc !== "BANK_FEES_INTEREST_CHARGE") return true;
   if (pfc === "BANK_FEES_OTHER_BANK_FEES")
     return hasDepositPhrase(description)
@@ -229,7 +236,9 @@ export function refundSubject(
   const words = wordsOf(description);
   let anchor = words.findIndex((w) => FEE_NOUNS.has(w));
   // Only a line with a fee phrase has a payee in front of it.
-  const askPayee = !isHard(kind) && anchor >= 0;
+  // A card's annual fee and a paper statement fee are charged by a bank or card company only (BANK_ONLY_KINDS): the
+  // words in front are a card's name ("DELTA SKYMILES", "MARRIOTT BONVOY"), never a shop's refund.
+  const askPayee = !isHard(kind) && !BANK_ONLY_KINDS.includes(kind ?? "") && anchor >= 0;
   const banks = bankNameWords(description);
   if (anchor < 0)
     anchor = words.findIndex((w) => GIVEN_BACK_STRONG.has(w) || GIVEN_BACK_WEAK.has(w));
@@ -283,7 +292,12 @@ export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
     refundSubject(credit.description, kind).every((w) => feeWords.has(w)) &&
     // A credit that names a kind of fee gives back that kind: a hard kind (late, overdraft, ATM...) only its own,
     // a soft one (service, annual, paper statement) its own or a fee of no hard kind, never an overdraft or late fee.
-    (kind === null || kind === feeKind || (!isHard(kind) && !isHard(feeKind))) &&
+    // A bank-only kind (an annual or paper statement fee) gives back only its own kind or a fee of no kind.
+    (kind === null ||
+      kind === feeKind ||
+      (!isHard(kind) &&
+        !isHard(feeKind) &&
+        (!BANK_ONLY_KINDS.includes(kind) || feeKind === null))) &&
     credit.date >= fee.date &&
     daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
   );

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { categorizeByRules } from "@/categorize/rules";
 import {
   BANK_REFUNDS,
+  COBRAND,
+  SHOP_ANNUAL_PLANS,
   INTEREST_FIRST_GIVES_BACK,
   INTEREST_ONLY,
   SHOP_BY_CATEGORY,
@@ -61,6 +63,42 @@ describe("a bank's refund cancels its fee, whatever bank, credit union or card p
       }
     }
   }
+});
+
+describe("a co-branded card's annual fee refund gives the card's annual fee back", () => {
+  // The words in front are an airline, a hotel, a shop Jane knows; the fee line has no product name. Four modes
+  // (the credit by rules, other bank fees, none; the fee by rules or as other bank fees), on a checking account
+  // and on the card itself.
+  for (const creditText of COBRAND) {
+    for (const feeText of ["ANNUAL FEE", "ANNUAL MEMBERSHIP FEE"]) {
+      for (const source of SOURCES) {
+        for (const feePfc of [null, "BANK_FEES_OTHER_BANK_FEES"] as const) {
+          for (const accountId of ["chk", "card"]) {
+            it(`${feeText} and "${creditText}" (${source.name}, fee ${feePfc ?? "by rules"}, ${accountId})`, () => {
+              const txs = [
+                { ...fee(feeText, 9_500, feePfc ? { pfc: feePfc } : {}), accountId },
+                { ...credit(creditText, 9_500, source.pfc(creditText, -9_500)), accountId },
+              ];
+              expect(left(txs)).toEqual([0]);
+            });
+          }
+        }
+      }
+    }
+  }
+});
+
+describe("a shop's own annual plan refunded cancels no service fee", () => {
+  for (const creditText of SHOP_ANNUAL_PLANS)
+    for (const source of SOURCES)
+      it(`MONTHLY SERVICE FEE and "${creditText}" (${source.name})`, () => {
+        expect(
+          left([
+            fee("MONTHLY SERVICE FEE", 1_200),
+            credit(creditText, 1_200, source.pfc(creditText, -1_200)),
+          ]),
+        ).toEqual([1_200]);
+      });
 });
 
 describe("a shop's or a service's refund leaves the fee owed", () => {
