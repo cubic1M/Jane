@@ -73,6 +73,9 @@ describe("comingUp", () => {
         daysLeft: 10,
         href: "/deadlines",
         kind: "renewal",
+        // It took the bill's place: it counts as that bill, at the bill's amount.
+        bill: true,
+        billCents: 23_988,
       },
     ]);
   });

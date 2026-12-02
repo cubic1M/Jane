@@ -239,6 +239,28 @@ export function subscriptionsReply(
   return { body: lines.join(" "), actions: [listLink], refs: {} };
 }
 
+// "When was my last paycheck?": the last deposit that is pay, then the next one after it.
+export function lastPaycheckReply(recurring: Recurring, asOf: string): Reply {
+  const last = recurring.lastIncome;
+  if (!last) {
+    return {
+      body: "I don't see a paycheck in your accounts yet, so I can't say when the last one came.",
+      actions: [openLink("See bills", "/bills")],
+      refs: {},
+    };
+  }
+  const days = Math.round(
+    (Date.parse(`${asOf}T00:00:00Z`) - Date.parse(`${last.date}T00:00:00Z`)) / 86_400_000,
+  );
+  const ago = days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+  const next = recurring.nextIncome;
+  return {
+    body: `Your last paycheck came in on ${dayLabel(last.date)} (${ago}): ${formatCents(last.amountCents)} from ${last.from}.${next ? ` The next is expected ${dateAndDays(next.date, asOf)}: about ${formatCents(next.amountCents)} from ${next.from}.` : ""}`,
+    actions: [openLink("See today", "/home")],
+    refs: {},
+  };
+}
+
 // "When do I get paid?": the same payday as safe to spend.
 export function paydayReply(
   recurring: Recurring,

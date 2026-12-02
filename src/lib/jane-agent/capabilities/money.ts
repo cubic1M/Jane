@@ -29,7 +29,13 @@ import { goalsReply } from "../goals-reply";
 import { listPreferences, paydayDays } from "../preferences";
 import { loadRecurring, type Recurring } from "../recurring";
 import { paydayLine } from "../remember";
-import { costReply, notRegularYet, paydayReply, subscriptionsReply } from "../recurring-replies";
+import {
+  costReply,
+  lastPaycheckReply,
+  notRegularYet,
+  paydayReply,
+  subscriptionsReply,
+} from "../recurring-replies";
 import {
   affordReply,
   clarifyReply,
@@ -161,6 +167,7 @@ async function answer(ctx: CapabilityContext): Promise<Reply | null> {
     }
     case "payday": {
       // Spec step 91: what they told Jane comes first.
+      if (intent.last) return lastPaycheckReply(await loadRecurring(userId, { client, now }), asOf);
       const days = paydayDays(await listPreferences(userId, { client }));
       if (days) {
         return {

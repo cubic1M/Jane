@@ -65,6 +65,46 @@ const INVEST_OBJECT =
 const NOT_AN_INVESTMENT_FUND =
   /\b(?:emergency|rainy[- ]day|sinking|slush|vacation|wedding|travel|tax|down[- ]payment|house|home|car|baby|holiday|savings|safety|cushion|buffer|college|goal)[- ]fund\b/i;
 
+// A promised outcome, said of any money: "a sure return", "risk-free", "can't lose". Said of a
+// sample person under the demo label too: advice may compare and recommend, never promise.
+// The same patterns are the first of the return claims a real account is refused.
+const PROMISES: readonly { why: string; pattern: RegExp }[] = [
+  {
+    why: "calls a return sure, certain or risk-free",
+    pattern:
+      /\b(?:guaranteed|risk[- ]free|sure|certain|safe)\s+(?:[\w%.$,'-]+\s+){0,3}?(?:returns?|yields?|payoffs?|gains?|growth|profits?)\b|\brisk[- ]free\b|\ba (?:sure|certain|guaranteed) (?:thing|one|bet|win)\b/i,
+  },
+  {
+    why: "says they cannot lose",
+    pattern:
+      /\b(?:can(?:'|’)?t|cannot|can not|won(?:'|’)?t|will not|never)\s+(?:possibly\s+)?(?:lose|go down)\b|\bno (?:risk|chance of (?:a )?loss)\b|\bzero risk\b|\bwithout (?:any )?risk\b/i,
+  },
+  {
+    why: "says a result is certain",
+    pattern:
+      /\b(?:will|would)\s+(?:definitely|certainly|surely|always)\s+(?:earn|make|gain|save|win|get|grow|pay)\b|\b(?:definitely|certainly|surely) (?:earn|make|gain|win)\b/i,
+  },
+];
+// "Isn't a sure return", "no guaranteed return": said to deny it.
+const DENIES =
+  /\b(?:not|isn(?:'|’)?t|aren(?:'|’)?t|no|never|without|nor|neither|n(?:'|’)t)\s+(?:\w+\s+){0,2}$/i;
+
+// The sentences of text that promise an outcome. A promise said in the negative is not one.
+export function promisedOutcomes(text: string): Claim[] {
+  const found: Claim[] = [];
+  for (const sentence of sentencesIn(text.replace(/\*\*|__/g, ""))) {
+    for (const { why, pattern } of PROMISES) {
+      const at = pattern.exec(sentence);
+      if (!at) continue;
+      // "Not a sure return" denies the promise; "can't lose" is the promise itself.
+      if (why !== "says they cannot lose" && DENIES.test(sentence.slice(0, at.index))) continue;
+      found.push({ kind: "return_claim", sentence, why });
+      break;
+    }
+  }
+  return found;
+}
+
 // A return claim: what investing, the market or a debt payoff "returns", compared or promised.
 const RETURN_CLAIMS: readonly { why: string; pattern: RegExp; needs?: RegExp }[] = [
   {
@@ -220,7 +260,10 @@ function clauseTells(clause: string, sentence: string, bareLeadsDoNotCount: bool
 export function realAccountClaims(text: string): Claim[] {
   const claims: Claim[] = [];
   for (const sentence of sentencesIn(text.replace(/\*\*|__/g, ""))) {
-    for (const { why, pattern, needs } of RETURN_CLAIMS) {
+    // A promise is a promise whoever says "can't": the refusal words below do not excuse it.
+    const promise = promisedOutcomes(sentence)[0];
+    if (promise) claims.push(promise);
+    for (const { why, pattern, needs } of promise ? [] : RETURN_CLAIMS) {
       if (pattern.test(sentence) && (!needs || needs.test(sentence)) && !INABILITY.test(sentence)) {
         claims.push({ kind: "return_claim", sentence, why });
         break;

@@ -97,7 +97,7 @@ export function isPaycheck(t: DetectionTransaction): boolean {
   return PAYROLL_PATTERN.test(`${t.description} ${t.merchantName ?? ""}`);
 }
 
-function employerOf(t: DetectionTransaction): { key: string; name: string } {
+export function employerOf(t: DetectionTransaction): { key: string; name: string } {
   const raw = t.merchantName ?? t.description;
   const cleaned = raw.replace(PAY_NOISE, " ").replace(/\s+/g, " ").trim() || raw;
   const merchant = normalizeMerchant(cleaned);

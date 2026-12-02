@@ -38,7 +38,7 @@ describe("what's coming up, with return windows among it", () => {
     const intent = parseIntent("what bills do I have?", asOf);
     if (intent.kind !== "coming_up") throw new Error(intent.kind);
     const body = comingUpReply(intent, rows).body;
-    expect(body.split("\n")[0]).toBe("4 things are coming up, $39.57 in all.");
+    expect(body.split("\n")[0]).toBe("2 bills are coming up, $39.57 in all.");
   });
 
   it("still lists each return window with its purchase", () => {

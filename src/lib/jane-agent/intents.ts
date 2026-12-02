@@ -88,7 +88,8 @@ export type Intent =
   // "how much do I spend on subscriptions".
   | { kind: "subscriptions"; total: boolean; all: boolean }
   // The next paycheck.
-  | { kind: "payday" }
+  // last: "when was my last paycheck?", the one that came, not the next.
+  | { kind: "payday"; last?: true }
   | { kind: "charge_story"; target: string }
   | {
       kind: "charge_explain";
@@ -576,6 +577,8 @@ const PAYDAY = /\b(?:pay ?days?|pay ?checks?|get(?:ting)? paid|salary|wages|next
 // Payday as a deadline ("what bills are due before payday") or their own pay as an owner: not
 // when the next paycheck comes (11-03).
 const BEFORE_PAYDAY = /\b(?:before|until|till|til|b4) (?:my |the |next )*pay ?(?:day|check)\b/;
+// "When was my last paycheck?": the one that came in, not the next.
+const LAST_PAY = /\b(?:last|latest|previous|most recent|did i get paid)\b/;
 const NOT_WHEN_PAID =
   /\b(?:before|until|till|til|by|after|b4) (?:my |the |next )*pay ?(?:day|check)\b|\bpay(?:ing)? myself\b/;
 // "What do I pay for?" is the list; "what do I pay for rent?" is the rent (debugger 11-16).
@@ -909,7 +912,9 @@ export function parseIntent(
   if (investments) return investments;
   // Spec step 88: paydays, subscriptions and what one thing costs.
   const acting = REFUND.test(text) || CANCEL.test(text) || LOWER.test(text);
-  if (!acting && PAYDAY.test(text) && !NOT_WHEN_PAID.test(text)) return { kind: "payday" };
+  if (!acting && PAYDAY.test(text) && !NOT_WHEN_PAID.test(text)) {
+    return LAST_PAY.test(text) ? { kind: "payday", last: true } : { kind: "payday" };
+  }
   if (!acting && GOALS.test(text)) return { kind: "goals" };
   if (!acting && SUBSCRIPTIONS.test(text)) {
     return {

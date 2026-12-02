@@ -272,14 +272,19 @@ export function owedTotals(flat: Flat): string[] {
   const total = typeof chat === "string" ? /, (\$[\d,]+\.\d{2}) in all\./.exec(chat) : null;
   if (total) {
     const rows = childrenOf(flat, "home.summary.comingUp").map((r) => `home.summary.comingUp.${r}`);
+    // The bills only: a deadline is listed after them and is not in the chat's total.
+    const cents = (r: string) => {
+      const bill = flat[`${r}.billCents`];
+      const amount = flat[`${r}.amountCents`];
+      return typeof bill === "number" ? bill : typeof amount === "number" ? amount : 0;
+    };
     const sum = rows
-      .filter((r) => flat[`${r}.kind`] !== "return")
-      .reduce(
-        (a, r) =>
-          a +
-          (typeof flat[`${r}.amountCents`] === "number" ? (flat[`${r}.amountCents`] as number) : 0),
-        0,
-      );
+      .filter(
+        (r) =>
+          flat[`${r}.bill`] === true ||
+          (flat[`${r}.href`] !== "/deadlines" && flat[`${r}.kind`] !== "return"),
+      )
+      .reduce((a, r) => a + cents(r), 0);
     if (Math.round(DOLLARS(total[1])! * 100) !== sum) {
       found.push(
         `chat.what bills are coming up.body: ${total[1]} in all, what's owed in its rows: $${(sum / 100).toFixed(2)}`,

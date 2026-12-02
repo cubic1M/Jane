@@ -1,3 +1,4 @@
+import { isBillRow } from "@/insights/coming-up";
 import { FEE_REFUND_SUFFIX } from "@/config/outcomes";
 import { expectedWhy } from "@/lib/outcomes";
 import { noParamsText } from "@/lib/tax-estimate-state";
@@ -62,7 +63,8 @@ import { lastControllerRun } from "@/lib/controller-log";
 import { CONTROLLER_STEP_LABELS } from "@/config/controller";
 import { rankedFor } from "./priorities";
 import { loadDetectionInput } from "@/detection/input";
-import { forecastAccounts } from "@/detection/forecast";
+import { billsNextMonth, forecastAccounts, monthAheadEnd } from "@/detection/forecast";
+import { billsThrough } from "./bills-through";
 import { FORECAST_DAYS } from "@/config/detection";
 import { newestUnreadAlerts } from "@/lib/alerts";
 import { alertsThatHold } from "./still-true";
@@ -639,11 +641,12 @@ async function runChatToolWork(
       );
       // The count and the total are all the rows', as the chat's backup answer says them (a return
       // window is never owed).
-      const owed = rows
-        .filter((r) => r.kind !== "return")
-        .reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
+      const billRows = rows.filter(isBillRow);
+      const owed = billRows.reduce((sum, r) => sum + (r.billCents ?? r.amountCents ?? 0), 0);
       return out({
-        count: rows.length,
+        // The bills /bills lists and what they add to; deadlines are listed after, not added in.
+        count: billRows.length,
+        deadlines: rows.length - billRows.length,
         ...(owed > 0 ? { totalOwed: money(owed) } : {}),
         items: rows.map((r) => {
           const varies = r.href === "/bills" ? vary.get(r.label) : undefined;
@@ -1221,6 +1224,9 @@ async function runChatToolWork(
     case "balance_forecast": {
       const input = await loadDetectionInput(userId, { client, now });
       const forecasts = forecastAccounts(input, FORECAST_DAYS);
+      // The bills a person can open on /bills (one month, a monthly bill once), for the same days.
+      const monthBills = billsNextMonth(input);
+      const monthEnd = monthAheadEnd(input.asOf);
       if (forecasts.length === 0) {
         return out({ note: "No checking account is linked, so there's no forecast." });
       }
@@ -1246,9 +1252,7 @@ async function runChatToolWork(
                 lowestPoint: money(f.lowest.balanceCents),
                 lowestOn: f.lowest.date,
                 goesNegative: f.lowest.balanceCents < 0,
-                billsBeforeThen: f.bills
-                  .filter((b) => b.date <= f.lowest.date)
-                  .map((b) => ({ what: b.merchant, on: b.date, amount: money(b.amountCents) })),
+                ...billsThrough(f, monthBills, monthEnd, money),
                 depositsBeforeThen: f.income
                   .filter((i) => i.date <= f.lowest.date)
                   .map((i) => ({ from: i.merchant, on: i.date, amount: money(i.amountCents) })),
