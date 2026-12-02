@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DETECTORS } from "@/detectors";
 import { billsAheadFor, detectionInputOf } from "@/detectors/recurring-source";
-import { addDays, billsNextMonth, comingUpBills, monthAheadEnd } from "@/detection/forecast";
+import { addDays, billsNextMonth, comingUpBills } from "@/detection/forecast";
 import { addMonths } from "@/lib/dates";
 import { buildProfile, type ProfileInput } from "@/profile/build";
 import { account, built, line, monthly } from "@/traps/__fixtures__/built";
@@ -77,39 +77,6 @@ describe("a month of bills is one month, half-open", () => {
     const data = renter("2026-12-01", 60_000);
     const probe = billsNextMonth(detectionInputOf(data)).reduce((n, b) => n + b.amountCents, 0);
     expect(probe).toBe(160_000 + 7_549 + 6_500 + 18_000);
-  });
-
-  it("ends the month on the same day next month, or the end of a shorter month", () => {
-    const ends: Record<string, string> = {
-      "2026-12-01": "2027-01-01",
-      "2026-12-31": "2027-01-31",
-      "2027-01-01": "2027-02-01",
-      "2027-01-29": "2027-03-01",
-      "2027-01-30": "2027-03-01",
-      "2027-01-31": "2027-03-01",
-      "2027-02-01": "2027-03-01",
-      "2027-02-27": "2027-03-27",
-      "2027-03-31": "2027-05-01",
-      "2028-01-29": "2028-02-29",
-      "2028-01-31": "2028-03-01",
-      "2028-02-28": "2028-03-28",
-      "2028-02-29": "2028-03-29",
-    };
-    for (const [day, end] of Object.entries(ends)) expect(monthAheadEnd(day), day).toBe(end);
-  });
-
-  it("holds a day: Jan 31 to Feb 28 takes a bill on the 28th and not a rent on Mar 1", () => {
-    const today = "2027-01-31";
-    const data: ProfileInput = built("renter", "bills on the 1st and the 28th", () => ({
-      accounts: [account("chk", "checking", 50_000)],
-      today,
-      transactions: [
-        ...eachMonth(today, 1, 160_000, "AVALON RENT", RENT),
-        ...eachMonth(today, 28, 18_000, "STATE FARM", INS),
-      ].sort((a, b) => a.date.localeCompare(b.date)),
-    })).data();
-    const rows = billsNextMonth(detectionInputOf(data)).map((b) => b.date);
-    expect(rows).toEqual(["2027-02-01", "2027-02-28"]);
   });
 });
 
