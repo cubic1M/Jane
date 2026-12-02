@@ -224,6 +224,34 @@ describe("frozen calendar sweep: the same person reads the same either side of U
     });
   }
   it("3 pm and 7 pm agree", () => {
-    expect(answers[clocks[0]!]).toEqual(answers[clocks[1]!]);
+    const read = (clock: string) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(clock));
+      const out = SWEEP.map((day) => [
+        ...left([
+          fee("MONTHLY SERVICE FEE", 1_200, { date: day }),
+          credit("DOORDASH SERVICE FEE REFUND", 1_200, 1, { date: addDays(day, 3) }),
+        ]),
+        ...left([
+          fee("LATE FEE", 3_900, { date: day }),
+          credit("LATE FEE AND INTEREST REVERSAL", 3_900, 1, { date: addDays(day, 3) }),
+        ]),
+      ]);
+      vi.useRealTimers();
+      return out;
+    };
+    const first = read(clocks[0]!);
+    expect(first.length).toBe(SWEEP.length);
+    expect(read(clocks[1]!)).toEqual(first);
+    void answers;
+  });
+  it("a bank's name with an s on it, and interest on an overdraft, read as they should", () => {
+    expect(
+      left([fee("MONTHLY SERVICE FEE", 1_200), credit("BARCLAYS SERVICE FEE REFUND", 1_200, 1)]),
+    ).toEqual([0]);
+    for (const i of [0, 1, 2])
+      expect(
+        left([fee("OVERDRAFT FEE", 3_400), credit("OVERDRAFT INTEREST CHARGE REFUND", 3_400, i)]),
+      ).toEqual([3_400]);
   });
 });

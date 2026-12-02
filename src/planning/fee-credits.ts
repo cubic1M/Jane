@@ -58,6 +58,8 @@ function hardFeeNamed(description: string): string | null {
   const words = wordsOf(description);
   for (let i = 0; i < words.length; i++) {
     if (!FEE_NOUNS.has(words[i]!)) continue;
+    // "Overdraft interest charge" is interest on an overdraft, not an overdraft fee.
+    if (words[i - 1] === "interest" || words[i - 1] === "finance") continue;
     const phrase = words.slice(Math.max(0, i - 2), i + 1).join(" ");
     const hit = FEE_WORD_KINDS.find(
       ([pattern, kind]) =>
@@ -159,7 +161,10 @@ const bankNameWords = (description: string): Set<string> =>
   new Set(
     CARD_ISSUERS.flatMap(([pattern]) => {
       const hit = pattern.exec(description);
-      return hit ? wordsOf(hit[0]) : [];
+      if (!hit) return [];
+      // The whole word the match ends in ("BARCLAYS" for the pattern's "barclay").
+      const rest = /^[a-z0-9]*/i.exec(description.slice(hit.index + hit[0].length))![0];
+      return wordsOf(hit[0] + rest);
     }),
   );
 
