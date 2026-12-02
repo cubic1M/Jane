@@ -11,6 +11,7 @@ const done = vi.hoisted(() => ({
   suggestion: vi.fn(),
   repaired: vi.fn(),
   checkout: vi.fn(),
+  fill: vi.fn(),
 }));
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -37,6 +38,7 @@ vi.mock("@/lib/plaid/link", async (original) => ({
   ...(await original<typeof import("@/lib/plaid/link")>()),
   markItemRepaired: done.repaired,
 }));
+vi.mock("@/lib/prefill/answer", () => ({ answerBlank: done.fill }));
 vi.mock("@/lib/membership/stripe", async (original) => ({
   ...(await original<typeof import("@/lib/membership/stripe")>()),
   createCheckoutSession: done.checkout,
@@ -44,6 +46,7 @@ vi.mock("@/lib/membership/stripe", async (original) => ({
 
 import { getCurrentUser } from "@/lib/session";
 import { POST as chatAct } from "./chat/act/route";
+import { POST as fillAnswer } from "./fill/answer/route";
 import { POST as diyDone } from "./decisions/[decisionId]/diy-done/route";
 import { POST as decisions } from "./decisions/route";
 import { POST as checkout } from "./membership/checkout/route";
@@ -66,6 +69,13 @@ const routes: [string, () => Promise<Response>][] = [
   ["Mark done", () => suggestionDone(json({}), { params: Promise.resolve({ key: "k" }) })],
   ["a repaired bank's sync", () => repaired(json({ itemId: "item1" }))],
   ["a membership payment", () => checkout()],
+  [
+    "an answer on a fill sheet",
+    () =>
+      fillAnswer(
+        json({ entry: "cancel-subscription-email", ref: "f1", blank: "to", value: "a@b.example" }),
+      ),
+  ],
 ];
 
 describe("acting before the current Terms are accepted", () => {

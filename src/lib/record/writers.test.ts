@@ -21,6 +21,8 @@ const WRITERS: Record<string, string> = {
   "src/lib/record/store.ts": "the store itself",
   "src/app/settings/memory/record-actions.ts":
     "the explicit 'my name' and 'my email for letters' edit on What Jane knows",
+  "src/lib/prefill/answer.ts":
+    "one answer to a blank on a fill sheet: the key is the blank's own (the entry's `writes`), the subject is derived from the person's own finding, never from the client",
 };
 
 describe("who writes the record", () => {

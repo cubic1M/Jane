@@ -129,6 +129,12 @@ export const RATE_LIMITS = {
   recordEdits: { limit: 30, windowSeconds: 10 * 60 },
   // Forgetting them one by one has its own count, so pruning a long list is not stopped by saves.
   recordForgets: { limit: 120, windowSeconds: 10 * 60 },
+  // Answering a blank on a fill sheet (src/app/api/fill/answer), per person: each may keep a fact.
+  fillAnswers: { limit: 40, windowSeconds: 10 * 60 },
+  // The sheet's funnel events (src/app/api/fill/event), per person: a few per sheet opened.
+  fillEvents: { limit: 120, windowSeconds: 10 * 60 },
+  // One of each funnel step per sheet per day (src/lib/prefill/event.ts).
+  fillEventOnce: { limit: 1, windowSeconds: 24 * 60 * 60 },
   // Rows, not requests (hit's `by`): what one temporary person may hold, however many uploads run at
   // once, and what all of them may add in a UTC day.
   statementRows: {
