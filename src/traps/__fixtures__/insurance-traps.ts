@@ -211,6 +211,50 @@ const RAW: Readonly<Record<string, MadeSet>> = {
         accounts: [CHECK],
         transactions: [...paychecks("chk", 400_000), ...premiumsOf("BLUE CROSS PREMIUM", 45_000)],
       })),
+      // Matching fix 4 (walker 12-02 on 53af98e): premiums paid once or twice a year, and dental and vision plans.
+      built(
+        "A life premium paid once a year",
+        "a year of history, one yearly premium: it is the year's cost",
+        () => ({
+          accounts: [CHECK],
+          transactions: [
+            line("chk", 364, 5_000, "SAFEWAY", "FOOD_AND_DRINK_GROCERIES"),
+            ...paychecks("chk", 400_000),
+            line("chk", 200, 120_000, "NORTHWESTERN MUTUAL LIFE INSURANCE", INS),
+          ],
+        }),
+      ),
+      built(
+        "A health premium paid twice a year",
+        "two charges six months apart, a year of history",
+        () => ({
+          accounts: [CHECK],
+          transactions: [
+            line("chk", 364, 5_000, "SAFEWAY", "FOOD_AND_DRINK_GROCERIES"),
+            ...paychecks("chk", 400_000),
+            line("chk", 330, 60_000, "AETNA HEALTH PLAN", INS),
+            line("chk", 148, 60_000, "AETNA HEALTH PLAN", INS),
+          ],
+        }),
+      ),
+      built(
+        "A dental plan paid monthly",
+        "a dental insurer's premium is cover for a person",
+        () => ({
+          accounts: [CHECK],
+          transactions: [
+            ...paychecks("chk", 400_000),
+            ...premiumsOf("DELTA DENTAL INSURANCE", 4_500),
+          ],
+        }),
+      ),
+      built("A vision plan paid monthly", "VSP's premium, which a bank files as eye care", () => ({
+        accounts: [CHECK],
+        transactions: [
+          ...paychecks("chk", 400_000),
+          ...monthly("chk", 8, 1_500, "VSP VISION CARE", "MEDICAL_EYE_CARE", 4),
+        ],
+      })),
       // Insurers whose names do not say insurance, on a line with no insurance category.
       ...[
         "METLIFE",
@@ -274,6 +318,51 @@ const RAW: Readonly<Record<string, MadeSet>> = {
           }),
         ),
       ),
+      // Matching fix 4: cover for a car, a home or a pet is not cover for a person, whoever the insurer is.
+      ...[
+        ["METLIFE AUTO", INS],
+        ["METLIFE HOME", INS],
+        ["METLIFE AUTO & HOME", null],
+        ["PETFIRST HEALTHCARE", INS],
+        ["PETFIRST HEALTHCARE", null],
+      ].map(([n, pfc]) =>
+        built(
+          `A salaried worker paying ${n} (${pfc ?? "no category"})`,
+          "cover for a car, a home or a pet, not for a person",
+          () => ({
+            accounts: [CHECK],
+            transactions: [...paychecks("chk", 400_000), ...monthly("chk", 8, 9_000, n!, pfc, 4)],
+          }),
+        ),
+      ),
+      built(
+        "A $30 copay at Kaiser with a year of history",
+        "one small charge is a visit, not a premium",
+        () => ({
+          accounts: [CHECK],
+          transactions: [
+            line("chk", 364, 5_000, "SAFEWAY", "FOOD_AND_DRINK_GROCERIES"),
+            ...paychecks("chk", 400_000),
+            line("chk", 200, 3_000, "KAISER PERMANENTE", INS),
+          ],
+        }),
+      ),
+      built("Two Kaiser bills a month apart", "two charges close together are visits", () => ({
+        accounts: [CHECK],
+        transactions: [
+          line("chk", 364, 5_000, "SAFEWAY", "FOOD_AND_DRINK_GROCERIES"),
+          ...paychecks("chk", 400_000),
+          line("chk", 200, 120_000, "KAISER PERMANENTE", INS),
+          line("chk", 170, 120_000, "KAISER PERMANENTE", INS),
+        ],
+      })),
+      built("Visits to a dentist", "a dentist's bills are care, not a plan", () => ({
+        accounts: [CHECK],
+        transactions: [
+          ...paychecks("chk", 400_000),
+          ...monthly("chk", 8, 9_000, "BRIGHT SMILE DENTAL", "MEDICAL_DENTAL_CARE", 4),
+        ],
+      })),
       built("A gym called Life Inspired", "life and ins-, a fitness club", () => ({
         accounts: [CHECK],
         transactions: [

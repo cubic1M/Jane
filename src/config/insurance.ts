@@ -972,13 +972,18 @@ export const BUSINESS_CAR_USE_YEARLY_CENTS = 30_000;
 // insurers only: a car insurer is not private cover to compare with an employer's. Words that are also venues or shops carry a second word
 // ("PRUDENTIAL CENTER" is an arena, "ANTHEM" a theatre).
 const LIFE_INSURERS =
-  "new york life|ny life|northwestern mutual|guardian life|pacific life|prudential (?:financial|ins|life|premium|prem)";
+  "new york life|ny life|northwestern mutual|guardian life|pacific life|prudential (?:financial|ins|insurance|life|premium|prem)";
 const HEALTH_INSURERS =
   "aetna|cigna|humana|oscar health|anthem (?:blue|bc|ins|health|premium)|blue cross|blue shield|bcbs";
+// Dental and vision plans, which have premiums of their own (delta dental, vsp, eyemed, davis vision, dentegra,
+// guardian dental or vision; the big insurers above and below also sell them: "METLIFE DENTAL", "CIGNA VISION").
+const DENTAL_VISION_INSURERS =
+  "delta dental|dentegra|vsp|eyemed|davis vision|guardian (?:dental|vision)|principal dental";
 const UNREAD_INSURERS =
   "metlife|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)|massmutual|mass mutual|transamerica|sun life";
+const DENTAL_VISION_INSURER_NAMES = new RegExp(`\\b(?:${DENTAL_VISION_INSURERS})\\b`, "i");
 export const PRIVATE_COVER_INSURERS = new RegExp(
-  `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
+  `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, DENTAL_VISION_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
   "i",
 );
 
@@ -1003,7 +1008,25 @@ export const PRIVATE_COVER_VENUE =
 // these Kaiser, Humana and Cigna lines under insurance). "Center" is not a venue word on its own ("SUN LIFE
 // FINANCIAL PAYMENT CENTER" is a remittance address); "medical center" is care.
 export const NOT_PERSON_COVER =
-  /\b(?:pets?|vets?|veterinar(?:y|ian)|animal|dogs?|cats?|canine|feline|paws|trupanion|figo|petplan|petco|petsmart|banfield|pharmacy|pharmacies|rx|clinics?|hospitals?|labs?|laborator(?:y|ies)|dental|dentists?|dentistry|orthodont\w*|vision|optical|optometr\w*|eye care|urgent care|physicians?|doctors?|imaging|radiology|therapy|therapist|pediatric\w*|dermatolog\w*|medical (?:offices?|centers?|centres?|groups?|clinics?|associates|practice|billing|building|plaza)|stadium|field|arena|theat(?:er|re)|parking|garage|tickets?|ballpark|dome|auditorium|amphitheat(?:er|re)|fitness|gym|storage|yoga|athletic|athletics)\b/i;
+  /\b(?:pets?|vets?|veterinar(?:y|ian)|animal|dogs?|cats?|canine|feline|paws|trupanion|figo|petplan|petco|petsmart|petfirst|petassure|petinsurance|pethealth|banfield|aspca|pharmacy|pharmacies|rx|clinics?|hospitals?|labs?|laborator(?:y|ies)|dentists?|dentistry|orthodont\w*|optometr\w*|eye care|urgent care|physicians?|doctors?|imaging|radiology|therapy|therapist|pediatric\w*|dermatolog\w*|medical (?:offices?|centers?|centres?|groups?|clinics?|associates|practice|billing|building|plaza)|stadium|field|arena|theat(?:er|re)|parking|garage|tickets?|ballpark|dome|auditorium|amphitheat(?:er|re)|fitness|gym|storage|yoga|athletic|athletics|auto(?![\s-]*pay)|home|homeowners?|renters?|cars?|vehicles?|motor|motorcycle|boat|rv|property|umbrella|flood|earthquake)\b/i;
+
+// Dental and vision lines are read on their own. A dentist's or an optician's visit is care, but a plan's premium is
+// cover for a person ("METLIFE DENTAL", "DELTA DENTAL INSURANCE", "VSP VISION CARE", "CIGNA VISION"): such a line
+// is cover when it names an insurer (PRIVATE_COVER_INSURERS) or says plan, insurance, premium, benefits or
+// coverage, and not when it says a place ("DENTAL GROUP", "VISION CENTER", "OPTICAL"). It is read after
+// NOT_PERSON_COVER, which never lets a pet, pharmacy, venue or car through.
+export const DENTAL_VISION_WORDS = /\b(?:dental|vision|optical)\b/i;
+export const DENTAL_VISION_PLACE =
+  /\b(?:groups?|offices?|centers?|centres?|clinics?|associates|practice|surgery|surgeons?|specialists?|optical|eyewear|eyeglasses|glasses|lenses|contacts)\b/i;
+export const DENTAL_VISION_PLAN_WORDS =
+  /\b(?:dental|vision)\b[\s/-]+(?:insurance|ins|plan|premium|benefits?|coverage)\b/i;
+
+// Premiums paid once or twice a year ("NORTHWESTERN MUTUAL LIFE INSURANCE" every June, or every June and December)
+// are cover too, though the Subscriptions page lists only monthly and quarterly ones. Such a payee has at most
+// PRIVATE_COVER_YEARLY.maxCharges charges in the year, each at least minCents (a copay or a one-off bill at an
+// insurer's name is smaller; a line that says insurance or plan in its own words needs no minimum), and two are
+// at least minGapDays apart (two visits a week apart are not a premium twice a year).
+export const PRIVATE_COVER_YEARLY = { maxCharges: 2, minCents: 5_000, minGapDays: 150 } as const;
 
 // A private life or health PLAN word, with the insurance category (never alone in a name).
 export const PRIVATE_PLAN_WORDS =
@@ -1015,7 +1038,17 @@ export const PRIVATE_PLAN_WORDS =
 // assurance, ins, plan or mutual. It must also recur as a premium does (the detector asks the
 // Subscriptions page's own rows), so one visit never makes the card.
 export function isPrivateCoverLine(description: string, pfc: string | null | undefined): boolean {
-  if (pfc?.startsWith("MEDICAL_") || NOT_PERSON_COVER.test(description)) return false;
+  // Never cover for a person, whatever the insurer's name or the category: first, in every branch.
+  if (NOT_PERSON_COVER.test(description)) return false;
+  // Dental and vision: a plan is cover, a place is care (read from the words, never from the category alone).
+  if (DENTAL_VISION_WORDS.test(description))
+    return (
+      !DENTAL_VISION_PLACE.test(description) &&
+      (PRIVATE_COVER_INSURERS.test(description) || DENTAL_VISION_PLAN_WORDS.test(description))
+    );
+  // Care by category, except a dental or vision insurer's own name ("VSP", filed as eye care), place words aside.
+  if (pfc?.startsWith("MEDICAL_"))
+    return DENTAL_VISION_INSURER_NAMES.test(description) && !DENTAL_VISION_PLACE.test(description);
   if (pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN_WORDS.test(description)) return true;
   return PRIVATE_COVER_INSURERS.test(description) || PRIVATE_COVER_WORDS.test(description);
 }

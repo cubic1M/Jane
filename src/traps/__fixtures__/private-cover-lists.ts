@@ -4,8 +4,6 @@ export const COVER_LOST: Record<string, string> = {
     "a care place (pharmacy, dental, vision, urgent care), not a premium (walker 12-01, 20a850350 item 1)",
   "AETNA DENTAL GROUP | GENERAL_SERVICES_INSURANCE":
     "a care place (pharmacy, dental, vision, urgent care), not a premium (walker 12-01, 20a850350 item 1)",
-  "UNITED HEALTHCARE VISION | GENERAL_SERVICES_INSURANCE":
-    "a care place (pharmacy, dental, vision, urgent care), not a premium (walker 12-01, 20a850350 item 1)",
   "BLUE CROSS URGENT CARE | GENERAL_SERVICES_INSURANCE":
     "a care place (pharmacy, dental, vision, urgent care), not a premium (walker 12-01, 20a850350 item 1)",
   "METLIFE STADIUM PARKING | none":
@@ -86,3 +84,51 @@ export const COVER_GAINED: Record<string, string> = {
   "OSCAR HEALTH | none":
     "a named life or health insurer the live reading missed (walker 12-01 'must still fire', #2482)",
 };
+
+// The lines this PR (matching fix 4) adds beside the live reading at 192ff5a, each with its reason.
+const DV =
+  "a dental or vision plan's premium: an insurer's name or plan words with no place word (walker 12-02)";
+for (const k of [
+  "KAISER PERMANENTE DENTAL | GENERAL_SERVICES_INSURANCE",
+  "KAISER PERMANENTE VISION | GENERAL_SERVICES_INSURANCE",
+  "DELTA DENTAL | GENERAL_SERVICES_INSURANCE",
+  "DELTA DENTAL INSURANCE | GENERAL_SERVICES_INSURANCE",
+  "DELTA DENTAL OF CALIFORNIA | none",
+  "CIGNA VISION | GENERAL_SERVICES_INSURANCE",
+  "CIGNA DENTAL | none",
+  "VSP | GENERAL_SERVICES_INSURANCE",
+  "VSP | MEDICAL_EYE_CARE",
+  "VSP VISION CARE | GENERAL_SERVICES_INSURANCE",
+  "VSP VISION CARE | MEDICAL_EYE_CARE",
+  "GUARDIAN DENTAL | MEDICAL_DENTAL_CARE",
+  "GUARDIAN DENTAL | none",
+  "EYEMED VISION CARE | GENERAL_SERVICES_INSURANCE",
+  "DAVIS VISION | GENERAL_SERVICES_INSURANCE",
+  "DENTEGRA | GENERAL_SERVICES_INSURANCE",
+  "ACME DENTAL INSURANCE | none",
+  "ACME DENTAL PLAN PREMIUM | GENERAL_SERVICES_INSURANCE",
+  "ACME VISION BENEFITS | GENERAL_SERVICES_INSURANCE",
+  "ACME VISION COVERAGE | none",
+  "AETNA VISION | none",
+  "HUMANA DENTAL | GENERAL_SERVICES_INSURANCE",
+])
+  COVER_GAINED[k] = DV;
+
+// Cover for a car, a home or a pet at a life or health insurer's name (matching fix 4, walker 12-02).
+const NOT_A_PERSON =
+  "cover for a car, a home or a pet, not for a person: read first, whatever the insurer's name (walker 12-02)";
+for (const k of [
+  "METLIFE AUTO | GENERAL_SERVICES_INSURANCE",
+  "METLIFE AUTO | none",
+  "METLIFE HOME | GENERAL_SERVICES_INSURANCE",
+  "METLIFE HOME | none",
+  "METLIFE AUTO & HOME | GENERAL_SERVICES_INSURANCE",
+  "METLIFE HOMEOWNERS | GENERAL_SERVICES_INSURANCE",
+  "METLIFE RENTERS INSURANCE | GENERAL_SERVICES_INSURANCE",
+  "METLIFE AUTO INSURANCE | GENERAL_SERVICES_INSURANCE",
+  "PETFIRST HEALTHCARE | GENERAL_SERVICES_INSURANCE",
+  "PETFIRST HEALTHCARE | none",
+  "ASPCA HEALTHCARE PLAN | GENERAL_SERVICES_INSURANCE",
+  "PET HEALTHCARE PLAN | GENERAL_SERVICES_INSURANCE",
+])
+  COVER_LOST[k] = NOT_A_PERSON;
