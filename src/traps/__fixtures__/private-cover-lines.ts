@@ -69,6 +69,7 @@ export const COVER_FIRES: readonly Line[] = [
   ["CIGNA VISION", INS],
   ["CIGNA DENTAL", null],
   ["VSP", INS],
+  ["VSP", "MEDICAL_EYE_CARE"],
   ["VSP VISION CARE", INS],
   ["VSP VISION CARE", "MEDICAL_EYE_CARE"],
   ["GUARDIAN DENTAL", "MEDICAL_DENTAL_CARE"],

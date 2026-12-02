@@ -972,7 +972,7 @@ export const BUSINESS_CAR_USE_YEARLY_CENTS = 30_000;
 // insurers only: a car insurer is not private cover to compare with an employer's. Words that are also venues or shops carry a second word
 // ("PRUDENTIAL CENTER" is an arena, "ANTHEM" a theatre).
 const LIFE_INSURERS =
-  "new york life|ny life|northwestern mutual|guardian life|pacific life|prudential (?:financial|ins|life|premium|prem)";
+  "new york life|ny life|northwestern mutual|guardian life|pacific life|prudential (?:financial|ins|insurance|life|premium|prem)";
 const HEALTH_INSURERS =
   "aetna|cigna|humana|oscar health|anthem (?:blue|bc|ins|health|premium)|blue cross|blue shield|bcbs";
 // Dental and vision plans, which have premiums of their own (delta dental, vsp, eyemed, davis vision, dentegra,
@@ -981,6 +981,7 @@ const DENTAL_VISION_INSURERS =
   "delta dental|dentegra|vsp|eyemed|davis vision|guardian (?:dental|vision)|principal dental";
 const UNREAD_INSURERS =
   "metlife|met life|united ?health(?:care)?|uhc|kaiser (?:permanente|foundation health plan|health plan)|lincoln (?:financial|national)|massmutual|mass mutual|transamerica|sun life";
+const DENTAL_VISION_INSURER_NAMES = new RegExp(`\\b(?:${DENTAL_VISION_INSURERS})\\b`, "i");
 export const PRIVATE_COVER_INSURERS = new RegExp(
   `\\b(?:${[LIFE_INSURERS, HEALTH_INSURERS, DENTAL_VISION_INSURERS, UNREAD_INSURERS].join("|")})\\b`,
   "i",
@@ -1045,7 +1046,9 @@ export function isPrivateCoverLine(description: string, pfc: string | null | und
       !DENTAL_VISION_PLACE.test(description) &&
       (PRIVATE_COVER_INSURERS.test(description) || DENTAL_VISION_PLAN_WORDS.test(description))
     );
-  if (pfc?.startsWith("MEDICAL_")) return false;
+  // Care by category, except a dental or vision insurer's own name ("VSP", filed as eye care), place words aside.
+  if (pfc?.startsWith("MEDICAL_"))
+    return DENTAL_VISION_INSURER_NAMES.test(description) && !DENTAL_VISION_PLACE.test(description);
   if (pfc === "GENERAL_SERVICES_INSURANCE" && PRIVATE_PLAN_WORDS.test(description)) return true;
   return PRIVATE_COVER_INSURERS.test(description) || PRIVATE_COVER_WORDS.test(description);
 }

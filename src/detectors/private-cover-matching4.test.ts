@@ -69,7 +69,10 @@ describe("the reading of a line, against the one live at 53af98e", () => {
       )
     )
       return "cover for a car, a home or a pet, not a person";
-    if (!was && /\b(?:dental|vision)\b|\bvsp\b|\bdavis\b|\beyemed\b|\bdentegra\b/i.test(d))
+    if (
+      !was &&
+      /\b(?:dental|vision)\b|\bvsp\b|\bdavis\b|\beyemed\b|\bdentegra\b|\bprudential\b/i.test(d)
+    )
       return "a dental or vision plan's premium";
     return null;
   };
@@ -146,6 +149,23 @@ describe("a premium paid once or twice a year", () => {
     expect(card.short).toBe("You pay $1,200.00 a year for private cover.");
     expect(card.worthCents).toBe(60_000);
     expect(card.why).toContain("up to $600.00 a year less");
+  });
+  it("dental plan wording needs no minimum, and a yearly charge never takes a short history's monthly card", () => {
+    expect(cardFor([line("chk", 200, 3_000, "DELTA DENTAL INSURANCE", INS)])?.short).toBe(
+      "You pay $30.00 a year for private cover.",
+    );
+    // Four months of history: a monthly premium and one yearly one.
+    const short = built("short", "four months", () => ({
+      accounts: [CHECK],
+      transactions: [
+        ...paychecks("chk", 400_000),
+        ...monthly("chk", 4, 30_000, "AETNA HEALTH PLAN", INS, 4),
+        line("chk", 40, 120_000, "NEW YORK LIFE INSURANCE", INS),
+      ],
+    })).data();
+    expect(
+      employerBenefits.detect({ profile: buildProfile(short), data: short, advice: false })?.short,
+    ).toBe("You pay $3,600.00 a year for private cover.");
   });
   it("a bare insurer's name under the minimum is a copay, not a premium; its own plan words need no minimum", () => {
     expect(cardFor([line("chk", 200, 3_000, "KAISER PERMANENTE", INS)])).toBeNull();
