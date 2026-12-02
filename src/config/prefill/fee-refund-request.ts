@@ -102,5 +102,5 @@ export const feeRefundRequest: Entry = {
       ],
     },
   ],
-  check: { kind: "outcome", watch: "fee_stops" },
+  check: { kind: "outcome", watch: "fee_refund" },
 };

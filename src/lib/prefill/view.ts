@@ -5,6 +5,7 @@ import { sheetOn } from "@/config/prefill-flags";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { loadSheet, type AppliedAnswer, type LoadedSheet } from "@/lib/prefill/load/sheet";
 import { cancelCheck, type CheckLine } from "@/lib/prefill/check-line";
+import { refundCheck } from "@/lib/prefill/refund-line";
 import { mailtoFor } from "@/lib/prefill/mailto";
 import type { Entry, Missing, Sheet } from "@/lib/prefill/types";
 import { accountLine, countLine } from "@/lib/prefill/words";
@@ -142,19 +143,25 @@ export async function loadView(
   const decision = loaded.findingId
     ? await diyDecisionOf(userId, loaded.findingId, client)
     : { decisionId: null, doneOn: null };
-  // A cancel sheet marked done: what the charge's own watch shows (the sheet says only facts).
+  // A sheet marked done: what the watch on it shows, as facts and never a promise. A cancel sheet reads
+  // the charge's watch, a sent message to the bank the fee refund watch.
+  const watching = loaded.entry.check?.kind === "outcome" ? loaded.entry.check.watch : null;
   const check =
-    decision.doneOn &&
-    loaded.findingId &&
-    loaded.entry.check?.kind === "outcome" &&
-    loaded.entry.check.watch === "charge_stops"
+    decision.doneOn && loaded.findingId && watching === "charge_stops"
       ? await cancelCheck(
           userId,
           loaded.findingId,
           { doneOn: decision.doneOn, who: loaded.aboutName, today },
           { client, now },
         )
-      : null;
+      : decision.doneOn && loaded.findingId && watching === "fee_refund"
+        ? await refundCheck(
+            userId,
+            loaded.findingId,
+            { doneOn: decision.doneOn, today },
+            { client, now },
+          )
+        : null;
   return viewOf(loaded, { ...decision, today, check });
 }
 

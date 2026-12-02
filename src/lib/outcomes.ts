@@ -1,4 +1,4 @@
-import { CHECK_LOOKBACK_DAYS, HELD_DAYS, WATCH_DAYS } from "@/config/outcomes";
+import { CHECK_LOOKBACK_DAYS, FEE_REFUND_SUFFIX, HELD_DAYS, WATCH_DAYS } from "@/config/outcomes";
 import { loadDetectionInput } from "@/detection/input";
 import type { DetectionInput } from "@/detection/types";
 import type { Watch } from "@/detectors/contract";
@@ -328,6 +328,56 @@ export async function recordFindingDone(
   );
 }
 
+// The record's key for the fees a bank-fees message asked the bank to review: its own row beside the
+// finding's, so a message sent can be watched for the credit (src/planning/outcomes.ts, fee_refund).
+export const feeRefundKey = (findingId: string) =>
+  `${FINDING_OUTCOME_PREFIX}${findingId}${FEE_REFUND_SUFFIX}`;
+
+// "I sent it" on a bank-fees sheet: watched from the person's own day for a credit against the fees the
+// message listed. The expected amount is the message's own total of those fees (never the yearly
+// figure). Nothing counts until a credit arrives: the row is open (a Done line on the ledger, no
+// headline figure, nothing in saved-to-date). Once.
+export async function recordFeeRefundWatch(
+  userId: string,
+  findingId: string,
+  { watch, expectedCents }: { watch: Watch; expectedCents: number },
+  { client = defaultClient, now = new Date() }: Options = {},
+): Promise<void> {
+  const db = scopedFor(userId, client);
+  const finding = await db.findings.findFirst({
+    where: { id: findingId },
+    select: { type: true, title: true },
+  });
+  if (!finding) return;
+  const key = feeRefundKey(findingId);
+  if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return;
+  const row = await db.suggestionOutcomes.create({
+    data: {
+      userId,
+      suggestionKey: key,
+      capability: "finding",
+      topic: finding.type,
+      title: finding.title,
+      firstShownAt: now,
+      lastShownAt: now,
+      answer: "yes",
+      answeredAt: now,
+      doneAt: now,
+      expectedCents,
+      worthKind: "saves",
+      confidencePercent: 0,
+      watch: jsonOf(watch),
+      status: "open",
+    },
+  });
+  await auditState(
+    { type: "user", id: userId },
+    { ...row, status: "shown" },
+    row,
+    row.expectedCents,
+  );
+}
+
 // What a person holds now, for the investing savings (src/planning/outcomes-holdings.ts).
 async function loadHoldingsNow(userId: string, client: PrismaClient): Promise<HoldingsNow> {
   const db = scopedFor(userId, client);
@@ -457,10 +507,29 @@ export async function verifyOutcomes(
       }
       if (held.status === "held") {
         counts.held += 1;
+        // A fee refund that is still partial can have grown since the last check: the amount held is
+        // what the credits come to now, so a credit seen in the run that holds it is not left out.
+        let heldCents = o.confirmedCents ?? 0;
+        if (watch.kind === "fee_refund") {
+          const again = verifyWatch(
+            watch,
+            { startedOn, asOf, expectedCents: o.expectedCents, coveredThrough },
+            txs,
+          );
+          if (again.status === "confirmed" || again.status === "partial") {
+            heldCents = Math.max(heldCents, again.cents);
+          }
+        }
         await update(
           o,
-          { heldAt: now, heldProof: held.proof, heldEvidenceTxIds: held.evidence, checkedAt: now },
-          o.confirmedCents ?? 0,
+          {
+            heldAt: now,
+            heldProof: held.proof,
+            heldEvidenceTxIds: held.evidence,
+            confirmedCents: heldCents,
+            checkedAt: now,
+          },
+          heldCents,
         );
         continue;
       }

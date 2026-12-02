@@ -66,8 +66,8 @@ describe("the pairing of the explain input's rows with the evidence's", () => {
 
   it("lists the open amounts, oldest first, with each fee's own kind word", () => {
     expect(openFeeLines({ transactions }, prepared(transactions))).toEqual([
-      { date: "2026-10-09", cents: 2400, label: "overdraft fee" },
-      { date: "2026-10-21", cents: 3400, label: "late fee" },
+      { date: "2026-10-09", cents: 2400, label: "overdraft fee", txId: "a" },
+      { date: "2026-10-21", cents: 3400, label: "late fee", txId: "b" },
     ]);
   });
 

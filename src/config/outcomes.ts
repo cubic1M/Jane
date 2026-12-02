@@ -21,6 +21,8 @@ export const WATCH_DAYS = {
   bill_drops: 75,
   refund: 60,
   fee_stops: 60,
+  // A fee refund asked of the bank: how long after sending Jane watches for the credit.
+  fee_refund: 60,
   // A transfer is seen within days; a person may take a few weeks to open the new account.
   cash_moved: 45,
   // Investing: the next holdings or statement data after acting (a transfer takes days to settle,
@@ -29,6 +31,8 @@ export const WATCH_DAYS = {
   cash_invested: 45,
   account_closed: 75,
 } as const;
+// The key's ending for the fee refund watch's own row beside a bank-fees finding's (`finding:<id>:refund`).
+export const FEE_REFUND_SUFFIX = ":refund";
 // Fees: the days after acting that are compared with the month before.
 export const FEE_COMPARE_DAYS = 60;
 

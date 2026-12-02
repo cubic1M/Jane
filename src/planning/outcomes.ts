@@ -16,6 +16,7 @@ import { addDays } from "@/detection/units";
 import { formatCents } from "@/lib/money";
 import { DAY_MS } from "@/lib/dates";
 import { dayLabel } from "@/lib/day-label";
+import { allocateFeeCredits } from "@/planning/bank-fees";
 
 // Whether a suggestion the person acted on shows in their later transactions (the verified
 // savings record). Pure: the watch the detector left, the day the person acted, today, what
@@ -259,6 +260,31 @@ export function verifyWatch(
       : { status: "waiting" };
   }
 
+  if (watch.kind === "fee_refund") {
+    const credits = feeRefundCredits(watch, transactions, startedOn);
+    const cents = credits.reduce((sum, c) => sum + c.cents, 0);
+    if (cents > 0) {
+      return found(
+        cents,
+        false,
+        VERIFIED_PERCENT.refund_seen,
+        [...new Set(credits.map((c) => c.creditId))],
+        credits.map((c) => `${formatCents(c.cents)} came back on ${dayLabel(c.creditDate)}`),
+      );
+    }
+    if (!over) return { status: "waiting" };
+    // The window is over: "not seen" only when the statements reach its end (as fees do).
+    const end = addDays(startedOn, WATCH_DAYS.fee_refund);
+    return {
+      status: "not_seen",
+      evidence: [],
+      proof:
+        reach(watch.accountId) >= end
+          ? "No credit set against these fees came back."
+          : `No statement reaching ${dayLabel(end)} to look for the credit in.`,
+    };
+  }
+
   if (watch.kind === "cash_moved") {
     const out = movedOut(watch, transactions, startedOn);
     const moved = out.reduce((sum, t) => sum + t.amountCents, 0);
@@ -431,6 +457,17 @@ export function checkHeld(
     return { status: "held", evidence, proof: sentence(proofs) };
   }
 
+  // A fee refund: money once. Held when the statements reach the held day with the credit in them;
+  // nothing in the transactions says a credit was taken back, so it does not lapse.
+  if (watch.kind === "fee_refund") {
+    if (reach(watch.accountId) < heldOn) return { status: "waiting" };
+    return {
+      status: "held",
+      evidence: [],
+      proof: `The credit was in the statements through ${dayLabel(heldOn)}.`,
+    };
+  }
+
   // Moved cash: held while no transfer of that size came back into the accounts.
   if (watch.kind === "cash_moved") {
     const back = transactions.filter(
@@ -486,8 +523,8 @@ export function checksOn(
   startedOn: string,
   transactions: readonly OutcomeTx[],
 ): CheckDay | null {
-  if (watch.kind === "refund") {
-    return { on: addDays(startedOn, WATCH_DAYS.refund), until: true };
+  if (watch.kind === "refund" || watch.kind === "fee_refund") {
+    return { on: addDays(startedOn, WATCH_DAYS[watch.kind]), until: true };
   }
   if (watch.kind === "fee_stops") {
     return { on: addDays(startedOn, FEE_COMPARE_DAYS), until: false };
@@ -507,6 +544,50 @@ export function checksOn(
   });
   if (days.length === 0) return null;
   return { on: days.reduce(minDay), until: false };
+}
+
+// The credits that came back for the fees a message to the bank listed. The fee rules decide what a
+// credit is set against (allocateFeeCredits, src/planning/fee-credits.ts: the same account, on or after
+// the fee, within FEE_REVERSAL_DAYS, an amount that fits, a subject that is not another shop's), over
+// the whole account so a credit goes to the fee it is for, not only to a listed one. Only a credit dated
+// on or after the day it was sent (startedOn, the person's own day), set against a LISTED fee, counts,
+// and only the part set against it: a $400 credit that no listed fee can take counts for nothing. Pure.
+export type FeeCreditBack = {
+  creditId: string;
+  creditDate: string;
+  cents: number;
+  feeId: string;
+  feeDate: string;
+  feeCents: number;
+  feePfc: string | null;
+};
+
+export function feeRefundCredits(
+  watch: Extract<TransactionWatch, { kind: "fee_refund" }>,
+  transactions: readonly OutcomeTx[],
+  startedOn: string,
+): FeeCreditBack[] {
+  const listed = new Set(watch.feeTxIds);
+  const onAccount = transactions.filter((t) => t.accountId === watch.accountId);
+  const rows = allocateFeeCredits(onAccount);
+  return rows
+    .filter((row) => listed.has(row.fee.id))
+    .flatMap((row) =>
+      row.credits
+        .filter((credit) => credit.date >= startedOn)
+        .map((credit) => ({
+          creditId: credit.id,
+          creditDate: credit.date,
+          cents: -credit.amountCents,
+          feeId: row.fee.id,
+          feeDate: row.fee.date,
+          feeCents: row.fee.amountCents,
+          feePfc: row.fee.pfc,
+        })),
+    )
+    .sort(
+      (a, b) => a.creditDate.localeCompare(b.creditDate) || a.creditId.localeCompare(b.creditId),
+    );
 }
 
 // What a stopped-charge watch can say about each payee, as plain facts for the sheet's done line
@@ -560,7 +641,8 @@ export function chargeFacts(
 // Whether a saving is a yearly amount: money back comes once, whatever the row says (debugger
 // 10-30: a double charge marked done read "about $46.18/yr"); else what was stored.
 export function outcomeYearly(watch: unknown, stored: boolean): boolean {
-  return asWatch(watch)?.kind === "refund" ? false : stored;
+  const kind = asWatch(watch)?.kind;
+  return kind === "refund" || kind === "fee_refund" ? false : stored;
 }
 
 // Whether a stored watch has the shape Watch (rows are JSON).
@@ -569,6 +651,15 @@ export function asWatch(value: unknown): Watch | null {
   const w = value as { kind?: unknown; payees?: unknown; pfcs?: unknown; monthlyCents?: unknown };
   if (w.kind === "fee_stops")
     return Array.isArray(w.pfcs) && typeof w.monthlyCents === "number" ? (value as Watch) : null;
+  if (w.kind === "fee_refund") {
+    const f = value as { accountId?: unknown; feeTxIds?: unknown };
+    return typeof f.accountId === "string" &&
+      Array.isArray(f.feeTxIds) &&
+      f.feeTxIds.length > 0 &&
+      f.feeTxIds.every((id) => typeof id === "string")
+      ? (value as Watch)
+      : null;
+  }
   if (w.kind === "charge_stops" || w.kind === "bill_drops" || w.kind === "refund")
     return Array.isArray(w.payees) &&
       w.payees.length > 0 &&
