@@ -29,7 +29,8 @@ import {
 } from "./streams";
 import type { DetectionAccount, DetectionInput, DetectionTransaction } from "./types";
 import { addMonths } from "@/lib/dates";
-import { addDays, dayOfMonth, daysBetween, monthsBetweenLines } from "./units";
+import type { Frequency } from "@/config/detection";
+import { addDays, daysBetween, monthsBetweenLines } from "./units";
 
 // Upcoming bills and income, and a day-by-day balance forecast for checking accounts.
 // Pure: built from the same recurring streams the detection rules use.
@@ -41,6 +42,10 @@ export type Expected = {
   accountId: string | null;
   // A payment to a card, named for its card (see billName).
   cardPayment?: true;
+  // The stream it is expected from (its key, account, frequency and amount: two plans with one name differ), and true when that stream comes once a
+  // month or less often: billsNextMonth counts such a bill once in a month.
+  stream?: string;
+  monthly?: true;
   // A regular move out that isn't a bill (to savings, or by Zelle before Jane knows it's rent):
   // the forecast and safe to spend take it out of checking, "Coming up" doesn't list it.
   transfer?: true;
@@ -69,6 +74,9 @@ export type AccountForecast = {
   days: { date: string; balanceCents: number }[];
 };
 
+// The frequencies that come once a month or less often.
+const MONTHLY_OR_LESS: readonly Frequency[] = ["MONTHLY", "QUARTERLY", "SEMIANNUALLY", "ANNUALLY"];
+
 export { addDays, expectedDates };
 
 function expand(streams: Stream[], asOf: string, until: string): Expected[] {
@@ -80,6 +88,10 @@ function expand(streams: Stream[], asOf: string, until: string): Expected[] {
         date,
         amountCents: s.lastAmountCents,
         accountId: s.accountId,
+        // Which stream it comes from, and whether it comes once a month or less often (billsNextMonth).
+        stream: `${s.key}|${s.accountId ?? ""}|${s.frequency ?? ""}|${s.lastAmountCents}`,
+        ...(s.frequency !== null &&
+          MONTHLY_OR_LESS.includes(s.frequency) && { monthly: true as const }),
         ...(s.pfcDetailed === "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" && {
           cardPayment: true as const,
         }),
@@ -467,28 +479,36 @@ export function comingUpBills(input: DetectionInput, days: number): Expected[] {
   );
 }
 
-// The day a month ahead ends, not included: Dec 1 runs to Dec 31 (a bill on Jan 1 is next month's), Jan 31 to
-// Feb 28 or 29, a day a shorter month lacks taking the whole of that month. A bill monthly on any one day falls
-// in it once, so a rent due on both the 1sts is counted once (walker 12-02: $3,320.49 for Dec 1 to Jan 1, the real
-// month $1,920.49).
+// The last day of the month ahead, included: the same day next month, or the last day of a shorter next month
+// (Dec 1 runs to Jan 1, Jan 31 to Feb 28 or 29).
 export function monthAheadEnd(asOf: string): string {
-  const end = addMonths(asOf, 1);
-  return dayOfMonth(asOf) > dayOfMonth(end) ? addDays(end, 1) : end;
+  return addMonths(asOf, 1);
 }
 
-// What Coming up (/bills) lists for the next month, and the low balance card and the chat count: the bills that
-// fall from today up to, not including, the same day next month. A weekly bill is counted as many times as it falls
-// in it; the forecast's balance line still looks FORECAST_DAYS ahead, to the same date next month included.
+// What Coming up (/bills) lists for the next month, and the low balance card and the chat count: each regular bill
+// as many times as it falls from today through the same day next month, both days included, with one rule so a
+// bill is never counted for two months:
+// - a bill that comes once a month or less often (monthly, quarterly, yearly) counts once, at its first date: paid
+//   today, its next one (a rent paid on Dec 1 counts on Jan 1); due today and not yet paid, today's (Jan 1's is the
+//   next month's); due on the 31st, the 31st or the last day of the short month, never both;
+// - a bill that comes more often (weekly, every two weeks, twice a month) counts every time it falls, except that
+//   one falling on both ends of the month (today and the same day next month) counts once.
+// Done per stream, so two plans with one name never hide each other; rows with no stream (a rare bill, a pay in
+// four) are one date each and stay as they are. The forecast's balance line keeps its own FORECAST_DAYS.
 export function billsNextMonth(input: DetectionInput): Expected[] {
   const end = monthAheadEnd(input.asOf);
-  const rows = comingUpBills(input, FORECAST_DAYS).filter((b) => b.date < end);
-  // From the 29th to the 31st the month runs through the last day of a shorter next month, and a bill on the
-  // 31st lands on both (today and that last day): it is one bill in the month, so today's is the one kept.
-  const last = addMonths(input.asOf, 1);
-  if (dayOfMonth(input.asOf) <= dayOfMonth(last)) return rows;
-  return rows.filter(
-    (b) => b.date !== last || !rows.some((o) => o.merchant === b.merchant && o.date === input.asOf),
-  );
+  const rows = comingUpBills(input, FORECAST_DAYS).filter((b) => b.date <= end);
+  const seen = new Map<string, Expected[]>();
+  for (const b of rows)
+    if (b.stream !== undefined) seen.set(b.stream, [...(seen.get(b.stream) ?? []), b]);
+  const drop = new Set<Expected>();
+  for (const own of seen.values()) {
+    const sorted = [...own].sort((a, b) => a.date.localeCompare(b.date));
+    if (sorted[0]!.monthly) sorted.slice(1).forEach((b) => drop.add(b));
+    else if (sorted.some((b) => b.date === input.asOf))
+      sorted.filter((b) => b.date === end).forEach((b) => drop.add(b));
+  }
+  return rows.filter((b) => !drop.has(b));
 }
 
 export function forecastAccounts(input: DetectionInput, days: number): AccountForecast[] {
