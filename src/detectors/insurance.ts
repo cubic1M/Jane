@@ -1,10 +1,10 @@
 import { plural } from "@/lib/plural";
 import { DETECTOR_RATES as R } from "@/config/detectors";
-import { isPrivateCoverLine } from "@/config/insurance";
-import { recurringRowFor } from "./recurring-source";
+import { PRIVATE_COVER_WORDS, PRIVATE_COVER_YEARLY, isPrivateCoverLine } from "@/config/insurance";
+import { merchantKeyOf, recurringRowFor } from "./recurring-source";
 import { RISK_ANNUAL_PROBABILITY as CHANCE } from "@/config/suggestions";
 import { formatCents } from "@/lib/money";
-import type { ProfileInput } from "@/profile/build";
+import type { ProfileInput, ProfileTx } from "@/profile/build";
 import { carSignCount } from "@/profile/build";
 import { computeNeeds } from "@/lib/insurance/need/calculators";
 import { needInputFromProfile } from "@/lib/insurance/need/from-profile";
@@ -493,6 +493,26 @@ const cardCover: Detector = {
   },
 };
 
+// A premium paid once or twice a year, which the Subscriptions page does not list (it lists monthly and
+// quarterly charges): the payee's charges in the year are PRIVATE_COVER_YEARLY.maxCharges at most, each at
+// least minCents unless the line says in its own words that it is cover, and two are minGapDays apart or more.
+function paidYearly(data: ProfileInput, t: ProfileTx): boolean {
+  const key = merchantKeyOf(t);
+  if (!key) return false;
+  const own = lastYearRows(
+    data,
+    tx(data, (r) => r.amountCents > 0 && merchantKeyOf(r) === key),
+  );
+  const { maxCharges, minCents, minGapDays } = PRIVATE_COVER_YEARLY;
+  if (own.length === 0 || own.length > maxCharges) return false;
+  if (!own.some((r) => r === t)) return false;
+  const says = PRIVATE_COVER_WORDS.test(t.description);
+  if (!says && own.some((r) => r.amountCents < minCents)) return false;
+  const [first, second] = own.map((r) => r.date).sort();
+  if (second !== undefined && daysBetween(first!, second) < minGapDays) return false;
+  return true;
+}
+
 // A private plan while an employer is likely to offer one.
 const employerBenefits: Detector = {
   capability: "insurance",
@@ -504,15 +524,15 @@ const employerBenefits: Detector = {
     const employer = profile.facts.employer;
     if (pattern.value !== "salary" || typeof employer.value !== "string") return null;
     // A premium for cover for a person, which recurs as a premium does: the line is on the Subscriptions
-    // and bills page's own rows (src/detectors/recurring-source.ts), so a doctor's visit, a pharmacy run
-    // or one parking charge never makes the card. Pet, care, venue and gym lines are read first
-    // (isPrivateCoverLine).
+    // and bills page's own rows (src/detectors/recurring-source.ts), or is paid once or twice a year
+    // (paidYearly), so a doctor's visit, a pharmacy run or one parking charge never makes the card. Pet, car,
+    // home, care, venue and gym lines are read first (isPrivateCoverLine).
     const paid = tx(
       data,
       (t) =>
         t.amountCents > 0 &&
         isPrivateCoverLine(t.description, t.pfc) &&
-        recurringRowFor(data, t, false) !== null,
+        (recurringRowFor(data, t, false) !== null || paidYearly(data, t)),
     );
     const yearly = premiumYear(data, profile, paid);
     if (paid.length === 0 || yearly === null || yearly <= 0) return null;
