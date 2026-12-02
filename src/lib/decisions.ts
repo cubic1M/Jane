@@ -10,11 +10,13 @@ import { LLM_SUBSCRIPTION_MAX_CONFIDENCE } from "@/config/detection";
 import { PICK_UNDO_HOURS } from "@/config/rules";
 import { track } from "@/lib/analytics";
 import { logAudit } from "@/lib/audit";
-import { ACTION_FOR_FINDING, CARD_SELECT, buildCard, cardHash } from "@/lib/cards";
+import { ACTION_FOR_FINDING, CARD_SELECT, buildCard, cardHash, isFeeRequest } from "@/lib/cards";
 import { comparisonFor } from "@/lib/compare";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor, type ScopedDb } from "@/lib/db-scoped";
-import { recordFindingDone, retireAnsweredTopics } from "@/lib/outcomes";
+import { recordFeeRefundWatch, recordFindingDone, retireAnsweredTopics } from "@/lib/outcomes";
+import { feeRefundWatchOf } from "@/lib/prefill/fee-watch";
+import { localDate, timezoneOf } from "@/lib/today";
 import { isAgentAction, startAgent } from "@/lib/agent/run";
 import { conciergeMode } from "@/lib/concierge-mode";
 import { hasKit } from "@/lib/diy";
@@ -392,7 +394,9 @@ export async function undoPick(
 // sent is not money back. It records that it was sent (the decision's day, the finding done, the
 // audit line and the funnel event) and nothing else: no record of an expected saving
 // (suggestion_outcomes) and no figure in saved-to-date (src/lib/membership/service.ts leaves such a
-// decision out). Whether the fees come back is for a later check to say.
+// decision out). Whether the fees come back is for the fee refund watch to say (one row of its own,
+// `finding:<id>:refund`, open until a credit is set against a fee the message listed: see
+// src/planning/outcomes.ts feeRefundCredits).
 export async function markDiyDone(
   userId: string,
   decisionId: string,
@@ -401,10 +405,18 @@ export async function markDiyDone(
   const db = scopedFor(userId, client);
   const decision = await db.decisions.findFirst({
     where: { id: decisionId, choice: "diy", undoneAt: null },
-    select: { id: true, findingId: true, diyDoneAt: true },
+    select: { id: true, findingId: true, diyDoneAt: true, createdAt: true },
   });
   if (!decision) throw new DecisionError("not_found", "That decision doesn't exist.");
-  if (decision.diyDoneAt) return;
+  if (decision.diyDoneAt) {
+    // Marked already. A bank-fees request whose watch was never written (the write failed after the day
+    // was kept) is repaired by the next tap, from the day it was first marked; once, so a second tap
+    // writes nothing.
+    await ensureFeeRefundWatch(userId, decision.findingId, decision.diyDoneAt, decision.createdAt, {
+      client,
+    });
+    return;
+  }
 
   const marked = await db.transaction(async (tx) => {
     const { count } = await tx.decisions.updateMany({
@@ -429,10 +441,30 @@ export async function markDiyDone(
   await track(userId, "diy_done", {});
   // The verified savings record: watched from today for the transactions to show it. Not for bank
   // fees: a request sent claims no saving.
-  const sentOnly = await db.findings.findFirst({
-    where: { id: decision.findingId, type: "bank_fees" },
-    select: { id: true },
-  });
-  if (sentOnly) return;
+  if (await ensureFeeRefundWatch(userId, decision.findingId, now, decision.createdAt, { client })) {
+    return;
+  }
   await recordFindingDone(userId, decision.findingId, { client, now });
+}
+
+// For a bank-fees finding: the fee refund watch, from `sentAt`, once. Returns whether the finding is one
+// of bank fees (which has no yearly-saving row of its own).
+async function ensureFeeRefundWatch(
+  userId: string,
+  findingId: string,
+  sentAt: Date,
+  yesAt: Date,
+  { client }: { client: PrismaClient },
+): Promise<boolean> {
+  const finding = await scopedFor(userId, client).findings.findFirst({
+    where: { id: findingId },
+    select: { type: true },
+  });
+  if (!finding || !isFeeRequest(ACTION_FOR_FINDING[finding.type])) return false;
+  const listed = await feeRefundWatchOf(userId, findingId, {
+    client,
+    listedBy: localDate(yesAt, await timezoneOf(userId, { client })),
+  });
+  if (listed) await recordFeeRefundWatch(userId, findingId, listed, { client, now: sentAt });
+  return true;
 }

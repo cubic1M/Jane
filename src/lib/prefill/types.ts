@@ -87,7 +87,8 @@ export type Entry = {
 
 // What the loaders give the filler about the subject (fixtures stand in until they exist). Each path
 // is named in CONTEXT_PATHS (paths.ts); a path with no value is simply absent.
-export type FeeLine = { date: string; cents: number; label: string };
+// `txId` is the fee's own transaction row (never shown): the fee refund watch keeps which fees a message listed.
+export type FeeLine = { date: string; cents: number; label: string; txId?: string };
 export type PaperRow = { form: string; payer: string | null; usual: string | null };
 export type ContextValue = string | number | boolean | string[] | FeeLine[] | PaperRow[];
 // `source` is set by the loader for a value that is an answer (told) or read from the bank (bank);

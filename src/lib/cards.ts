@@ -30,6 +30,11 @@ export type DecisionCard = {
 
 export type CardFinding = Parameters<typeof explanationFor>[0] & { id: string };
 
+// Whether a card's action is a request to the bank to review fees (a bank-fees finding): the one test
+// for "this is a fee request" (markDiyDone's watch and saved-to-date's leaving out the yearly figure
+// use it alike). A request sent claims no saving: only what the bank credits counts.
+export const isFeeRequest = (actionType: unknown): boolean => actionType === "recover_bank_fees";
+
 export const ACTION_FOR_FINDING: Record<FindingType, ActionType> = {
   subscription_review: "cancel_subscription",
   duplicate_subscription: "cancel_subscription",

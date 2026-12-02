@@ -3,6 +3,7 @@ import type { DetectionInput } from "@/detection/types";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { dayLabel } from "@/lib/day-label";
+import { FEE_REFUND_SUFFIX } from "@/config/outcomes";
 import { FINDING_OUTCOME_PREFIX } from "@/lib/outcomes";
 import { asWatch, outcomeYearly } from "@/planning/outcomes";
 import { HELD_RULE, verifyRule, type LedgerState } from "@/planning/ledger";
@@ -184,7 +185,9 @@ export async function savingsLedger(userId: string, options: Options = {}): Prom
   // $216/yr" and "Still to do $216/yr"). A suggestion for one company stays.
   const doneTopics = new Set(
     [...s.confirmed, ...s.expected, ...s.notSeen]
-      .filter((o) => o.key.startsWith(FINDING_OUTCOME_PREFIX))
+      // Not the fee refund watch's row: a request sent is not the same money recovered, so the estimate
+      // for those fees stays on offer (it is not hidden once the request is marked sent).
+      .filter((o) => o.key.startsWith(FINDING_OUTCOME_PREFIX) && !o.key.endsWith(FEE_REFUND_SUFFIX))
       .map((o) => o.topic),
   );
   for (const o of shown) {

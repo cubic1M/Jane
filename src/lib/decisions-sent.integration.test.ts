@@ -16,8 +16,10 @@ import { savedToDate } from "./membership/service";
 
 // "I sent it" on a bank-fees sheet: a request sent is not money back. Against a real Postgres, as a
 // real account (the person does it themselves). The rows written when the person marks it:
-//   bank fees:  decisions.diy_done_at, findings.status = done, audit diy_done, event diy_done.
-//               Nothing in suggestion_outcomes, nothing in saved-to-date, nothing on the ledger.
+//   bank fees:  decisions.diy_done_at, findings.status = done, audit diy_done, event diy_done, and the
+//               fee refund watch's own row `finding:<id>:refund` (open, expected = the message's total of
+//               the fees listed). No `finding:<id>` row, nothing in saved-to-date, nothing in the ledger's
+//               headline; the ledger lists the open watch as Done, apart (src/planning/outcomes.ts).
 //   any other:  the same, and a suggestion_outcomes row "finding:<id>" (expected = the yearly
 //               figure, watched) and the decision's yearly figure in saved-to-date, as before.
 
@@ -75,7 +77,7 @@ describe.runIf(url)("marking a request sent, and marking another kind done", () 
   const entryFor = async (findingId: string) =>
     (await savingsLedger(userId, { client })).entries.find((e) => e.key === `finding:${findingId}`);
 
-  it("records only that it was sent: no outcome row, nothing saved, nothing on the ledger", async () => {
+  it("records that it was sent and watches for the credit: one open row, nothing saved, nothing in the headline", async () => {
     const { f, result } = await diy("bank_fees");
     expect(f.annualSavingsCents).toBeGreaterThan(0);
     const before = {
@@ -97,15 +99,23 @@ describe.runIf(url)("marking a request sent, and marking another kind done", () 
       expect.anything(),
     );
     expect(vi.mocked(track).mock.calls.filter(([, e]) => e === "diy_done")).toHaveLength(1);
-    // What is not: a record of an expected saving, a figure in saved-to-date, a ledger entry.
+    // What is not: a record of an expected yearly saving, a figure in saved-to-date, a headline entry.
     expect(await outcomes(f.id)).toBe(0);
+    const watch = await client.suggestionOutcome.findMany({
+      where: { userId, suggestionKey: `finding:${f.id}:refund` },
+    });
+    expect(watch).toHaveLength(1);
+    expect(watch[0]).toMatchObject({ status: "open", confirmedCents: null });
+    expect((watch[0].watch as { kind: string }).kind).toBe("fee_refund");
     expect(await savedToDate(userId, { client })).toBe(before.saved);
     const ledger = await savingsLedger(userId, { client });
     expect(await entryFor(f.id)).toBeUndefined();
-    for (const key of ["savedCents", "heldCents", "doneCents", "saidYesCents"] as const) {
+    for (const key of ["savedCents", "heldCents", "saidYesCents"] as const) {
       expect(ledger[key], key).toBe(before.ledger[key]);
     }
-    expect(vi.mocked(logAudit).mock.calls.map((c) => c[1])).not.toContain("saving_state_changed");
+    // The open watch is Done, apart: the message's own total of the fees listed, never the yearly figure.
+    expect(ledger.doneCents).toBe(before.ledger.doneCents + watch[0].expectedCents);
+    expect(watch[0].expectedCents).not.toBe(f.annualSavingsCents);
   });
 
   it("still counts another kind of finding the way it did: an outcome row, a yearly figure in saved-to-date", async () => {

@@ -64,6 +64,7 @@ export function openFeeLines(
     description: text(row.description) ?? "",
     pfc: text(row.category),
     accountId,
+    id: text(row.id) ?? undefined,
   }));
   if (read.some((r) => !ISO_DAY.test(r.date) || Number.isNaN(r.amountCents))) return null;
   return allocateFeeCredits(read)
@@ -72,7 +73,41 @@ export function openFeeLines(
       date: net.fee.date,
       cents: net.leftCents,
       label: prepared[net.fee.idx].kind ?? "fee",
+      ...(net.fee.id ? { txId: net.fee.id } : {}),
     }));
+}
+
+// The fees a bank-fees sheet lists, as the message lists them (the most recent MAX_FEE_LINES still
+// open, with the total of the lines SHOWN), each with its transaction id; and the account. Null when
+// the sheet has no fee lines (a card's annual fee only) or a line has no id to keep. What the fee
+// refund watch (src/lib/prefill/fee-watch.ts) is made from: the same lines, so its expected amount is
+// the message's own total.
+export function listedFees(finding: FindingRow): {
+  accountId: string;
+  feeTxIds: string[];
+  totalCents: number;
+  // Each listed fee: its transaction id, day and open amount.
+  fees: { id: string; date: string; cents: number }[];
+} | null {
+  if (annualFeeOnly(finding.evidence)) return null;
+  const evidence = obj(finding.evidence);
+  const accountId = text(evidence.accountId);
+  if (!accountId) return null;
+  const prepared = prepareExplainInput(
+    { type: finding.type, evidence: finding.evidence, annualSavingsCents: null },
+    { allCharges: true },
+  ).input.charges;
+  const lines = openFeeLines(evidence, prepared);
+  if (!lines || lines.length === 0) return null;
+  const shown = feeContext(lines)["fees.lines"]?.value as FeeLine[] | undefined;
+  const ids = shown?.map((line) => line.txId);
+  if (!shown || shown.length === 0 || !ids || ids.some((id) => !id)) return null;
+  return {
+    accountId,
+    feeTxIds: ids as string[],
+    totalCents: shown.reduce((sum, line) => sum + line.cents, 0),
+    fees: shown.map((line) => ({ id: line.txId as string, date: line.date, cents: line.cents })),
+  };
 }
 
 export async function loadBankContext(

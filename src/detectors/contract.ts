@@ -57,6 +57,10 @@ export type TransactionWatch =
   | { kind: "refund"; payees: { description: string; amountCents: number }[] }
   // Fees of these categories that should stop: what they came to a month before.
   | { kind: "fee_stops"; pfcs: string[]; monthlyCents: number }
+  // Fees the person asked their bank to review (the bank-fees sheet's message): a credit on the same
+  // account that the fee rules (src/planning/fee-credits.ts) set against one of THESE fees (by id),
+  // on or after the day it was sent. Only the amount credited counts, once. No fee text is kept.
+  | { kind: "fee_refund"; accountId: string; feeTxIds: string[] }
   // Idle cash that should move to a better-paying account: transfers out of these accounts adding
   // up to about this much (24/7 engine, phase 4: a do-it-yourself move confirmed from bank data).
   | { kind: "cash_moved"; accountIds: string[]; amountCents: number };

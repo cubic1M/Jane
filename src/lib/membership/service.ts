@@ -1,3 +1,5 @@
+import { FEE_REFUND_SUFFIX } from "@/config/outcomes";
+import { isFeeRequest } from "@/lib/cards";
 import { actionWorthCents } from "@/lib/saved-amount";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
@@ -143,7 +145,7 @@ export async function savedItems(
 ): Promise<SavedItem[]> {
   const db = scopedFor(userId, client);
   const finished = between ? { gte: between.from, lt: between.to } : undefined;
-  const [done, diy, acted] = await Promise.all([
+  const [done, diy, acted, refunds] = await Promise.all([
     db.actions.findMany({
       where: {
         status: "done",
@@ -177,6 +179,17 @@ export async function savedItems(
       },
       select: { title: true, expectedCents: true, confirmedCents: true, yearly: true },
     }),
+    // Fees the bank gave back after a message about them (the fee refund watch, `finding:<id>:refund`):
+    // counted only once a credit is in the person's transactions, and only the amount credited, once. An
+    // open row (nothing credited yet) counts nothing.
+    db.suggestionOutcomes.findMany({
+      where: {
+        suggestionKey: { startsWith: "finding:", endsWith: FEE_REFUND_SUFFIX },
+        status: { in: ["confirmed", "partial"] },
+        ...(finished ? { verifiedAt: finished } : {}),
+      },
+      select: { title: true, confirmedCents: true },
+    }),
   ]);
   // A refund seen in the transactions, or a lower price confirmed on a call, counts for
   // what actually happened; otherwise the card's estimate, a year of it.
@@ -190,7 +203,7 @@ export async function savedItems(
     // A request sent to the bank (a bank-fees finding marked "I sent it") is not money back: it counts
     // nothing here (src/lib/decisions.ts markDiyDone).
     ...diy
-      .filter((d) => (d.cardSnapshot as Card)?.actionType !== "recover_bank_fees")
+      .filter((d) => !isFeeRequest((d.cardSnapshot as Card)?.actionType))
       .map((d) => ({
         title: titleOf(d.cardSnapshot),
         kind: "done_yourself" as const,
@@ -202,6 +215,12 @@ export async function savedItems(
       kind: "done_yourself" as const,
       cents: o.confirmedCents ?? o.expectedCents,
       yearly: o.yearly,
+    })),
+    ...refunds.map((o) => ({
+      title: o.title,
+      kind: "refund" as const,
+      cents: o.confirmedCents ?? 0,
+      yearly: false,
     })),
   ];
   return items.filter((i) => i.cents > 0).sort((a, b) => b.cents - a.cents);
