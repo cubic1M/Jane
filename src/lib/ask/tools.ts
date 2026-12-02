@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { pageDateValue } from "@/lib/jane-agent/answer-dates";
 import { ASK_DEFAULT_SEARCH_DAYS, ASK_MAX_UPCOMING_DAYS, ASK_SEARCH_LIMIT } from "@/config/ask";
 import { INSIGHT_MONTHS } from "@/config/insights";
 import { CARD_PAYMENT_NAME, NON_SPENDING_PRIMARIES } from "@/config/detection";
@@ -350,7 +351,7 @@ export async function runAskTool(
         ...(matches.length === 0 && similar.length === 0 && elsewhere.length === 0
           ? {
               note: dataStarts
-                ? `Nothing matches in the data Jane has, which runs from ${dataStarts} to ${dataEnds}. Say so plainly, with those dates: it can't see before or after them, or an account that isn't linked. Don't guess.`
+                ? `Nothing matches in the data Jane has, which runs from ${pageDateValue(dataStarts) ?? dataStarts} to ${pageDateValue(dataEnds ?? "") ?? dataEnds}. Say so plainly, with those dates: it can't see before or after them, or an account that isn't linked. Don't guess.`
                 : "No transactions are on file at all, so nothing can be looked up yet.",
             }
           : {}),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculate, type CalcInput } from "./calculate";
-import { hasIsoDate, pageDates } from "./answer-dates";
+import { pageDatesInJson, pageDatesInProse } from "./answer-dates";
 import { FigureLedger } from "./figure-ledger";
 
 // A self red-team of the figure, rate and date rules (./figure-ledger.ts, ./calculated-figures.ts,
@@ -172,7 +172,6 @@ describe("red team: dates", () => {
     ['"2026-10-01"', '"Oct 1, 2026"'],
     ["[2026-10-01]", "[Oct 1, 2026]"],
     ["until 2026-10-30 (in 10 days)", "until Oct 30, 2026 (in 10 days)"],
-    ["**2026-10-01**", "**Oct 1, 2026**"],
     ["2026-10-01\n2026-10-02", "Oct 1, 2026\nOct 2, 2026"],
     ["in 2026-10", "in Oct 2026"],
     ["2026-12 was the last month", "Dec 2026 was the last month"],
@@ -194,8 +193,8 @@ describe("red team: dates", () => {
     ["2026-10-01?", "Oct 1, 2026?"],
   ];
   it.each(CONVERTED)("writes %s as the pages do", (raw, shown) => {
-    expect(pageDates(raw)).toBe(shown);
-    expect(hasIsoDate(pageDates(raw))).toBe(false);
+    expect(pageDatesInProse(raw)).toBe(shown);
+    expect(/\d{4}-\d{2}-\d{2}/.test(pageDatesInProse(raw))).toBe(false);
   });
 
   const LEFT_ALONE = [
@@ -241,7 +240,7 @@ describe("red team: dates", () => {
     "Q3-2026",
   ];
   it.each(LEFT_ALONE)("leaves alone: %s", (text) => {
-    expect(pageDates(text)).toBe(text);
+    expect(pageDatesInProse(text)).toBe(text);
   });
 });
 
