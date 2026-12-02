@@ -95,6 +95,44 @@ describe("a shop's or a service's refund leaves the fee owed", () => {
   }
 });
 
+describe("the worked example, by hand and by the code", () => {
+  // On checking: a $12 monthly service fee (Oct 2) and "WF MONTHLY SERVICE FEE REFUND" $12 (Oct 6); a $95 annual fee
+  // (Oct 3) and "FREEDOM UNLIMITED ANNUAL FEE REFUND" $95 (Oct 7); a $34 overdraft fee (Oct 4) and a shop's $34
+  // "DOORDASH SERVICE FEE REFUND" (Oct 8). On the card: a $39 late fee (Oct 9) and "INTEREST AND LATE FEE REVERSAL"
+  // for $91.10, the fee and $52.10 of interest (Oct 12). By hand: WF and Freedom Unlimited name no shop Jane knows,
+  // so they are the bank's and give back $12 and $95; DoorDash is a restaurant in Jane's rules, so the $34 stays;
+  // the card's line names the late fee and is under 3 x $39 = $117, so the $39 is given back. Paid: $34.00 in one
+  // fee, and one fee counts once, so $34.00 a year.
+  it("adds up to $34.00 in one fee, $34.00 a year", () => {
+    for (const source of SOURCES) {
+      const line = (
+        date: string,
+        description: string,
+        cents: number,
+        pfc: string | null,
+        accountId = "chk",
+      ): FeeTx => ({ date, amountCents: cents, description, pfc, accountId });
+      const credit5 = (date: string, description: string, cents: number, accountId = "chk") =>
+        line(date, description, -cents, source.pfc(description, -cents), accountId);
+      const OTHER = "BANK_FEES_OTHER_BANK_FEES";
+      const txs: FeeTx[] = [
+        line("2026-10-02", "MONTHLY SERVICE FEE", 1_200, OTHER),
+        credit5("2026-10-06", "WF MONTHLY SERVICE FEE REFUND", 1_200),
+        line("2026-10-03", "ANNUAL FEE", 9_500, OTHER),
+        credit5("2026-10-07", "FREEDOM UNLIMITED ANNUAL FEE REFUND", 9_500),
+        line("2026-10-04", "OVERDRAFT FEE", 3_400, "BANK_FEES_OVERDRAFT_FEES"),
+        credit5("2026-10-08", "DOORDASH SERVICE FEE REFUND", 3_400),
+        line("2026-10-09", "LATE FEE", 3_900, "BANK_FEES_LATE_FEES", "card"),
+        credit5("2026-10-12", "INTEREST AND LATE FEE REVERSAL", 9_110, "card"),
+      ];
+      const year = bankFeesYear(txs, 3);
+      expect(year?.seenCents, source.name).toBe(3_400);
+      expect(year?.yearCents, source.name).toBe(3_400);
+      expect(year?.count, source.name).toBe(1);
+    }
+  });
+});
+
 describe("interest and a fee in one line", () => {
   it("a line that names both gives the fee back; interest named alone, or first with 'on', does not", () => {
     for (const source of SOURCES) {
