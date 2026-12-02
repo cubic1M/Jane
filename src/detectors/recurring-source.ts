@@ -1,9 +1,8 @@
 import { categoryOf } from "@/categorize/taxonomy";
 import { merchantOf } from "@/detection/streams";
-import { comingUpBills, type Expected } from "@/detection/forecast";
+import { billsNextMonth, type Expected } from "@/detection/forecast";
 import { recurringCharges } from "@/detection/subscriptions";
 import type { DetectionInput } from "@/detection/types";
-import { FORECAST_DAYS } from "@/config/detection";
 import type { BillsAhead, ProfileInput, ProfileTx, RecurringRow } from "@/profile/build";
 
 // ONE source of truth for "this charge recurs": the rows of the Subscriptions and regular bills
@@ -105,7 +104,6 @@ export const billsAheadOf = (rows: readonly Expected[]): BillsAhead => ({
 // from the charges, as the sample people's recurring rows are.
 export function billsAheadFor(data: ProfileInput): BillsAhead {
   return (
-    data.extras?.subscriptions?.billsAhead ??
-    billsAheadOf(comingUpBills(detectionInputOf(data), FORECAST_DAYS))
+    data.extras?.subscriptions?.billsAhead ?? billsAheadOf(billsNextMonth(detectionInputOf(data)))
   );
 }

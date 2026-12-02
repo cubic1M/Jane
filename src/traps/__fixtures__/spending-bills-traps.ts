@@ -47,10 +47,50 @@ const belowBills = Math.ceil(BILL * S.lowBalanceShare) - 1;
 const LOW_BALANCE: MadeSet = {
   fires: [
     built("Cash under a month of bills", "$400 in checking, a $1,500 rent", () => cashAnd(40_000)),
-    built("Overdrawn", "below zero, with a rent to pay", () => cashAnd(-12_000)),
+    built("Overdrawn", "below zero, with a rent to pay", () => cashAnd(-12_000), ["remove"]),
     built("A cent under a month of bills", "one cent below the line", () => cashAnd(belowBills)),
+    // Matching fix 4 (walker 12-02 on 53af98e): below zero is a fact worth the card with no bills of its own.
+    // The overdrawn balance, not the charges, makes the card: taking the charges away leaves it.
+    built(
+      "Overdrawn with no regular bills",
+      "below zero, one-off charges only",
+      () => ({
+        accounts: [CHECK(-33_500)],
+        transactions: [
+          line("chk", 9, 1_717, "QQ STATIONERY 31"),
+          line("chk", 40, 2_264, "QQ CAFE 7"),
+        ],
+      }),
+      ["remove"],
+    ),
+    built(
+      "Overdrawn with only a card payment regular",
+      "a card payment is no bill of its own",
+      () => cashAnd(-5_000, bills("LOAN_PAYMENTS_CREDIT_CARD_PAYMENT", "CHASE CARD PAYMENT")),
+      ["remove"],
+    ),
   ],
   silent: [
+    // A rent on the 1st, read on the 1st: one rent in the month (Dec 1 to Dec 31), not two (Dec 1 and Jan 1).
+    built(
+      "Cash covers the one rent in the month",
+      "rent on the 1st, today the 1st, $2,000 against $1,600",
+      () => ({
+        accounts: [CHECK(200_000)],
+        today: "2026-12-01",
+        transactions: ["06", "07", "08", "09", "10", "11"].map((m) => ({
+          date: `2026-${m}-01`,
+          amountCents: 160_000,
+          description: "AVALON RENT",
+          pfc: RENT,
+          accountId: "chk",
+        })),
+      }),
+    ),
+    built("A balance of zero with no regular bills", "zero is not below zero", () => ({
+      accounts: [CHECK(0)],
+      transactions: [line("chk", 9, 4_317, "ZZ HARDWARE 0101")],
+    })),
     built("Exactly a month of bills", "at the line, not under it", () =>
       cashAnd(Math.ceil(BILL * S.lowBalanceShare)),
     ),

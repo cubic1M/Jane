@@ -461,13 +461,16 @@ const lowBalance: Detector = {
     if (data.accounts.some((a) => a.type === "depository" && a.balanceKnown === false)) return null;
     const checking = liquidCents(data);
     // The bills of the next month, exactly as Coming up (/bills) lists them: the same function over the same
-    // days, so a weekly bill counts as many times as it falls in the month and the two pages always say one
-    // figure.
+    // days (today up to the same day next month), so a weekly bill counts as many times as it falls in the
+    // month, a monthly one once, and the two pages always say one figure.
     const ahead = billsAheadFor(data);
-    const monthly = ahead.cents;
     // A person whose only regular payments are to their own card has no bills of their own to run short of
     // (a card payment is not a bill of its own); beside real bills it counts, as Coming up lists it.
-    if (!ahead.hasOwnBills || monthly <= 0 || checking >= monthly * S.lowBalanceShare) return null;
+    const hasBills = ahead.hasOwnBills && ahead.cents > 0;
+    const monthly = hasBills ? ahead.cents : 0;
+    // A balance below zero is a fact worth the card with no bills ahead at all (a new account, bills the data
+    // cannot see): it is under what any bill would need.
+    if (hasBills ? checking >= monthly * S.lowBalanceShare : checking >= 0) return null;
     const fees = outCents(
       tx(
         data,
@@ -476,7 +479,7 @@ const lowBalance: Detector = {
     );
     const shortBy = Math.max(fees, monthly - checking);
     // Cash as weeks of the regular bills, a fact: "about 1 week", or "under a week" at less than one.
-    const weeks = Math.floor((Math.max(0, checking) / monthly) * S.weeksPerMonth);
+    const weeks = hasBills ? Math.floor((Math.max(0, checking) / monthly) * S.weeksPerMonth) : 0;
     const covers =
       checking < 0
         ? `You're ${formatCents(-checking)} overdrawn`
@@ -484,8 +487,9 @@ const lowBalance: Detector = {
           ? "Your cash covers under a week of your regular bills"
           : `Your cash covers about ${plural(weeks, "week")} of your regular bills`;
     // The fact in full, as the title says it and the reason begins.
-    const fact =
-      checking < 0
+    const fact = !hasBills
+      ? `${covers}, and no regular bills of your own are expected in the next month`
+      : checking < 0
         ? `${covers}, against about ${formatCents(monthly)} a month in regular bills`
         : `${covers}: ${formatCents(checking)} against about ${formatCents(monthly)} a month`;
     return suggestion("safe_to_spend", "low_balance", {
@@ -499,10 +503,14 @@ const lowBalance: Detector = {
             ? "Note cash covers under a week of bills"
             : `Note cash covers about ${plural(weeks, "week")} of bills`,
       factOnly: true,
-      short: `${checking < 0 ? `You're ${formatCents(-checking)} overdrawn, with` : `You hold ${formatCents(checking)} against`} about ${formatCents(monthly)} a month in bills.`,
+      short: !hasBills
+        ? `You're ${formatCents(-checking)} overdrawn.`
+        : `${checking < 0 ? `You're ${formatCents(-checking)} overdrawn, with` : `You hold ${formatCents(checking)} against`} about ${formatCents(monthly)} a month in bills.`,
       worthCents: shortBy,
       worthKind: "risk",
-      confidence: evidence("seen", profile.months, ahead.payees, "regular bills"),
+      confidence: hasBills
+        ? evidence("seen", profile.months, ahead.payees, "regular bills")
+        : evidence("seen", profile.months, 1, "balance below zero"),
       // Under half a month of bills in cash is urgent, and ranks by what's short (risk is
       // otherwise a fraction of its dollars).
       urgency: checking < monthly * S.lowCashUrgentShare ? "now" : "soon",
