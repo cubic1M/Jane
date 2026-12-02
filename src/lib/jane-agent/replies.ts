@@ -1,3 +1,4 @@
+import { COMING_UP_DRAWN } from "@/config/home";
 import { sinceStatementNote, type SinceStatement } from "@/planning/since-statement";
 import { payDueSentence, type PayDue } from "@/planning/pay-due";
 import { BACK_OR_AGREED } from "@/lib/saved-amount";
@@ -937,11 +938,16 @@ export function comingUpReply(
   const total = shown
     .filter((r) => r.kind !== "return")
     .reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
-  const lines = shown.map(
-    (r) =>
-      `- ${dayLabel(r.date)} (${inDays(r.daysLeft)}): ${r.label}${r.amountCents !== null ? `, ${fmt(r.amountCents)}` : ""}`,
-  );
+  const lines = shown
+    .slice(0, COMING_UP_DRAWN)
+    .map(
+      (r) =>
+        `- ${dayLabel(r.date)} (${inDays(r.daysLeft)}): ${r.label}${r.amountCents !== null ? `, ${fmt(r.amountCents)}` : ""}`,
+    );
   const head = `${things(shown.length)} ${shown.length === 1 ? "is" : "are"} ${span}${total > 0 ? `, ${fmt(total)} in all` : ""}.`;
+  // How many are listed never changes the count or the total in the head: the rest are on Bills.
+  const more = shown.length - COMING_UP_DRAWN;
+  if (more > 0) lines.push(`- and ${more} more: see Bills`);
   return reply(drawn ? head : `${head}\n${lines.join("\n")}`, open);
 }
 

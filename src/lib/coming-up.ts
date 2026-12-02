@@ -1,9 +1,10 @@
 import { loadDetectionInput } from "@/detection/input";
-import { expectedIncome, comingUpBills } from "@/detection/forecast";
+import { expectedIncome, comingUpBills, billsNextMonth } from "@/detection/forecast";
+import { COMING_UP_DAYS } from "@/config/home";
 import type { DetectionInput } from "@/detection/types";
 import { addDays } from "@/detection/units";
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { ComingUpBill } from "@/insights/coming-up";
+import { comingUp, type ComingUpBill, type ComingUpRow } from "@/insights/coming-up";
 import type { Deadline } from "@/insights/deadlines";
 import { db as defaultClient } from "@/lib/db";
 import {
@@ -38,6 +39,22 @@ export function billsAhead(input: DetectionInput, days: number): ComingUpBill[] 
     date,
     amountCents,
   }));
+}
+
+// Home's coming-up rows (and so the chat's "what's coming up" answer): the bills are billsNextMonth's,
+// the same month window and the same count /bills and the low balance card use, and every row is
+// kept: how many are drawn is the page's to cap, never the count or the total. Pure.
+export function comingUpRows(input: DetectionInput, deadlines: Deadline[]): ComingUpRow[] {
+  return comingUp(
+    billsNextMonth(input).map(({ merchant, date, amountCents }) => ({
+      merchant,
+      date,
+      amountCents,
+    })),
+    deadlines,
+    input.asOf,
+    { days: COMING_UP_DAYS },
+  );
 }
 
 // `input` when it's loaded already (Today has it): the deadlines from transactions reuse it.
