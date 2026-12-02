@@ -215,7 +215,7 @@ export const FEE_WORD_KINDS: readonly (readonly [RegExp, string])[] = [
   ],
   [/\blate\b/i, "BANK_FEES_LATE_FEES"],
   [/\b(?:overdraft|od fee)/i, "BANK_FEES_OVERDRAFT_FEES"],
-  [/\b(?:nsf|insufficient|returned item)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],
+  [/\b(?:nsf|insufficient|returned (?:item|check)s?)\b/i, "BANK_FEES_INSUFFICIENT_FUNDS"],
   [/\batm\b/i, "BANK_FEES_ATM_FEES"],
   [/\bforeign\b/i, "BANK_FEES_FOREIGN_TRANSACTION_FEES"],
   [/\bcash advance\b/i, "BANK_FEES_CASH_ADVANCE"],

@@ -245,6 +245,24 @@ describe("frozen calendar sweep: the same person reads the same either side of U
     expect(read(clocks[1]!)).toEqual(first);
     void answers;
   });
+  it("interest named before the fee refunds the interest alone; a returned check is an NSF fee", () => {
+    for (const i of [0, 1, 2]) {
+      expect(
+        left([fee("LATE FEE", 3_900), credit("INTEREST ON LATE FEE REFUND", 3_900, i)]),
+      ).toEqual([3_900]);
+      for (const [feeText, cents] of [
+        ["LATE FEE", 3_900],
+        ["OVERDRAFT FEE", 3_400],
+      ] as const)
+        expect(
+          left([fee(feeText, cents), credit("RETURNED CHECK FEE REFUND", cents, i)]),
+          feeText,
+        ).toEqual([cents]);
+      expect(
+        left([fee("RETURNED ITEM FEE", 3_400), credit("RETURNED CHECK FEE REFUND", 3_400, i)]),
+      ).toEqual([0]);
+    }
+  });
   it("a bank's name with an s on it, and interest on an overdraft, read as they should", () => {
     expect(
       left([fee("MONTHLY SERVICE FEE", 1_200), credit("BARCLAYS SERVICE FEE REFUND", 1_200, 1)]),

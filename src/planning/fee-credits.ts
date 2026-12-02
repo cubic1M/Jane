@@ -60,6 +60,9 @@ function hardFeeNamed(description: string): string | null {
     if (!FEE_NOUNS.has(words[i]!)) continue;
     // "Overdraft interest charge" is interest on an overdraft, not an overdraft fee.
     if (words[i - 1] === "interest" || words[i - 1] === "finance") continue;
+    // Interest named first governs the fee after it: "INTEREST ON LATE FEE REFUND" refunds interest, while
+    // "LATE FEE AND INTEREST REVERSAL" names the fee first.
+    if (words.slice(0, i).some((w) => w === "interest" || w === "finance")) continue;
     const phrase = words.slice(Math.max(0, i - 2), i + 1).join(" ");
     const hit = FEE_WORD_KINDS.find(
       ([pattern, kind]) =>
