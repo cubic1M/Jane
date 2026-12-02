@@ -1,4 +1,5 @@
 import { FEE_REFUND_SUFFIX } from "@/config/outcomes";
+import { isFeeRequest } from "@/lib/cards";
 import { actionWorthCents } from "@/lib/saved-amount";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
@@ -202,7 +203,7 @@ export async function savedItems(
     // A request sent to the bank (a bank-fees finding marked "I sent it") is not money back: it counts
     // nothing here (src/lib/decisions.ts markDiyDone).
     ...diy
-      .filter((d) => (d.cardSnapshot as Card)?.actionType !== "recover_bank_fees")
+      .filter((d) => !isFeeRequest((d.cardSnapshot as Card)?.actionType))
       .map((d) => ({
         title: titleOf(d.cardSnapshot),
         kind: "done_yourself" as const,

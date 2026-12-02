@@ -283,7 +283,11 @@ function daysAfter(from: string, to: string): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 }
 
-export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
+// `latestDay`, when given, replaces the time rule for THIS fee: the credit may be dated up to that day
+// (on or after the fee) instead of up to FEE_REVERSAL_DAYS after it. Every other rule is the same. The
+// fee card's own netting never passes it; the fee refund watch passes it for the fees a sent message
+// listed (src/planning/outcomes.ts feeRefundCredits).
+export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine, latestDay?: string): boolean {
   const kind = kindOfLine(credit);
   const feeKind = kindOfLine(fee);
   const feeWords = new Set(wordsOf(fee.description ?? ""));
@@ -299,7 +303,9 @@ export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
         !isHard(feeKind) &&
         (!BANK_ONLY_KINDS.includes(kind) || feeKind === null))) &&
     credit.date >= fee.date &&
-    daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
+    (latestDay === undefined
+      ? daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
+      : credit.date <= latestDay)
   );
 }
 
@@ -313,6 +319,8 @@ export type NetFee<F, C> = { fee: F; credits: C[]; leftCents: number };
 export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
   fees: readonly F[],
   credits: readonly C[],
+  // A fee's own latest credit day, when it has one (see canCredit); undefined keeps the usual time rule.
+  latestDayOf: (fee: F) => string | undefined = () => undefined,
 ): NetFee<F, C>[] {
   const byDate = (a: FeeCreditLine, b: FeeCreditLine) => a.date.localeCompare(b.date);
   const rows: NetFee<F, C>[] = [...fees]
@@ -327,7 +335,7 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
   // The fees of the credit's own kind first (and only, when there is one to take it: a $39 service-fee
   // refund is not a late fee's), else any it can credit.
   const poolOf = (credit: C) => {
-    const reachable = rows.filter((r) => canCredit(r.fee, credit));
+    const reachable = rows.filter((r) => canCredit(r.fee, credit, latestDayOf(r.fee)));
     const own = reachable.filter((r) => kindOfLine(r.fee) === kindOfLine(credit));
     // Fees of its own kind that are already given back keep it off the other kinds.
     const pool = kindOfLine(credit) !== null && own.length > 0 ? own : reachable;
@@ -376,7 +384,8 @@ export function netFeeCredits<F extends FeeCreditLine, C extends FeeCreditLine>(
   for (const credit of [...free]) {
     if (kindOfLine(credit) === null) continue;
     const own = rows.filter(
-      (r) => canCredit(r.fee, credit) && kindOfLine(r.fee) === kindOfLine(credit),
+      (r) =>
+        canCredit(r.fee, credit, latestDayOf(r.fee)) && kindOfLine(r.fee) === kindOfLine(credit),
     );
     const largest = Math.max(0, ...own.map((r) => r.fee.amountCents));
     let rest = -credit.amountCents;

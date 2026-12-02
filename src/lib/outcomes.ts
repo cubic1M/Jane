@@ -351,6 +351,19 @@ export async function recordFeeRefundWatch(
   if (!finding) return;
   const key = feeRefundKey(findingId);
   if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return;
+  // One credit, one request: a watch that shares a fee with another one is not written.
+  if (watch.kind === "fee_refund") {
+    const mine = new Set(watch.feeTxIds);
+    const others = await db.suggestionOutcomes.findMany({
+      where: { suggestionKey: { startsWith: FINDING_OUTCOME_PREFIX, endsWith: FEE_REFUND_SUFFIX } },
+      select: { watch: true },
+    });
+    const overlaps = others.some((o) => {
+      const w = asWatch(o.watch);
+      return w?.kind === "fee_refund" && w.feeTxIds.some((id) => mine.has(id));
+    });
+    if (overlaps) return;
+  }
   const row = await db.suggestionOutcomes.create({
     data: {
       userId,
@@ -629,8 +642,15 @@ export type OutcomeView = {
 // Why an expected saving isn't counted yet, in the person's words: "You said yes" until they mark
 // it done (QA round 11: it said "You did it" after a bare yes).
 export function expectedWhy(
-  o: Pick<OutcomeView, "status" | "actedOn" | "markedDone"> & { checkWords?: string | null },
+  o: Pick<OutcomeView, "status" | "actedOn" | "markedDone"> & {
+    checkWords?: string | null;
+    key?: string;
+  },
 ): string {
+  // A request sent to the bank: it counts only if the bank credits it (never a promise of the total).
+  if (o.key?.endsWith(FEE_REFUND_SUFFIX)) {
+    return `You marked the request sent${o.actedOn ? ` on ${o.actedOn}` : ""}. It counts only if the bank credits it${o.checkWords ? `; ${o.checkWords}` : ""}.`;
+  }
   const did = o.markedDone ? "You did it" : "You said yes";
   if (o.status === "unverifiable") return `${did}; it isn't something your transactions can show.`;
   return `${did}${o.actedOn ? ` on ${o.actedOn}` : ""}. It counts once your transactions show it${o.checkWords ? `; ${o.checkWords}` : ""}.`;
@@ -746,6 +766,9 @@ export async function savingsRecord(
     expected,
     notSeen,
     confirmedCents: confirmed.reduce((s, r) => s + (r.confirmedCents ?? 0), 0),
-    expectedCents: expected.reduce((s, r) => s + r.expectedCents, 0),
+    // A request sent to the bank is not an estimate of money: only what the bank credits counts.
+    expectedCents: expected
+      .filter((r) => !r.key.endsWith(FEE_REFUND_SUFFIX))
+      .reduce((s, r) => s + r.expectedCents, 0),
   };
 }

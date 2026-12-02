@@ -457,14 +457,26 @@ export function checkHeld(
     return { status: "held", evidence, proof: sentence(proofs) };
   }
 
-  // A fee refund: money once. Held when the statements reach the held day with the credit in them;
-  // nothing in the transactions says a credit was taken back, so it does not lapse.
+  // A fee refund: money once. Held when the statements reach the held day and the credits are still in
+  // them, at least what was counted; lapsed when the statements no longer show it (the bank took it back,
+  // or the line is gone), with what they show now.
   if (watch.kind === "fee_refund") {
     if (reach(watch.accountId) < heldOn) return { status: "waiting" };
+    const now = feeRefundCredits(watch, transactions, startedOn).reduce(
+      (sum, c) => sum + c.cents,
+      0,
+    );
+    if (now < confirmedCents) {
+      return {
+        status: "lapsed",
+        evidence: [],
+        proof: `The credit is no longer in your statements: they show ${formatCents(now)} set against these fees, where ${formatCents(confirmedCents)} was counted.`,
+      };
+    }
     return {
       status: "held",
       evidence: [],
-      proof: `The credit was in the statements through ${dayLabel(heldOn)}.`,
+      proof: `The credit was still in the statements through ${dayLabel(heldOn)}.`,
     };
   }
 
@@ -548,8 +560,12 @@ export function checksOn(
 
 // The credits that came back for the fees a message to the bank listed. The fee rules decide what a
 // credit is set against (allocateFeeCredits, src/planning/fee-credits.ts: the same account, on or after
-// the fee, within FEE_REVERSAL_DAYS, an amount that fits, a subject that is not another shop's), over
-// the whole account so a credit goes to the fee it is for, not only to a listed one. Only a credit dated
+// the fee, an amount that fits, a subject that is not another shop's, the kind of fee), over the whole
+// account so a credit goes to the fee it is for, not only to a listed one. One rule differs, for the
+// fees the message LISTED: the time rule is anchored on the day it was sent (a credit on or after it and
+// inside WATCH_DAYS.fee_refund may be set against a listed fee whatever the fee's age, because a refund
+// request lists fees from the last year); an unlisted fee keeps FEE_REVERSAL_DAYS, and a credit those
+// rules give to an unlisted fee is never counted. Only a credit dated
 // on or after the day it was sent (startedOn, the person's own day), set against a LISTED fee, counts,
 // and only the part set against it: a $400 credit that no listed fee can take counts for nothing. Pure.
 export type FeeCreditBack = {
@@ -569,7 +585,19 @@ export function feeRefundCredits(
 ): FeeCreditBack[] {
   const listed = new Set(watch.feeTxIds);
   const onAccount = transactions.filter((t) => t.accountId === watch.accountId);
-  const rows = allocateFeeCredits(onAccount);
+  // A credit the rules on main set against an UNLISTED fee (one inside FEE_REVERSAL_DAYS of it) is that
+  // fee's: it is never counted for the request, however old a listed fee is. Only the credits left after
+  // that are looked at again with the listed fees' time rule anchored on the day it was sent.
+  const spoken = new Set(
+    allocateFeeCredits(onAccount)
+      .filter((row) => !listed.has(row.fee.id))
+      .flatMap((row) => row.credits.map((credit) => credit.id)),
+  );
+  const lastDay = addDays(startedOn, WATCH_DAYS.fee_refund);
+  const rows = allocateFeeCredits(
+    onAccount.filter((t) => !spoken.has(t.id)),
+    (fee) => (listed.has(fee.id) ? lastDay : undefined),
+  );
   return rows
     .filter((row) => listed.has(row.fee.id))
     .flatMap((row) =>

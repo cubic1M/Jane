@@ -1,4 +1,3 @@
-import { FEE_REVERSAL_DAYS } from "@/config/detection";
 import { CHECK_LOOKBACK_DAYS, WATCH_DAYS } from "@/config/outcomes";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { loadCounting, onlyCountedRows } from "@/lib/account-copies";
@@ -7,6 +6,7 @@ import { dayLabel } from "@/lib/day-label";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { formatCents } from "@/lib/money";
+import { localDate, timezoneOf } from "@/lib/today";
 import { feeRefundKey, statementCoverage } from "@/lib/outcomes";
 import type { CheckLine } from "@/lib/prefill/check-line";
 import { feeKindOf } from "@/planning/bank-fees";
@@ -24,9 +24,11 @@ const DAYS_PER = 86_400_000;
 // The rule that decides what came back, in words, from config.
 export function refundRule(sentOn: string): string {
   return (
-    `A credit counts when it is on the same account, dated on or after ${day(sentOn)}, and the bank-fee ` +
-    `rules set it against one of the fees listed in the message: within ${FEE_REVERSAL_DAYS} days of ` +
-    `the fee, for an amount that fits, and not for something else. Only the amount credited counts, once.`
+    `A credit counts when it is on the same account, dated on or after ${day(sentOn)} and within ` +
+    `${WATCH_DAYS.fee_refund} days of it, and the bank-fee rules set it against one of the fees listed in ` +
+    `the message: the kind of fee has to match and the amount has to fit. How old a listed fee is does not ` +
+    `matter; a credit those rules would give to a newer fee the message did not list is not counted. Only ` +
+    `the amount credited counts, once.`
   );
 }
 
@@ -36,6 +38,10 @@ const feeWords = (c: FeeCreditBack) =>
 
 const SHOWN_CREDITS = 3;
 
+// What the saved figure was when the row was last decided (Held or lapsed): the sheet says it apart from
+// what the statements show now, so the two never read as one number.
+export type FrozenRefund = { cents: number; on: string; lapsed: boolean };
+
 export function refundLine(
   credits: readonly FeeCreditBack[],
   {
@@ -43,8 +49,19 @@ export function refundLine(
     today,
     expectedCents,
     coveredTo,
-  }: { sentOn: string; today: string; expectedCents: number; coveredTo: string | null },
+    frozen = null,
+  }: {
+    sentOn: string;
+    today: string;
+    expectedCents: number;
+    coveredTo: string | null;
+    frozen?: FrozenRefund | null;
+  },
 ): string {
+  const now = credits.reduce((sum, c) => sum + c.cents, 0);
+  if (frozen?.lapsed) {
+    return `The ${formatCents(frozen.cents)} counted earlier is no longer in your statements: they show ${formatCents(now)} set against these fees. It stopped counting on ${day(frozen.on)}.`;
+  }
   if (credits.length > 0) {
     const total = credits.reduce((sum, c) => sum + c.cents, 0);
     const parts = credits
@@ -57,7 +74,11 @@ export function refundLine(
       credits.length > SHOWN_CREDITS
         ? ` ${credits.length - SHOWN_CREDITS} more ${credits.length - SHOWN_CREDITS === 1 ? "credit" : "credits"} came too.`
         : "";
-    return `${parts.join(" ")}${more} In all ${formatCents(total)} of the ${formatCents(expectedCents)} the message listed.`;
+    const apart =
+      frozen && frozen.cents !== total
+        ? ` The saved figure, ${formatCents(frozen.cents)}, was fixed on ${day(frozen.on)} and is not changed by later credits.`
+        : "";
+    return `${parts.join(" ")}${more} In all ${formatCents(total)} of the ${formatCents(expectedCents)} the message listed.${apart}`;
   }
   const reach = coveredTo && coveredTo < today ? ` Your statements reach ${day(coveredTo)}.` : "";
   const end = addDays(sentOn, WATCH_DAYS.fee_refund);
@@ -84,7 +105,14 @@ export async function refundCheck(
   const db = scopedFor(userId, client);
   const row = await db.suggestionOutcomes.findFirst({
     where: { suggestionKey: feeRefundKey(findingId) },
-    select: { watch: true, expectedCents: true },
+    select: {
+      watch: true,
+      expectedCents: true,
+      status: true,
+      heldAt: true,
+      lapsedAt: true,
+      confirmedCents: true,
+    },
   });
   const watch = asWatch(row?.watch);
   if (!row || watch?.kind !== "fee_refund") return null;
@@ -125,12 +153,23 @@ export async function refundCheck(
     { client, now },
   );
   const credits = feeRefundCredits(watch, txs, doneOn);
+  // After Held (or when it stopped counting) the saved figure is the row's, fixed on that day.
+  const frozenOn = row.lapsedAt ?? row.heldAt;
+  const frozen =
+    frozenOn && row.confirmedCents !== null
+      ? {
+          cents: row.confirmedCents,
+          on: localDate(frozenOn, await timezoneOf(userId, { client })),
+          lapsed: row.status === "lapsed",
+        }
+      : null;
   return {
     line: refundLine(credits, {
       sentOn: doneOn,
       today,
       expectedCents: row.expectedCents,
       coveredTo: coverage[watch.accountId] ?? null,
+      frozen,
     }),
     rule: refundRule(doneOn),
   };

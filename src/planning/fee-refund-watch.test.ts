@@ -217,9 +217,9 @@ describe("Held, for a refund that is money once", () => {
         confirmedCents: 3400,
         coveredThrough: covered(through),
       },
-      fees,
+      [...fees, credit("2026-10-20", 3400)],
     );
-  it("waits until the statements reach the held day, then holds; it does not lapse", () => {
+  it("waits until the statements reach the held day, then holds while the credit is there", () => {
     expect(held("2027-03-01", "2026-12-01").status).toBe("waiting");
     expect(held("2027-03-01", "2027-03-01").status).toBe("held");
   });

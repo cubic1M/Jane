@@ -1,3 +1,5 @@
+import { FEE_REFUND_SUFFIX } from "@/config/outcomes";
+import { expectedWhy } from "@/lib/outcomes";
 import { noParamsText } from "@/lib/tax-estimate-state";
 import { sinceStatementNote } from "@/planning/since-statement";
 import { oneLine } from "@/lib/untrusted-text";
@@ -851,16 +853,21 @@ async function runChatToolWork(
             about: money(e.cents),
             why: e.why,
           })),
-          ...saved.suggestions.expected.map((o) => ({
-            what: o.title,
-            about: money(o.expectedCents),
-            // When it will be checked: say it as "Hulu: done, we'll check on Nov 5".
-            check: o.checkWords,
-            why:
-              o.status === "unverifiable"
-                ? "Done, but it isn't something the transactions can show."
-                : `Done. It counts once your transactions show it${o.checkWords ? `; ${o.checkWords}` : ""}.`,
-          })),
+          ...saved.suggestions.expected.map((o) =>
+            // A request sent to the bank: no amount (it counts only if the bank credits it).
+            o.key.endsWith(FEE_REFUND_SUFFIX)
+              ? { what: o.title, check: o.checkWords, why: expectedWhy(o) }
+              : {
+                  what: o.title,
+                  about: money(o.expectedCents),
+                  // When it will be checked: say it as "Hulu: done, we'll check on Nov 5".
+                  check: o.checkWords,
+                  why:
+                    o.status === "unverifiable"
+                      ? "Done, but it isn't something the transactions can show."
+                      : `Done. It counts once your transactions show it${o.checkWords ? `; ${o.checkWords}` : ""}.`,
+                },
+          ),
         ],
       });
     }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { FEE_REVERSAL_DAYS } from "@/config/detection";
 import { WATCH_DAYS } from "@/config/outcomes";
 import { refundLine, refundRule } from "@/lib/prefill/refund-line";
 import { tellsThemToAct } from "@/lib/real-account-text";
@@ -56,7 +55,8 @@ describe("the sent line", () => {
   });
 
   it("states the rule from config, and no line promises, says it worked, or tells the person to act", () => {
-    expect(refundRule("2026-12-02")).toContain(`within ${FEE_REVERSAL_DAYS} days of the fee`);
+    expect(refundRule("2026-12-02")).toContain(`within ${WATCH_DAYS.fee_refund} days of it`);
+    expect(refundRule("2026-12-02")).toContain("How old a listed fee is does not matter");
     const texts = [
       refundLine([back()], about),
       refundLine([], about),

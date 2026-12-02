@@ -14,7 +14,8 @@ import { addDays, isoDay } from "@/lib/dates";
 import { markDiyDone, recordDecision } from "@/lib/decisions";
 import { savingsLedger } from "@/lib/ledger";
 import { savedItems, savedToDate } from "@/lib/membership/service";
-import { feeRefundKey, verifyOutcomes } from "@/lib/outcomes";
+import { feeRefundKey, recordFeeRefundWatch, verifyOutcomes } from "@/lib/outcomes";
+import { feeRefundWatchOf } from "@/lib/prefill/fee-watch";
 import { loadView } from "@/lib/prefill/view";
 import { localDate } from "@/lib/today";
 import { logAudit } from "@/lib/audit";
@@ -115,7 +116,8 @@ describe.runIf(url)("the fee refund watch", { timeout: 180_000 }, () => {
     const decided = await recordDecision(
       user.id,
       { findingId: finding.id, choice: "yes", cardHash: cardHash(buildCard(finding)) },
-      { client },
+      // The yes is an hour before the message is sent.
+      { client, now: new Date(sentAt.getTime() - 3_600_000) },
     );
     const before = {
       saved: await savedToDate(user.id, { client }),
@@ -283,6 +285,160 @@ describe.runIf(url)("the fee refund watch", { timeout: 180_000 }, () => {
     expect((await refundRow(p))?.status).toBe("open");
     const view = await loadView(p.userId, ENTRY, p.findingId, { client, now });
     expect(view?.check?.line).toMatch(/^No credit set against these fees has appeared/);
+  });
+
+  it("MUST 1: a credit the bank takes back before the held run: not Held, it lapses, and the amount leaves saved-to-date and the ledger", async () => {
+    const p = await sentAt("2026-12-02T20:00:00Z");
+    await p.row(p.accountId, "2026-12-04", "FEE REFUND", -3400);
+    await verifyOutcomes(p.userId, { client, now: new Date("2026-12-06T20:00:00Z") });
+    expect(await refundRow(p)).toMatchObject({ status: "partial", confirmedCents: 3400 });
+    expect(await savedToDate(p.userId, { client })).toBe(p.before.saved + 3400);
+    const counted = await savingsLedger(p.userId, { client });
+    expect(counted.savedCents).toBe(p.before.ledger.savedCents + 3400);
+    // The bank takes it back: the credit is gone from the statements, which still reach past the held day.
+    await client.transaction.deleteMany({
+      where: { userId: p.userId, description: "FEE REFUND" },
+    });
+    await p.row(p.accountId, "2027-03-09", "CORNER GROCER 42", 900);
+    await verifyOutcomes(p.userId, { client, now: new Date("2027-03-10T20:00:00Z") });
+    const row = await refundRow(p);
+    expect(row?.status).toBe("lapsed");
+    expect(row?.heldAt).toBeNull();
+    expect(row?.heldProof).toBe(
+      "The credit is no longer in your statements: they show $0.00 set against these fees, where $34.00 was counted.",
+    );
+    // The amount left saved-to-date and the headline.
+    expect(await savedToDate(p.userId, { client })).toBe(p.before.saved);
+    const after = await savingsLedger(p.userId, { client });
+    expect(after.savedCents).toBe(p.before.ledger.savedCents);
+    expect(after.heldCents).toBe(p.before.ledger.heldCents);
+    // The sheet says so apart from what the statements show.
+    const view = await loadView(p.userId, ENTRY, p.findingId, {
+      client,
+      now: new Date("2027-03-10T20:00:00Z"),
+    });
+    expect(view?.check?.line).toMatch(
+      /^The \$34\.00 counted earlier is no longer in your statements/,
+    );
+  });
+
+  it("after Held, a credit past the watch window is on neither the sheet nor the saved figure", async () => {
+    const p = await sentAt("2026-12-02T20:00:00Z");
+    await p.row(p.accountId, "2026-12-04", "FEE REFUND", -3400);
+    await verifyOutcomes(p.userId, { client, now: new Date("2026-12-06T20:00:00Z") });
+    await p.row(p.accountId, "2027-03-09", "CORNER GROCER 42", 900);
+    await verifyOutcomes(p.userId, { client, now: new Date("2027-03-10T20:00:00Z") });
+    expect((await refundRow(p))?.heldAt).not.toBeNull();
+    expect((await refundRow(p))?.heldProof).toBe(
+      "The credit was still in the statements through Mar 6.",
+    );
+    // A credit months after the 60 days is not this request's: the sheet and the figure agree.
+    await p.row(p.accountId, "2027-03-11", "FEE REFUND", -3400);
+    const now = new Date("2027-03-12T20:00:00Z");
+    const view = await loadView(p.userId, ENTRY, p.findingId, { client, now });
+    expect(view?.check?.line).toBe(
+      "$34.00 came back on Dec 4, 2026, set against the overdraft fee of $34.00 from Oct 29, 2026. In all $34.00 of the $102.00 the message listed.",
+    );
+    expect(await savedToDate(p.userId, { client })).toBe(p.before.saved + 3400);
+  });
+
+  describe("MUST 2: fees older than the fee rules' 45 days, listed in a sent request", () => {
+    it.each([[60], [120], [300]])(
+      "a fee %i days old, a credit 3 days after sending: found, counted to the cent, once",
+      async (age) => {
+        const p = await sentAt("2026-12-02T20:00:00Z", [age, age + 20, age + 40]);
+        const row = await refundRow(p);
+        expect(row?.expectedCents).toBe(TOTAL);
+        await p.row(p.accountId, "2026-12-05", "OVERDRAFT FEE REFUND", -3400);
+        const now = new Date("2026-12-08T20:00:00Z");
+        await verifyOutcomes(p.userId, { client, now });
+        await verifyOutcomes(p.userId, { client, now });
+        expect(await refundRow(p)).toMatchObject({ status: "partial", confirmedCents: 3400 });
+        expect(await savedToDate(p.userId, { client })).toBe(p.before.saved + 3400);
+        expect((await savingsLedger(p.userId, { client })).savedCents).toBe(
+          p.before.ledger.savedCents + 3400,
+        );
+        const view = await loadView(p.userId, ENTRY, p.findingId, { client, now });
+        expect(view?.check?.line).toMatch(
+          /^\$34\.00 came back on Dec 5, 2026, set against the overdraft fee of \$34\.00 from /,
+        );
+      },
+    );
+
+    it("the same credit BEFORE the sent day is not counted, and the sheet does not say one came", async () => {
+      const p = await sentAt("2026-12-02T20:00:00Z", [60, 80, 100]);
+      await p.row(p.accountId, "2026-12-01", "OVERDRAFT FEE REFUND", -3400);
+      const now = new Date("2026-12-08T20:00:00Z");
+      await verifyOutcomes(p.userId, { client, now });
+      expect((await refundRow(p))?.status).toBe("open");
+      expect(await savedToDate(p.userId, { client })).toBe(p.before.saved);
+      const view = await loadView(p.userId, ENTRY, p.findingId, { client, now });
+      expect(view?.check?.line).toMatch(/^No credit set against these fees has appeared/);
+    });
+
+    it("a credit that fits an old listed fee and a newer unlisted one of the same size and kind is the newer fee's: not counted", async () => {
+      // The message lists the old fee only (the newer one came after the yes).
+      const p = await sentAt("2026-12-02T20:00:00Z", [120, 10]);
+      const fees = await client.transaction.findMany({
+        where: { userId: p.userId, amountCents: 3400 },
+        orderBy: { date: "asc" },
+      });
+      const row = await refundRow(p);
+      await client.suggestionOutcome.update({
+        where: { id: row!.id },
+        data: {
+          watch: { kind: "fee_refund", accountId: p.accountId, feeTxIds: [fees[0].id] },
+          expectedCents: 3400,
+        },
+      });
+      await p.row(p.accountId, "2026-12-05", "OVERDRAFT FEE REFUND", -3400);
+      await verifyOutcomes(p.userId, { client, now: new Date("2026-12-08T20:00:00Z") });
+      expect((await refundRow(p))?.status).toBe("open");
+      expect(await savedToDate(p.userId, { client })).toBe(p.before.saved);
+    });
+  });
+
+  it("a fee dated after the yes was not in the message: a rescan's new fee is not put on the watch", async () => {
+    const p = await sentAt("2026-12-02T20:00:00Z");
+    const all = await feeRefundWatchOf(p.userId, p.findingId, { client });
+    expect(all?.expectedCents).toBe(TOTAL);
+    const early = await feeRefundWatchOf(p.userId, p.findingId, {
+      client,
+      listedBy: addDays(p.local, -15),
+    });
+    // Only the two fees dated on or before that day (34 and 20 days before): 6800.
+    expect(early?.expectedCents).toBe(6800);
+    expect(
+      await feeRefundWatchOf(p.userId, p.findingId, { client, listedBy: addDays(p.local, -40) }),
+    ).toBeNull();
+  });
+
+  it("one credit, one request: a second watch that shares a fee is not written", async () => {
+    const p = await sentAt("2026-12-02T20:00:00Z");
+    const mine = await refundRow(p);
+    const other = await client.finding.create({
+      data: {
+        userId: p.userId,
+        type: "bank_fees",
+        key: `account:other-${crypto.randomUUID()}`,
+        title: "Fees on another card",
+        annualSavingsCents: 1000,
+        amountCents: 1000,
+        confidence: "high",
+        evidence: {},
+      },
+    });
+    await recordFeeRefundWatch(
+      p.userId,
+      other.id,
+      { watch: mine!.watch as never, expectedCents: TOTAL },
+      { client },
+    );
+    expect(
+      await client.suggestionOutcome.count({
+        where: { userId: p.userId, suggestionKey: feeRefundKey(other.id) },
+      }),
+    ).toBe(0);
   });
 
   it("an unrelated credit, one before the day it was sent, and one on another account count for nothing", async () => {

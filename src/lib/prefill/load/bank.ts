@@ -86,6 +86,8 @@ export function listedFees(finding: FindingRow): {
   accountId: string;
   feeTxIds: string[];
   totalCents: number;
+  // Each listed fee: its transaction id, day and open amount.
+  fees: { id: string; date: string; cents: number }[];
 } | null {
   if (annualFeeOnly(finding.evidence)) return null;
   const evidence = obj(finding.evidence);
@@ -104,6 +106,7 @@ export function listedFees(finding: FindingRow): {
     accountId,
     feeTxIds: ids as string[],
     totalCents: shown.reduce((sum, line) => sum + line.cents, 0),
+    fees: shown.map((line) => ({ id: line.txId as string, date: line.date, cents: line.cents })),
   };
 }
 

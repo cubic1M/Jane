@@ -55,10 +55,15 @@ export function isBankFee(t: Pick<FeeTx, "description" | "pfc" | "onCash">): boo
 // bank-fees card, the report's finding and the fee list each read their own fees from this one allocation,
 // so a credit never comes off two cards (walker 12-01: $10 back on a $12 service fee came off the late
 // fee on one card and the service fee on the other). Each row: the fee, its credits, what it still owes.
-export function allocateFeeCredits<T extends FeeTx>(transactions: readonly T[]) {
+export function allocateFeeCredits<T extends FeeTx>(
+  transactions: readonly T[],
+  // A fee's own latest credit day (src/planning/fee-credits.ts canCredit): the fee refund watch's.
+  latestDayOf?: (fee: T) => string | undefined,
+) {
   return netFeeCredits(
     transactions.filter((t) => t.amountCents > 0 && isCharged(t)),
     transactions.filter(givesFeeBack),
+    latestDayOf,
   );
 }
 // What kind of fee a line is, in words: the chat's answer and the fee list say it alike.

@@ -12,7 +12,9 @@ import { listedFees } from "@/lib/prefill/load/bank";
 export async function feeRefundWatchOf(
   userId: string,
   findingId: string,
-  { client = defaultClient }: { client?: PrismaClient } = {},
+  // The day the person said yes (their own day): a fee dated after it cannot have been in the message
+  // they prepared, so a scan that added one since does not put it on the watch.
+  { client = defaultClient, listedBy }: { client?: PrismaClient; listedBy?: string } = {},
 ): Promise<{ watch: Watch; expectedCents: number } | null> {
   const finding = await scopedFor(userId, client).findings.findFirst({
     where: { id: findingId, type: "bank_fees" },
@@ -21,8 +23,10 @@ export async function feeRefundWatchOf(
   if (!finding) return null;
   const listed = listedFees(finding);
   if (!listed) return null;
+  const kept = listedBy ? listed.fees.filter((fee) => fee.date <= listedBy) : listed.fees;
+  if (kept.length === 0) return null;
   return {
-    watch: { kind: "fee_refund", accountId: listed.accountId, feeTxIds: listed.feeTxIds },
-    expectedCents: listed.totalCents,
+    watch: { kind: "fee_refund", accountId: listed.accountId, feeTxIds: kept.map((fee) => fee.id) },
+    expectedCents: kept.reduce((sum, fee) => sum + fee.cents, 0),
   };
 }
