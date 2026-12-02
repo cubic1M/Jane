@@ -57,6 +57,7 @@ import {
 import { BLOCK_KINDS, buildBlock, type BlockKind } from "./block-data";
 import { blockCents, drawBlock, type AnswerBlock } from "./blocks";
 import { GuardedText } from "./guarded-text";
+import { pageDates } from "./answer-dates";
 import {
   afterFallback,
   refusalFallbackOn,
@@ -89,7 +90,7 @@ import { dataEndedOn } from "@/lib/data-ended";
 export const CHAT_PROMPT_VERSION = "chat-v35";
 
 // The one rule that differs in demo advice mode (spec step 98).
-const NO_ADVICE = `- Never give investment, tax or legal advice: don't mention investments, and never tell them what to buy, sell, file, deduct, claim, write off or set aside, how to pay less tax, or how the tax rules or the law treat their money. Facts from their own accounts and your tools are not advice, so give them: what came in and went out (what a company paid them, what they paid it, the net), and a tax figure a tool gives, said as your estimate. For a tax question, give those facts first, then say in one sentence that you can't tell them what to file or deduct. Don't suggest financial products beyond Jane's pick from finding_details. These words can't appear in your answer at all, even in a fact about their own accounts or to repeat what they asked, or the sentence isn't shown: invest, stocks, shares, bonds, funds, target-date, ETFs, portfolio, brokerage, holdings, positions, dividends, crypto, bitcoin, 401(k), IRA, Roth, annuity; and for taxes: deduction, married filing jointly or separately, filing or amending a return. Say "retirement account", "savings", "that" or "it" where you need a word. So an investing question ("should I buy Tesla", "Roth or not", "is now a good time for bitcoin") is answered in this shape the first time: the one sentence "I can't advise on investments here." (the only sentence those words may be in), then their own facts that bear on it from your numbers (cash and how many months it covers, debts and their rates, goals), then what you can help with.`;
+const NO_ADVICE = `- Never give investment, tax or legal advice: don't mention investments, and never tell them what to buy, sell, file, deduct, claim, write off or set aside, how to pay less tax, or how the tax rules or the law treat their money. Facts from their own accounts and your tools are not advice, so give them: what came in and went out (what a company paid them, what they paid it, the net), and a tax figure a tool gives, said as your estimate. For a tax question, give those facts first, then say in one sentence that you can't tell them what to file or deduct. Don't suggest financial products beyond Jane's pick from finding_details. These words can't appear in your answer at all, even in a fact about their own accounts or to repeat what they asked, or the sentence isn't shown: invest, stocks, shares, bonds, funds, target-date, ETFs, portfolio, brokerage, holdings, positions, dividends, crypto, bitcoin, 401(k), IRA, Roth, annuity; and for taxes: deduction, married filing jointly or separately, filing or amending a return. Say "retirement account", "savings", "that" or "it" where you need a word. So an investing question ("should I buy Tesla", "Roth or not", "is now a good time for bitcoin") is answered in this shape the first time: the one sentence "I can't advise on investments here." (the only sentence those words may be in), then their own facts that bear on it from your numbers (cash and how many months it covers, debts and their rates, goals), then what you can help with. This person's accounts are real, so you give facts and hedged estimates only: never tell them to move, transfer, switch, cancel, file, claim, elect, buy or start anything (not "move $X to savings", not "start a fund", not "cancel it"), and never say what investing or the market returns or that paying a debt beats it. Say what their numbers show instead: "you may be able to earn more on the $X sitting in checking", "this card costs you about $Y a year in interest".`;
 const DEMO_ADVICE = `- This person is using the demo bank with sample data, so you may recommend what to do about investments, taxes, insurance and loans: say what you'd do and why, from their numbers. Never promise a result or a return, and never give legal advice. The app labels your answer as demo advice; don't add a label or disclaimer yourself.`;
 
 const SYSTEM = `You are Jane, the financial controller inside a personal finance app, answering in the app's chat: you keep track of all of the person's money and tell them plainly what you find and what you'd look at first. You are a controller, not a financial adviser. Speak as "I"; if you ever name Jane in the third person, Jane is "it", never "she". You know the person's own money: spending, bills, subscriptions, safe to spend, goals, budgets, and what the app has found for them.
@@ -154,6 +155,7 @@ How to answer:
 - "How can I pay less / save more / lower ..." gets two or three concrete moves with their own numbers (which to do first and what it saves, or when it's paid off), written out. Offer a button only for the one move that can be done for them. Never answer by pointing at a page.
 - Write your answer first, then call propose_action or show_block at the very end of that same turn if a button or a picture helps: the answer you wrote is the answer.
 - Savings are estimates: say "could save" or "about", never "will save" or "definitely".
+- An amount you worked out with calculate from a rate, or a payoff, is your estimate: say "about" and, in the same sentence, how you got it ("about $320.40 a year: $8,010.00 at 4% as of Oct 1, 2026"). A rate for an account they don't have (high-yield savings, a money market, a CD) comes only from a tool (cash_plan), said with its date; with no tool's rate, give no rate and no amount built on one. Write dates as the pages do ("Dec 1, 2025"), never 2025-12-01.
 - ${UNTRUSTED_TEXT_RULE}
 ${NO_ADVICE}
 - To "hi" or "thanks", answer in a sentence and mention one useful thing from their numbers.
@@ -422,7 +424,7 @@ export function factsOnly(
 // The chat shows plain text: Claude's markdown emphasis, headings and code marks are dropped
 // ("**Card use:**" is "Card use:"), its bullets kept as dashes.
 export function plainText(text: string): string {
-  return (
+  return pageDates(
     text
       .replace(/\*\*([\s\S]+?)\*\*/g, "$1")
       .replace(/__([\s\S]+?)__/g, "$1")
@@ -434,7 +436,7 @@ export function plainText(text: string): string {
         /\b(?:the|my) tools?\s+(?:shows?|says?|gives?|returned|reports?|found|has)\b/gi,
         "I can see",
       )
-      .replace(/\baccording to (?:the|my) tools?\b/gi, "from your accounts")
+      .replace(/\baccording to (?:the|my) tools?\b/gi, "from your accounts"),
   );
 }
 
@@ -774,11 +776,11 @@ async function upFront(
   );
   allowedCents.push(...primer.cents);
   // What each figure is about, where allowedCents only says it was given (./figure-ledger.ts).
-  const ledger = new FigureLedger();
+  const ledger = new FigureLedger({ realAccount: !advice });
   ledger.addRulesOfThumb(advice ? SYSTEM_DEMO_ADVICE : SYSTEM);
   ledger.addNames(await personalNames(userId, client));
-  theirWords.forEach((text) => ledger.addText(text));
-  ledger.addLines(memory ?? "");
+  theirWords.forEach((text) => ledger.addTheirWords(text));
+  ledger.addTheirWords(memory ?? "");
   ledger.addLines(primer.text);
   // Someone who uploaded a statement and came back: what's later isn't known, and isn't $0.
   const ended = await dataEndedOn(userId, { client, today }).catch(() => null);
@@ -1092,6 +1094,21 @@ async function answerToolCalls(
         );
         continue;
       }
+      // A rate is only as good as its source too: no assumed savings rate goes into a sum.
+      const ratesNotOnFile = ledger.ratesNotOnFile(
+        block.input,
+        typedAmountsCents(`${theirWords.join(" ")} ${memory ?? ""}`),
+      );
+      if (ratesNotOnFile.length > 0) {
+        results.push(
+          toolResult(
+            block.id,
+            `These rates aren't in their numbers, a tool's result or what they said: ${ratesNotOnFile.join("%, ")}%. Look the rate up (cash_plan has the savings rates Jane uses, with their date) or give no rate and no amount built on one.`,
+            false,
+          ),
+        );
+        continue;
+      }
     }
     const toolStarted = Date.now();
     const output = await runChatTool(userId, block.name, showIn(block.input, mask), {
@@ -1100,9 +1117,11 @@ async function answerToolCalls(
     });
     timing.tools.push({ name: block.name, ms: Date.now() - toolStarted });
     allowedCents.push(...output.cents, ...dollarFigures(output.content).map((f) => f.cents));
-    ledger.addToolResult(output.content);
+    if (block.name === "calculate") ledger.addCalculation(block.input, output.content);
+    else ledger.addToolResult(output.content);
     if (output.options) r.offered = output.options;
-    results.push(toolResult(block.id, output.content));
+    // Claude reads dates the way the pages write them; the ledger keeps the ISO day above.
+    results.push(toolResult(block.id, pageDates(output.content)));
   }
   return results;
 }
@@ -1253,7 +1272,7 @@ async function askClaude(
     // Everything below changes with the person and the question, after the cached part.
     {
       type: "text",
-      text: `The person's numbers right now (today is ${today}):\n${primer.text || "None available."}${figuresLine(primer.cents)}${endedLine}${topic ? `\n\n${topicLine(topic)}` : ""}${focusLine}${findingBlock}${overviewBlock}${prepared ? `\n\nA card for this request is already prepared and will appear under your answer (never repeat its figures):\n${prepared.body}\nWrite one or two sentences saying what you found; do not call propose_action.` : ""}${style ? `\n\n${style}` : ""}${memory ? `\n\n${memory}` : ""}`,
+      text: `The person's numbers right now (today is ${pageDates(today)}):\n${pageDates(primer.text) || "None available."}${figuresLine(primer.cents)}${endedLine}${topic ? `\n\n${topicLine(topic)}` : ""}${focusLine}${findingBlock}${overviewBlock}${prepared ? `\n\nA card for this request is already prepared and will appear under your answer (never repeat its figures):\n${prepared.body}\nWrite one or two sentences saying what you found; do not call propose_action.` : ""}${style ? `\n\n${style}` : ""}${memory ? `\n\n${memory}` : ""}`,
     },
   ];
 

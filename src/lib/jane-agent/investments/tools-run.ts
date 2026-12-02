@@ -802,7 +802,11 @@ export async function runInvestmentTool(
         })),
         monthlySpending: money(view.monthlySpendingCents),
         emergencyFund: money(view.emergencyTargetCents),
-        emergencyFundFrom: view.emergencyFromGoal ? "their goal" : "3 months of their spending",
+        // How the target was sized, as the cash page says it ("6 months of your own average
+        // spending"): a flat "3 months" here named the wrong number of months for uneven pay.
+        emergencyFundFrom: view.emergencyFromGoal
+          ? "their goal"
+          : (view.emergencyBasis ?? "a cushion sized to their spending"),
         homes: CASH_HOMES.map((h) => ({
           name: h.name,
           ratePercent: h.rateBps / 100,
