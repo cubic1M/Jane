@@ -47,7 +47,9 @@ export class Calculations {
       return;
     }
     const results = Object.values((returned ?? {}) as Record<string, unknown>).flatMap((v) =>
-      typeof v === "string" && /^\$[\d,]+(?:\.\d+)?$/.test(v) ? [centsOf(v.slice(1))] : [],
+      typeof v === "string" && /^-?\$[\d,]+(?:\.\d+)?$/.test(v)
+        ? [centsOf(v.replace(/^-?\$/, ""))]
+        : [],
     );
     if (results.length === 0) return;
     const amounts = [
@@ -87,18 +89,21 @@ export class Calculations {
       }));
       for (const figure of money) {
         if (isData(figure.cents, figure.whole)) continue;
-        const calc = this.list.find(
+        // Every worked-out figure that matches (4% of $10,000 and 5% of $8,000 are both $400):
+        // the sentence has to say how for one of them.
+        const matching = this.list.filter(
           (c) => c.estimate && c.results.some((r) => near(r, figure.whole, figure.cents)),
         );
-        if (!calc) continue;
+        if (matching.length === 0) continue;
         const rates = [...sentence.matchAll(PERCENT)].map((m) => Number(m[1]));
         // How it was worked out, in the sentence: its rate when it has one, else an amount it used.
-        const showsHow =
+        const showsHow = matching.some((calc) =>
           calc.rates.length > 0
             ? calc.rates.some((r) => rates.some((said) => Math.abs(said - r) < 0.005))
             : calc.amounts.some((a) =>
                 money.some((m) => m.cents !== figure.cents && near(a, m.whole, m.cents)),
-              );
+              ),
+        );
         if (!ESTIMATE_WORD.test(sentence) || !showsHow) {
           problems.push({
             said: figure.said,

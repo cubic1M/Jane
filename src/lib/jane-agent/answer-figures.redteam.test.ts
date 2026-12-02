@@ -244,3 +244,51 @@ describe("red team: dates", () => {
     expect(pageDates(text)).toBe(text);
   });
 });
+
+// CodeRabbit's findings on this change, each kept as a test.
+describe("review findings", () => {
+  it("a rate set on Oct 1 is not dated by another day, and the configured day is a known date", () => {
+    expect(stoppedFor("A high-yield savings account paid 4% as of Oct 15, 2026.")).toContain(
+      "rate_no_date",
+    );
+    expect(stoppedFor("A high-yield savings account paid 4% as of Oct 1, 2026.")).toEqual([]);
+    const bare = new FigureLedger({ realAccount: true });
+    expect(bare.problems("The rates were set Oct 1.", NOW).map((p) => p.kind)).toEqual([]);
+  });
+
+  it("another account's rate on file does not source a product's rate", () => {
+    const l = new FigureLedger({ realAccount: true });
+    l.addToolResult(JSON.stringify({ places: [{ name: "Demo Checking", ratePercent: 3.25 }] }));
+    expect(l.problems("An online savings account pays 3.25%.", NOW).map((p) => p.kind)).toContain(
+      "rate_no_source",
+    );
+    expect(l.problems("Your checking account pays 3.25%.", NOW)).toEqual([]);
+  });
+
+  it("two worked-out figures with the same result: how either was worked out is enough", () => {
+    const l = new FigureLedger({ realAccount: true });
+    l.addToolResult(JSON.stringify({ a: "$10,000.00", b: "$8,000.00" }));
+    l.addToolResult("Rates: 4% and 5%.");
+    l.addCalculation(
+      { operation: "percent_of", basis: "x", percent: 4, amount: 10000 },
+      JSON.stringify({ result: "$400.00" }),
+    );
+    l.addCalculation(
+      { operation: "percent_of", basis: "x", percent: 5, amount: 8000 },
+      JSON.stringify({ result: "$400.00" }),
+    );
+    expect(l.problems("About $400.00 a year: $8,000.00 at 5%.", NOW)).toEqual([]);
+  });
+
+  it("a negative worked-out figure is still an estimate", () => {
+    const l = new FigureLedger({ realAccount: true });
+    l.addToolResult(JSON.stringify({ a: "$8,010.00" }));
+    l.addCalculation(
+      { operation: "percent_of", basis: "x", percent: -4, amount: 8010 },
+      JSON.stringify({ result: "-$320.40" }),
+    );
+    expect(l.problems("Your shortfall is $320.40 a year.", NOW).map((p) => p.kind)).toContain(
+      "estimate_not_labelled",
+    );
+  });
+});

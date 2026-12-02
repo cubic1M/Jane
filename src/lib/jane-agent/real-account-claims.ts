@@ -66,7 +66,7 @@ const NOT_AN_INVESTMENT_FUND =
   /\b(?:emergency|rainy[- ]day|sinking|slush|vacation|wedding|travel|tax|down[- ]payment|house|home|car|baby|holiday|savings|safety|cushion|buffer|college|goal)[- ]fund\b/i;
 
 // A return claim: what investing, the market or a debt payoff "returns", compared or promised.
-const RETURN_CLAIMS: readonly { why: string; pattern: RegExp }[] = [
+const RETURN_CLAIMS: readonly { why: string; pattern: RegExp; needs?: RegExp }[] = [
   {
     why: "compares a return with another return",
     pattern:
@@ -101,6 +101,8 @@ const RETURN_CLAIMS: readonly { why: string; pattern: RegExp }[] = [
     why: "says a return is reliable, typical or historical",
     pattern:
       /\b(?:reliably|historically|consistently|year after year|in the long (?:run|term)|over the long (?:run|term)|over (?:the )?(?:decades|long haul)|on average)\b(?:[^.!?]|\.\d){0,60}\b(?:return\w*|earn\w*|gain\w*|grow\w*|beat\w*|outperform\w*|pa(?:y|id)\w*|yield\w*|make\w*)\b|\b(?:return\w*|earn\w*|gain\w*|grow\w*|beat\w*|outperform\w*|pa(?:y|id)\w*|yield\w*)\b(?:[^.!?]|\.\d){0,50}\b(?:reliably|historically|consistently|year after year|in the long (?:run|term)|over the long (?:run|term)|over (?:the )?(?:decades|long haul))\b/i,
+    needs:
+      /\b(?:stocks?|equities|the market|markets?|index(?:es)?|funds?|investments?|investing|bonds?|crypto\w*|real estate|portfolios?|returns?)\b/i,
   },
 ];
 
@@ -192,8 +194,13 @@ function instructs(original: string): { buys: boolean } | null {
 // Whether one clause hands the act to the person. `bareLeadsDoNotCount` is a clause that only
 // continues another one, which has no subject of its own to be told.
 function clauseTells(clause: string, sentence: string, bareLeadsDoNotCount: boolean): boolean {
-  // Said as an inability or a thing nobody needs to do: the verb is not asked of the person.
-  if (NOT_AN_INSTRUCTION.test(clause)) return false;
+  // Said as an inability or a thing nobody needs to do: the verb is not asked of the person. Only
+  // a refusal word before the act counts ("I can't move money"), not one after it ("you should
+  // move your cash because nothing earns less").
+  const act = new RegExp(`\\b(?:${VERBS}|${GERUNDS})\\b`, "i").exec(clause);
+  if (NOT_AN_INSTRUCTION.test(act ? clause.slice(0, act.index + act[0].length) : clause)) {
+    return false;
+  }
   const bare = clause.replace(new RegExp(`^${FILLER}`, "i"), "");
   const lead = LEAD.exec(clause);
   const gerund = GERUND_LEAD.exec(clause);
@@ -213,8 +220,8 @@ function clauseTells(clause: string, sentence: string, bareLeadsDoNotCount: bool
 export function realAccountClaims(text: string): Claim[] {
   const claims: Claim[] = [];
   for (const sentence of sentencesIn(text.replace(/\*\*|__/g, ""))) {
-    for (const { why, pattern } of RETURN_CLAIMS) {
-      if (pattern.test(sentence) && !INABILITY.test(sentence)) {
+    for (const { why, pattern, needs } of RETURN_CLAIMS) {
+      if (pattern.test(sentence) && (!needs || needs.test(sentence)) && !INABILITY.test(sentence)) {
         claims.push({ kind: "return_claim", sentence, why });
         break;
       }

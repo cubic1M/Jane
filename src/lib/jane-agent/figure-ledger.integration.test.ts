@@ -198,7 +198,12 @@ describe.runIf(url)("the figure ledger on real tool results", { timeout: 900_000
         primerMs: 60_000,
       });
       ledger.addText(text);
-      for (const problem of ledger.problems(reply.body, NOW)) {
+      // The rate's date, and the estimate label, are asked of Claude's answers; a rule reply says
+      // a finding's own words (the idle-cash card's "high-yield savings at 4%", undated).
+      const rulesOnly = new Set(["rate_no_date", "estimate_not_labelled"]);
+      for (const problem of ledger
+        .problems(reply.body, NOW)
+        .filter((p) => !rulesOnly.has(p.kind))) {
         wrong.push(`${text}: ${problem.kind}: ${problem.why}`);
       }
     }

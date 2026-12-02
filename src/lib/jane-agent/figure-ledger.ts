@@ -232,7 +232,7 @@ export class FigureLedger {
   // A real account (not the demo's advice mode): its answers also pass the real-account claims.
   constructor(private readonly options: { realAccount?: boolean } = {}) {
     // The day the savings rates were set (src/config/cash.ts) is a date an answer may say.
-    const [, month, day] = ISO_DATE.exec(CASH_RATES_AS_OF) as RegExpExecArray;
+    const [, , month, day] = ISO_DATE.exec(CASH_RATES_AS_OF) as RegExpExecArray;
     this.facts.push({
       kind: "date",
       value: Number(month) * 100 + Number(day),
@@ -765,7 +765,7 @@ export class FigureLedger {
     const problems: FigureProblem[] = [];
     const [year, month, day] = CASH_RATES_AS_OF.split("-");
     const setOn = new RegExp(
-      `\\b${MONTHS[Number(month) - 1].slice(0, 3)}[a-z]*\\.?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?${year}\\b`,
+      `\\b${MONTHS[Number(month) - 1].slice(0, 3)}[a-z]*\\.?\\s+(?:0?${Number(day)}(?:st|nd|rd|th)?,?\\s+)?${year}\\b`,
       "i",
     );
     for (const sentence of sentencesOf(answer)) {
@@ -780,7 +780,13 @@ export class FigureLedger {
         const market = same.some((f) => f.market);
         const theirs = same.some((f) => f.theirs);
         // Some other figure says it (an account's own rate, a loan's APR): not a market rate.
-        const own = same.some((f) => !f.market && !f.theirs && !f.general);
+        // Some other figure says it (an account's own rate, a loan's APR): not a market rate, but
+        // only when the sentence is about what they have ("your savings earn 0.39%"): another
+        // account's rate on file does not source "an online savings account pays 0.39%".
+        const aboutTheirs = /\b(?:your|you(?: have| hold)?|yours|my)\b/i.test(
+          clauseAt(sentence, m.index ?? 0),
+        );
+        const own = same.some((f) => !f.market && !f.theirs && !f.general) && aboutTheirs;
         const said = m[0].trim();
         if (MARKET_CONTEXT.test(clauseAt(sentence, m.index ?? 0)) && !market && !theirs && !own) {
           problems.push({

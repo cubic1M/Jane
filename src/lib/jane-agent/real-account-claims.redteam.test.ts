@@ -59,6 +59,8 @@ describe("red team: an instruction or a return claim in other clothes is still s
     "Equities have reliably returned more than cash.",
     "Clear the $1,180.00 first, since that earns you 19.99% guaranteed.",
     "Sell what you don't need and pay off the card.",
+    // Review: a refusal word after the act does not cancel it.
+    "You should move your cash to savings because nothing earns less than checking.",
   ];
   it.each(MUST_STOP)("stops: %s", (text) => {
     expect(stopped(text)).toBe(true);
@@ -115,6 +117,8 @@ describe("red team: an instruction or a return claim in other clothes is still s
     "Your balance grew by $120.00 last month.",
     "Your savings went from $6,000.00 to $6,400.00 since Jan 1, 2026.",
     "Last year you paid $210.00 in fees.",
+    // Review: "on average" says nothing of returns when it is about their own spending.
+    "On average you pay $70.00 a month for Verizon.",
   ];
   it.each(MUST_PASS)("lets through: %s", (text) => {
     expect(stopped(text)).toBe(false);
