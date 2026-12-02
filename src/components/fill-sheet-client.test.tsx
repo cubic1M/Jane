@@ -111,6 +111,14 @@ describe("the fill sheet", () => {
     const done = draw(loaded(cancelSubscriptionEmail, priya()), { doneOn: "2026-11-30" });
     expect(done).toContain("You marked this done on Nov 30, 2026.");
     expect(done).not.toMatch(/<button[^>]*>I did it/);
+    expect(done).toContain("Nice work.");
+    // A message to the bank that was sent: only the fact. Nothing is counted, nothing promised.
+    const sent = draw(loaded(feeRefundRequest, marcus({ context: harborContext() })), {
+      doneOn: "2026-11-30",
+    });
+    expect(sent).toContain("You marked this sent on Nov 30, 2026.");
+    expect(sent).not.toContain("Nice work");
+    expect(sent).not.toMatch(/<button[^>]*>I sent it/);
   });
 
   it("shows a tax sheet as papers and what the person told Jane, with no count and no form", () => {

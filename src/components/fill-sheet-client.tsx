@@ -346,9 +346,10 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
         (doneOn || doneNow ? (
           <p role="status" className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
             {doneOn
-              ? `You marked this done on ${dayLabel(doneOn, { year: true })}.`
-              : "You marked this done."}{" "}
-            Nice work.
+              ? `You marked this ${view.doneWord} on ${dayLabel(doneOn, { year: true })}.`
+              : `You marked this ${view.doneWord}.`}
+            {/* Marked done: a kindness. Marked sent: only the fact (nothing is counted, nothing promised). */}
+            {view.doneWord === "done" && " Nice work."}
           </p>
         ) : (
           <div data-no-print className="flex flex-col gap-2">
