@@ -137,7 +137,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "Peacock",
-    aliases: ["peacock"],
+    aliases: ["peacock", "peacock tv"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [
@@ -166,7 +166,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "YouTube Premium",
-    aliases: ["youtube premium", "youtube"],
+    aliases: ["youtube premium", "google youtube premium", "youtube"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [
@@ -243,7 +243,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "Adobe Creative Cloud",
-    aliases: ["adobe"],
+    aliases: ["adobe", "adobe systems"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [
@@ -303,7 +303,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "ChatGPT Plus (OpenAI)",
-    aliases: ["chatgpt", "openai"],
+    aliases: ["chatgpt", "openai", "openai chatgpt"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [
@@ -337,7 +337,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "Duolingo (Super/Max)",
-    aliases: ["duolingo"],
+    aliases: ["duolingo", "duolingo plus"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [
@@ -463,7 +463,7 @@ export const CANCEL_METHODS: readonly CancelMethod[] = [
   },
   {
     merchant: "Peloton (All-Access / App)",
-    aliases: ["peloton"],
+    aliases: ["peloton", "peloton interactive"],
     channel: "guided",
     fallback: "card_stop_recurring",
     steps: [

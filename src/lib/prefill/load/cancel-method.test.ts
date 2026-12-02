@@ -50,17 +50,12 @@ describe("cancelMethodOf: the differential against the old matching", () => {
         "sirius xm | null | SiriusXM",
         "ny times | null | New York Times (digital)",
         "planetfitness | null | Planet Fitness",
-        // Lost: the name says more than the company's: another product, or a legal name Jane
-        // does not hold. No steps is the safe side: the usual ones show.
-        "peacock tv | Peacock | null",
-        "google youtube premium | YouTube Premium | null",
+        "peacocktv | null | Peacock",
+        // Lost: the name is another product, not the one the company's steps are for (YouTube TV is
+        // not YouTube Premium; Prime Video can be a subscription apart from Prime). The usual steps
+        // show instead.
         "youtube tv | YouTube Premium | null",
         "amazon prime video | Amazon Prime | null",
-        "adobe systems | Adobe Creative Cloud | null",
-        "peloton interactive | Peloton (All-Access / App) | null",
-        "openai chatgpt | ChatGPT Plus (OpenAI) | null",
-        "openai chatgpt subscr | ChatGPT Plus (OpenAI) | null",
-        "duolingo plus | Duolingo (Super/Max) | null",
       ].sort(),
     );
   });
@@ -75,6 +70,14 @@ describe("cancelMethodOf: the company, and only the company", () => {
     ["netflix subscription", "netflix"],
     ["netflix llc", "netflix"],
     ["spotify", "spotify"],
+    ["openai chatgpt", "chatgpt"],
+    ["openai chatgpt subscr", "chatgpt"],
+    ["openai chatgpt subscription", "chatgpt"],
+    ["peacock tv", "peacock"],
+    ["peloton interactive", "peloton"],
+    ["adobe systems", "adobe"],
+    ["google youtube premium", "youtube"],
+    ["duolingo plus", "duolingo"],
     ["spotify usa", "spotify"],
     ["spotify ab", "spotify"],
     ["hulu", "hulu"],

@@ -57,6 +57,9 @@ const GENERIC_WORDS = new Set([
   "autopay",
   "the",
   "ab",
+  "subscr",
+  "subs",
+  "sub",
 ]);
 
 // What a name comes to once the generic words and the punctuation are gone: "Claude.ai" and
