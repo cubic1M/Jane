@@ -6,6 +6,7 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 // A counting stand-in: what the loaders hand to analytics is checked, and nothing goes out.
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
+import { APP_STORE_STEPS } from "@/config/cancel-methods";
 import { CONTEXT_PATHS } from "@/lib/prefill/paths";
 import { track } from "@/lib/analytics";
 import { log } from "@/lib/log";
@@ -236,6 +237,27 @@ describe.runIf(url)("the prefill loaders", () => {
       );
       expect(found.context["merchant.billedVia"]).toEqual({ value: "apple" });
       expect(JSON.stringify(found)).not.toContain(SECRET);
+      // The store's own steps and where they were read, from the config, not from memory.
+      expect(found.context["merchant.storeSteps"]?.value).toEqual([...APP_STORE_STEPS.apple.steps]);
+      expect(found.context["merchant.storeSource"]?.value).toBe(
+        "Apple's help page, https://support.apple.com/en-us/118428, read Dec 2, 2026",
+      );
+    });
+
+    it("gives a direct charge no store steps, and a Google Play charge Google's", async () => {
+      const direct = await loadMerchantContext(
+        { type: "subscription_review", evidence: equinox() },
+        { client },
+      );
+      expect(direct.context["merchant.storeSteps"]).toBeUndefined();
+      const google = await loadMerchantContext(
+        { type: "subscription_review", evidence: equinox("GOOGLE *NETFLIX") },
+        { client },
+      );
+      expect(google.context["merchant.billedVia"]).toEqual({ value: "google" });
+      expect(google.context["merchant.storeSteps"]?.value).toEqual([
+        ...APP_STORE_STEPS.google.steps,
+      ]);
     });
   });
 
@@ -551,7 +573,8 @@ describe.runIf(url)("the prefill loaders", () => {
   describe("the registry", () => {
     // Paths a loader may leave out, and why: they come from a list Jane does not have for every
     // company, or from facts that only some people have.
-    const OPTIONAL_MERCHANT = new Set<string>();
+    // Only for a charge that looks billed through an app store (checked in the merchant loader tests).
+    const OPTIONAL_MERCHANT = new Set(["merchant.storeSteps", "merchant.storeSource"]);
     const OPTIONAL_BANK = new Set<string>();
     const OPTIONAL_TAX = new Set<string>();
 

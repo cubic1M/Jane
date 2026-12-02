@@ -254,7 +254,39 @@ describe("fill: the steps and the links", () => {
       priya({ context: { ...priya().context, "merchant.billedVia": { value: via } } }),
     );
 
-  it("an Apple- or Google-looking charge says so, hedged, and offers no email to the company, no page of its, no steps of its own", () => {
+  it("an Apple- or Google-looking charge shows that store's own steps under the hedged frame, with their source", () => {
+    for (const [via, store, first] of [
+      ["apple", "Apple", "Apple says"],
+      ["google", "Google Play", "Google says"],
+    ]) {
+      const sheet = fill(
+        cancelSubscriptionEmail,
+        priya({
+          context: {
+            ...priya().context,
+            "merchant.billedVia": { value: via },
+            "merchant.storeSteps": { value: ["Open the store.", "Tap Subscriptions."] },
+            "merchant.storeSource": {
+              value: `${store}'s help page, https://x.example, read Dec 2, 2026`,
+            },
+          },
+        }),
+      );
+      expect(sheet.parts).toEqual([
+        {
+          kind: "steps",
+          frame: `This charge looks like it is billed through ${store}, not by Streamflix. If so, ${first} it is managed here:`,
+          source: `Source: ${store}'s help page, https://x.example, read Dec 2, 2026`,
+          lines: ["Open the store.", "Tap Subscriptions."],
+        },
+      ]);
+      // Still no email to the company, nothing to ask for it and nothing to count for it.
+      expect(sheet.missing).toEqual([]);
+      expect(sheet.text).not.toContain("Please cancel");
+    }
+  });
+
+  it("with no steps held for the store, only the hedged line shows (never steps from memory)", () => {
     for (const [via, store] of [
       ["apple", "Apple"],
       ["google", "Google Play"],

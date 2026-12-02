@@ -1,4 +1,5 @@
-import { CANCEL_METHODS } from "@/config/cancel-methods";
+import { APP_STORE_STEPS, CANCEL_METHODS } from "@/config/cancel-methods";
+import { dayLabel } from "@/lib/day-label";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { prepareExplainInput } from "@/lib/explain-input";
@@ -121,7 +122,17 @@ export async function loadMerchantContext(
   const cents = wholeCents(obj(finding.evidence).lastAmountCents);
   if (cents !== null && cents > 0) context["stream.lastAmount"] = { value: cents, source: "bank" };
 
-  context["merchant.billedVia"] = { value: billedVia(latestDescriptor(finding.evidence)) };
+  const via = billedVia(latestDescriptor(finding.evidence));
+  context["merchant.billedVia"] = { value: via };
+  // A charge that looks billed through an app store: that store's own steps, with its page and the
+  // day it was read.
+  if (via !== "direct") {
+    const store = APP_STORE_STEPS[via];
+    context["merchant.storeSteps"] = { value: [...store.steps] };
+    context["merchant.storeSource"] = {
+      value: `${store.store}'s help page, ${store.url}, read ${dayLabel(store.readOn, { year: true })}`,
+    };
+  }
 
   const method = key ? cancelMethodOf(key) : null;
   const source = method?.sources.find((s) => /^https:\/\//i.test(s)) ?? null;

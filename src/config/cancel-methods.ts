@@ -39,6 +39,35 @@ export const APP_STORE_DESCRIPTORS = {
   google: ["GOOGLE *", "GOOGLE PLAY"],
 } as const;
 
+// How each app store says a subscription billed through it is cancelled: its own help page, read on
+// the date given, the menu path copied as the page states it (fetched 2026-12-02). Nothing here is
+// from memory: re-read the page, and the date, when this is changed. Apple's page gives the same
+// four steps for an iPhone and an iPad; Google's is for the Android device.
+export const APP_STORE_STEPS = {
+  apple: {
+    store: "Apple",
+    url: "https://support.apple.com/en-us/118428",
+    readOn: "2026-12-02",
+    steps: [
+      "On an iPhone or iPad, in Settings, tap your name.",
+      "Tap Subscriptions.",
+      "Tap the subscription.",
+      "Tap Cancel Subscription. You might need to scroll down to find the Cancel Subscription button. If there is no Cancel button or you see an expiration message in red text, the subscription is already canceled.",
+    ],
+  },
+  google: {
+    store: "Google Play",
+    url: "https://support.google.com/googleplay/answer/7018481",
+    readOn: "2026-12-02",
+    steps: [
+      "On your Android device, go to subscriptions in Google Play.",
+      "Select the subscription you want to cancel.",
+      "Tap Cancel subscription.",
+      "Follow the instructions.",
+    ],
+  },
+} as const;
+
 // Google charges that aren't Google Play (security review on #1506): Workspace, Cloud, Ads, Domains
 // and Fiber are billed by Google itself and cancelled in their own consoles, not in Play.
 export const NOT_GOOGLE_PLAY = ["GSUITE", "WORKSPACE", "CLOUD", "ADS", "DOMAINS", "FIBER"] as const;
