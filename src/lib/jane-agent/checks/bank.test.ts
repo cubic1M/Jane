@@ -12,6 +12,8 @@ const tools = new Set(CHAT_TOOLS.map((t) => t.name));
 // Pages with nothing to ask about: sign-in, legal, the admin area, redirects and plumbing.
 const NOT_ASKABLE = new Set([
   "accountant",
+  // A sheet opened from a card ("I'll do it myself"): its words are the card's, so nothing new to ask.
+  "fill",
   "admin",
   "gift",
   "api",

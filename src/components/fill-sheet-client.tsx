@@ -18,10 +18,10 @@ import { chipOf } from "@/lib/prefill/words";
 const PILL =
   "inline-flex min-h-11 items-center justify-center rounded-full border border-zinc-300 px-4 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900";
 const PRIMARY =
-  "inline-flex h-12 items-center justify-center self-start rounded-full bg-emerald-700 px-6 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50";
+  "inline-flex h-12 items-center justify-center self-start rounded-full bg-zinc-700 px-6 font-semibold text-white hover:bg-zinc-800 disabled:opacity-50";
 const INPUT =
   "min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-base dark:border-zinc-700 dark:bg-zinc-950";
-const LINK = "inline-flex min-h-11 items-center font-medium text-emerald-700 hover:underline";
+const LINK = "inline-flex min-h-11 items-center font-medium text-zinc-700 hover:underline";
 
 // What prints when the person saves as PDF: the sheet alone, none of the page around it.
 const PRINT_CSS = `@media print {
@@ -72,6 +72,7 @@ function Ask({
         </>
       ) : (
         <form
+          method="post"
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -106,7 +107,11 @@ function Ask({
         </form>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="text-sm text-zinc-900 font-medium dark:text-zinc-100"
+        >
           {error}
         </p>
       )}
@@ -217,7 +222,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
     <section
       data-fill-sheet
       aria-labelledby="fill-title"
-      className="flex flex-col gap-5 rounded-xl border border-emerald-200 p-4 dark:border-emerald-900"
+      className="flex flex-col gap-5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-900"
     >
       <style>{PRINT_CSS}</style>
       <header className="flex flex-col gap-1">
@@ -293,7 +298,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
                         setError(null);
                       }}
                       aria-label={`Change ${b.label}`}
-                      className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-emerald-700 hover:underline"
+                      className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-zinc-700 hover:underline"
                     >
                       Change
                     </button>
@@ -339,7 +344,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
 
       {view.decisionId &&
         (doneOn || doneNow ? (
-          <p role="status" className="rounded-lg bg-emerald-50 p-3 dark:bg-emerald-950">
+          <p role="status" className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
             {doneOn
               ? `You marked this done on ${dayLabel(doneOn, { year: true })}.`
               : "You marked this done."}{" "}
@@ -348,7 +353,7 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
         ) : (
           <div data-no-print className="flex flex-col gap-2">
             {doneState === "error" && (
-              <p role="alert" className="text-red-700 dark:text-red-400">
+              <p role="alert" className="text-zinc-900 font-medium dark:text-zinc-100">
                 That didn&apos;t save. Try again.
               </p>
             )}
@@ -472,7 +477,7 @@ function PartView({
                         href={view.changeHref}
                         data-no-print
                         aria-label={`${row.value === null ? "Tell Jane" : "Change"}: ${row.label}`}
-                        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-emerald-700 hover:underline"
+                        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-zinc-700 hover:underline"
                       >
                         {row.value === null ? "Tell Jane" : "Change"}
                       </a>
