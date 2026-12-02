@@ -27,6 +27,8 @@ export type FeePerson = {
   data: () => ProfileInput;
   // What the late-fee card must say, or null for no card.
   owed: { cents: number; count: number } | null;
+  // What the fee list (every bank fee still owed) must add up to, when the person pins it.
+  feeList?: number | null;
 };
 
 const CARD_ID = "fx-card";
@@ -91,7 +93,8 @@ const person = (
   source: FeePerson["source"],
   owed: FeePerson["owed"],
   lines: readonly Line[],
-): FeePerson => ({ name, why, source, owed, data: build(lines, source) });
+  feeList?: number | null,
+): FeePerson => ({ name, why, source, owed, data: build(lines, source), feeList });
 
 // One paid $39 fee (30 days ago on the card) and the bank's own words for giving it back 25 days ago.
 const refunded = (description: string, source: FeePerson["source"], pfc?: string | null) =>
@@ -368,6 +371,60 @@ export const FEE_PEOPLE: readonly FeePerson[] = [
           { description: feeText, daysAgo: 30, cents },
           { description: w, daysAgo: 25, cents: -cents },
         ],
+      ),
+    ),
+    // Matching fix 4 (walker 12-02 on 53af98e): who a credit comes from and which kinds it names.
+    ...(
+      [
+        ["MONTHLY SERVICE FEE", 1_200, "DOORDASH SERVICE FEE REFUND"],
+        ["OVERDRAFT FEE", 3_400, "DOORDASH SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "UBER SERVICE FEE REFUND"],
+        ["OVERDRAFT FEE", 3_400, "AIRBNB SERVICE FEE REFUND"],
+        ["MONTHLY SERVICE FEE", 1_200, "INSTACART SERVICE FEE CREDIT"],
+        ["OVERDRAFT FEE", 3_400, "SERVICE FEE REFUND"],
+        ["ANNUAL FEE", 9_500, "LYFT SERVICE FEE REFUND"],
+      ] as const
+    ).map(([feeText, cents, w]) =>
+      person(
+        `A $${cents / 100} "${feeText}" and a $${cents / 100} "${w}"`,
+        "a shop's service fee refund, or a service fee refund for another kind of fee, is not this fee given back: it stays owed",
+        source,
+        null,
+        [
+          { description: feeText, daysAgo: 30, cents, on: "checking" },
+          { description: w, daysAgo: 25, cents: -cents, on: "checking" },
+        ],
+        cents,
+      ),
+    ),
+    person(
+      "A $12 service fee, a shop's $12 service fee refund and the bank's own",
+      "the shop's credit is set against no fee; the bank's gives the fee back",
+      source,
+      null,
+      [
+        { description: "MONTHLY SERVICE FEE", daysAgo: 30, cents: 1_200, on: "checking" },
+        { description: "DOORDASH SERVICE FEE REFUND", daysAgo: 26, cents: -1_200, on: "checking" },
+        { description: "SERVICE FEE REFUND", daysAgo: 25, cents: -1_200, on: "checking" },
+      ],
+      null,
+    ),
+    ...[
+      "LATE FEE AND INTEREST REVERSAL",
+      "LATE FEE/INTEREST ADJUSTMENT",
+      "LATE FEE & INTEREST REFUND",
+    ].map((w) =>
+      person(
+        `A late fee and "${w}" for the fee and the interest on it`,
+        "the line names the late fee as well as the interest: the late fee is given back, no card",
+        source,
+        null,
+        [
+          { ...FEE, daysAgo: 40, cents: 3_900 },
+          { description: "PURCHASE INTEREST CHARGE", daysAgo: 30, cents: 5_210 },
+          { description: w, daysAgo: 25, cents: -3_900 },
+        ],
+        null,
       ),
     ),
     person(

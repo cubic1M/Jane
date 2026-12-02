@@ -59,6 +59,8 @@ export const LOST: Record<string, Record<string, string>> = {
       "another party's fee (a shop, airline, doctor): the fee noun follows a word that is no bank fee kind",
   },
   "other bank fees": {
+    "SALARY CREDIT FEE BONUS":
+      "a name in front of its fee words (salary): money from a payer, not the bank's own fee given back (matching fix 4)",
     "MEMBERSHIP FEE CREDIT":
       "names membership: it cancels only a fee whose own text says membership (an annual membership fee), not any fee",
     "MEMBERSHIP FEE REFUND":
