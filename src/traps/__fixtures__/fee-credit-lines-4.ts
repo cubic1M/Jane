@@ -54,6 +54,15 @@ export const MUST_CANCEL: readonly FeeCase[] = [
   ["MONTHLY SERVICE FEE", 1_200, "COURTESY FEE REVERSAL", 1_200],
   ["MONTHLY SERVICE FEE", 1_200, "SERVICE FEE REVERSAL - DELIVERY OF STATEMENT", 1_200],
   ["OVERDRAFT FEE", 3_400, "OVERDRAFT FEE REFUND TICKET 55120", 3_400],
+  // A bank's own name in front of its fee is no third party (CodeRabbit, 12-02): the repo's list of banks.
+  ["MONTHLY SERVICE FEE", 1_200, "CHASE SERVICE FEE REFUND", 1_200],
+  ["MONTHLY SERVICE FEE", 1_200, "BANK OF AMERICA SERVICE CHARGE REFUND", 1_200],
+  ["MONTHLY SERVICE FEE", 1_200, "WELLS FARGO SERVICE FEE CREDIT", 1_200],
+  ["MONTHLY SERVICE FEE", 1_200, "CITI SERVICE FEE REFUND", 1_200],
+  ["ANNUAL FEE", 9_500, "CAPITAL ONE ANNUAL FEE REFUND", 9_500],
+  ["ANNUAL FEE", 9_500, "AMEX ANNUAL FEE REVERSAL", 9_500],
+  ["ANNUAL FEE", 9_500, "DISCOVER ANNUAL FEE REFUND", 9_500],
+  ["ANNUAL FEE", 9_500, "US BANK ANNUAL FEE REFUND", 9_500],
 ];
 
 // Each is run against an open $34 overdraft fee, a $12 service fee and a $39 late fee, at the fee's own size
@@ -83,6 +92,9 @@ export const MERCHANT_REFUNDS: readonly string[] = [
   "ZELLE FROM J SMITH SERVICE FEE REFUND",
   "EXPEDIA BOOKING SERVICE FEE REFUND",
   "SAFEWAY DELIVERY SERVICE FEE REFUND",
+  // A bank's name does not make a shop's line the bank's: the other word is still a payee.
+  "CHASE AUTO SERVICE FEE REFUND",
+  "CITI BIKE SERVICE FEE REFUND",
 ];
 
 export const NOT_THE_BANKS: readonly string[] = [

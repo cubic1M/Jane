@@ -1,6 +1,7 @@
 import {
   ACCOUNT_MARKER_WORDS,
   BANK_FEE_KIND_WORDS,
+  CARD_ISSUERS,
   FEE_CONNECTORS,
   FEE_NOUNS,
   FEE_REFUND_MAX_MULTIPLE,
@@ -151,10 +152,22 @@ export function creditMayGiveFeeBack(description: string, pfc: string | null | u
   return wordsGiveFeeBack(description);
 }
 
-// A word in front of a fee noun that names a third party: none of the bank's own fee words, a word for giving
-// back, a connector, a filler or a number (PAYEE in src/config/detection/fees.ts).
-const namesPayee = (w: string): boolean =>
+// The words of a bank or card company's name in a line (CARD_ISSUERS, the one list of who is a bank): a bank
+// puts its own name in front of its fee ("CHASE SERVICE FEE REFUND", "BANK OF AMERICA ANNUAL FEE REFUND"), which
+// names no third party.
+const bankNameWords = (description: string): Set<string> =>
+  new Set(
+    CARD_ISSUERS.flatMap(([pattern]) => {
+      const hit = pattern.exec(description);
+      return hit ? wordsOf(hit[0]) : [];
+    }),
+  );
+
+// A word in front of a fee noun that names a third party: none of a bank's own name, its own fee words, a word
+// for giving back, a connector, a filler or a number (PAYEE in src/config/detection/fees.ts).
+const namesPayee = (w: string, banks: ReadonlySet<string>): boolean =>
   w.length > 1 &&
+  !banks.has(w) &&
   !BANK_FEE_KIND_WORDS.has(w) &&
   !FEE_PREFIX_BANK_WORDS.has(w) &&
   !FEE_FILLER_WORDS.has(w) &&
@@ -179,6 +192,7 @@ export function refundSubject(
   let anchor = words.findIndex((w) => FEE_NOUNS.has(w));
   // Only a line with a fee phrase has a payee in front of it.
   const askPayee = !isHard(kind) && anchor >= 0;
+  const banks = bankNameWords(description);
   if (anchor < 0)
     anchor = words.findIndex((w) => GIVEN_BACK_STRONG.has(w) || GIVEN_BACK_WEAK.has(w));
   if (anchor < 0) return [];
@@ -188,7 +202,7 @@ export function refundSubject(
     if (SUBJECT_STOP_WORDS.has(w)) break;
     // A card's "annual membership fee" is the bank's.
     if (w === "membership" && words[j - 1] === "annual") continue;
-    if (NOT_A_BANK_SUBJECT.has(w) || (askPayee && namesPayee(w))) found.add(w);
+    if (NOT_A_BANK_SUBJECT.has(w) || (askPayee && namesPayee(w, banks))) found.add(w);
   }
   for (let k = anchor + 1; k < words.length; k++) {
     if (SUBJECT_STOP_WORDS.has(words[k]!)) break;
