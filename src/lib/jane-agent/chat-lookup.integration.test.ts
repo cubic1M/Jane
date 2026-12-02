@@ -185,7 +185,11 @@ describe.runIf(url)(
       // What the tool gave: the exact one, the near one labelled, the first and last date, the
       // bank's own words, the account; and never the other person's row.
       const result = JSON.parse(seen[0]);
-      expect(result).toMatchObject({ matched: 1, firstDate: "Mar 14, 2025", lastDate: "Mar 14, 2025" });
+      expect(result).toMatchObject({
+        matched: 1,
+        firstDate: "Mar 14, 2025",
+        lastDate: "Mar 14, 2025",
+      });
       expect(result.transactions[0]).toMatchObject({
         bankText: "CALIFORNIA ARTS … SAN FRANCISCO CA",
         inAccount: "Everyday Checking ····4821",
@@ -341,7 +345,9 @@ describe.runIf(url)(
       );
       const result = JSON.parse(seen[0]);
       expect(result.matched).toBe(0);
-      expect(result.outsideTheseDates.map((t: { date: string }) => t.date)).toContain("Nov 2, 2026");
+      expect(result.outsideTheseDates.map((t: { date: string }) => t.date)).toContain(
+        "Nov 2, 2026",
+      );
       expect(result.note).toBeUndefined();
     });
 
