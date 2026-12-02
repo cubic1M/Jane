@@ -145,13 +145,12 @@ describe("the month of bills, one month of each bill on every day from Nov 25 to
           const want = p.expected(today);
           min = Math.min(min, rows.length);
           max = Math.max(max, rows.length);
-          if (rows.length !== want) {
-            wrong++;
-            expect(
-              rows.map((r) => r.date),
-              `${p.name} on ${today}: wanted ${want}`,
-            ).toEqual([]);
-          }
+          if (rows.length !== want) wrong++;
+          // Exactly the month's count, whether a bill was lost or counted twice (the dates tell which).
+          expect(
+            rows,
+            `${p.name} on ${today}: wanted ${want}, got ${rows.map((r) => r.date)}`,
+          ).toHaveLength(want);
           // The card's figure is this function's sum.
           expect(billsAheadFor(data).cents, `${p.name} ${today}`).toBe(
             billsNextMonth(detectionInputOf(data)).reduce((n, b) => n + b.amountCents, 0),
