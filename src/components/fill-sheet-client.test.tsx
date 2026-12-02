@@ -121,6 +121,24 @@ describe("the fill sheet", () => {
     expect(sent).not.toMatch(/<button[^>]*>I sent it/);
   });
 
+  it("says what the transactions show since it was marked done, as a fact with its rule", () => {
+    const check = {
+      line: "No charge from Streamflix since Nov 30, 2026.",
+      rule: "Jane counts a charge as coming back when it is dated after Nov 30, 2026.",
+    };
+    const l = loaded(cancelSubscriptionEmail, priya());
+    const html = renderToStaticMarkup(
+      <FillSheetClient
+        initial={viewOf(l, { decisionId: "d1", doneOn: "2026-11-30", today: "2026-12-01", check })}
+      />,
+    );
+    expect(html).toContain("You marked this done on Nov 30, 2026.");
+    expect(html).toContain("No charge from Streamflix since Nov 30, 2026.");
+    expect(html).toContain("data-check-rule");
+    // With a fact to show, no congratulations beside it.
+    expect(html).not.toContain("Nice work");
+  });
+
   it("shows a tax sheet as papers and what the person told Jane, with no count and no form", () => {
     const html = draw(loaded(taxPapersAndAnswers, lena(), { findingId: null, year: 2026 }), {
       decisionId: null,

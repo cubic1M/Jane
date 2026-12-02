@@ -137,6 +137,13 @@ test("a cancel sheet: asks, changes, copies, and marks done @critical", async ({
     if (await done.isVisible()) await done.click({ timeout: 5_000 });
     await expect(page.getByText(/You marked this done/)).toBeVisible({ timeout: 5_000 });
   }).toPass({ timeout: 30_000 });
+  // After it, the sheet states what the person's transactions show, as a fact, and the rule that
+  // decides it: never "worked", never a promise.
+  await page.reload();
+  const line = page.locator("[data-check-line]");
+  await expect(line).toBeVisible();
+  await expect(line).not.toHaveText(/worked|confirmed|we.ll|Jane will/i);
+  await expect(page.locator("[data-check-rule]")).toContainText(/dated after/);
 });
 
 test("a fee sheet: the fees add up and the bank's own words are kept", async ({

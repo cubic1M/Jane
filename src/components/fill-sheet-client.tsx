@@ -349,7 +349,17 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
               ? `You marked this ${view.doneWord} on ${dayLabel(doneOn, { year: true })}.`
               : `You marked this ${view.doneWord}.`}
             {/* Marked done: a kindness. Marked sent: only the fact (nothing is counted, nothing promised). */}
-            {view.doneWord === "done" && " Nice work."}
+            {view.doneWord === "done" && !initial.check && " Nice work."}
+            {/* What the person's own transactions say since, as a fact, and the rule that decides it. */}
+            {initial.check && (
+              <>
+                {" "}
+                <span data-check-line>{initial.check.line}</span>
+                <span className="mt-1 block text-xs text-zinc-500" data-check-rule>
+                  {initial.check.rule}
+                </span>
+              </>
+            )}
           </p>
         ) : (
           <div data-no-print className="flex flex-col gap-2">
