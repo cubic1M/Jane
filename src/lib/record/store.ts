@@ -191,7 +191,7 @@ async function subjectKnown(
 // caller gives when it gives one, and the name the merchant directory holds for that key, each read
 // as written and with hyphens and punctuation turned into spaces. A key that holds no letters at all
 // cannot be judged, so it counts as sensitive: nothing is stored.
-async function merchantIsSensitive(
+export async function merchantIsSensitive(
   key: string,
   name: string | undefined,
   client: PrismaClient,
