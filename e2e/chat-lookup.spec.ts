@@ -55,7 +55,7 @@ test("a purchase from before is found whatever the bank called it, and the answe
   const box = page.getByRole("textbox", { name: "Message Jane" });
   await box.fill("did I buy something from california arts before");
   await box.press("Enter");
-  const answer = await answerTo(page, "California Arts", "2025-03-14");
+  const answer = await answerTo(page, "California Arts", "Mar 14, 2025");
   await expect(answer).toContainText("$48.20");
   // Never the dead-end line.
   await expect(page.getByText(/Please ask again|couldn't finish an answer/)).toHaveCount(0);

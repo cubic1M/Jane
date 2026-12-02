@@ -62,19 +62,21 @@ describe.runIf(url)("the nightly invariants", () => {
       },
     });
 
+  // These two read this test's person only: counting the whole database raced with other files writing
+  // and deleting findings at the same time (main 12-02: "expected 1 to be 9").
   it("names a question with dollars on it, and doesn't call an answered one broken", async () => {
     const evidence = { onlyItsPrice: true, annualCostCents: 110_400 };
-    const before = await runInvariants({ client });
+    const before = await runInvariants({ client, only: userId });
     await finding({ annualSavingsCents: null, evidence });
-    expect((await runInvariants({ client })).findings.questionWithDollars).toBe(
+    expect((await runInvariants({ client, only: userId })).findings.questionWithDollars).toBe(
       before.findings.questionWithDollars,
     );
     await finding({ annualSavingsCents: 110_400, evidence, status: "approved" });
-    expect((await runInvariants({ client })).findings.questionWithDollars).toBe(
+    expect((await runInvariants({ client, only: userId })).findings.questionWithDollars).toBe(
       before.findings.questionWithDollars,
     );
     await finding({ annualSavingsCents: 110_400, evidence });
-    const after = await runInvariants({ client });
+    const after = await runInvariants({ client, only: userId });
     expect(after.findings.questionWithDollars).toBe(before.findings.questionWithDollars + 1);
     expect(after.broken).toContain("questionWithDollars");
   });
@@ -95,14 +97,14 @@ describe.runIf(url)("the nightly invariants", () => {
   it("recomputes a fee finding from the rows it lists, and those from what's stored", async () => {
     const fee = await row({ accountId: checking, amountCents: 3400 });
     const listed = { id: fee.id, amountCents: 3400 };
-    const before = await runInvariants({ client });
+    const before = await runInvariants({ client, only: userId });
     await finding({
       type: "bank_fees",
       amountCents: 3400,
       annualSavingsCents: 3400,
       evidence: { transactions: [listed] },
     });
-    let now = await runInvariants({ client });
+    let now = await runInvariants({ client, only: userId });
     expect(now.findings.feeTotalOffItsRows).toBe(before.findings.feeTotalOffItsRows);
     expect(now.findings.restsOnMissingRows).toBe(before.findings.restsOnMissingRows);
 
@@ -112,7 +114,7 @@ describe.runIf(url)("the nightly invariants", () => {
       annualSavingsCents: 9999,
       evidence: { transactions: [listed] },
     });
-    now = await runInvariants({ client });
+    now = await runInvariants({ client, only: userId });
     expect(now.findings.feeTotalOffItsRows).toBe(before.findings.feeTotalOffItsRows + 1);
     expect(now.broken).toContain("feeTotalOffItsRows");
 
@@ -122,7 +124,7 @@ describe.runIf(url)("the nightly invariants", () => {
       annualSavingsCents: 3500,
       evidence: { transactions: [{ id: "gone", amountCents: 3500 }] },
     });
-    now = await runInvariants({ client });
+    now = await runInvariants({ client, only: userId });
     expect(now.findings.restsOnMissingRows).toBe(before.findings.restsOnMissingRows + 1);
   });
 
