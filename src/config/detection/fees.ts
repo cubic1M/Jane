@@ -91,6 +91,9 @@ export const BANK_FEE_KIND_WORDS: ReadonlySet<string> = new Set([
   "copy",
   "cashier",
   "cashiers",
+  // "RETURNED CHECK FEE", "CASHIERS CHECK FEE": the check sits between the kind and the noun.
+  "check",
+  "checks",
   "money",
   "extended",
   "sustained",
@@ -124,6 +127,23 @@ export const FEE_CONNECTORS: ReadonlySet<string> = new Set([
   "a",
   "your",
   "any",
+]);
+// PAYEE: a refund that opens with a name before its fee words ("DOORDASH SERVICE FEE REFUND", "COMCAST LATE
+// FEE CREDIT") is that payee's refund, not the bank's: the bank never names a third party on the line for its
+// own fee. Every word in front of the fee noun (up to SUBJECT_WINDOW, stopping at an account, street, branch or
+// card word) that is none of the bank's own fee words (BANK_FEE_KIND_WORDS, FEE_PREFIX_BANK_WORDS), a word for
+// giving back, a connector or a number is such a name, and the credit can cancel only a fee whose own text
+// carries it too. Words a bank puts in front of a fee that name no kind of fee by themselves:
+export const FEE_PREFIX_BANK_WORDS: ReadonlySet<string> = new Set([
+  "debit",
+  "deposit",
+  "teller",
+  "expedited",
+  "rush",
+  "printed",
+  "non",
+  "out",
+  "network",
 ]);
 export const NOT_A_BANK_SUBJECT: ReadonlySet<string> = new Set([
   "tuition",

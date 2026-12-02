@@ -10,6 +10,7 @@ import {
   GIVEN_BACK_WEAK,
   INCOME_CREDIT_PHRASES,
   FEE_FILLER_WORDS,
+  FEE_PREFIX_BANK_WORDS,
   NOT_A_BANK_SUBJECT,
   SUBJECT_STOP_WORDS,
   SUBJECT_WINDOW,
@@ -38,13 +39,32 @@ export const specificFeeKind = (pfc: string | null | undefined): string | null =
   pfc?.startsWith("BANK_FEES_") && pfc !== "BANK_FEES_OTHER_BANK_FEES" ? pfc : null;
 
 // The kind a line is: its category, else what its words name (a hard kind is a bank-fee category or
-// interest; a soft one, service, annual or paper statement, is only a preference).
+// interest; a soft one, service, annual or paper statement, is only a preference). A credit that names a
+// bank's own fee AND interest ("LATE FEE AND INTEREST REVERSAL") is the fee's: only a line whose one kind is
+// interest is an interest credit.
+const INTEREST_KIND = "BANK_FEES_INTEREST_CHARGE";
 function kindOfLine(line: FeeCreditLine): string | null {
-  return (
+  const description = line.description ?? "";
+  const kind =
     specificFeeKind(line.pfc) ??
-    FEE_WORD_KINDS.find(([words]) => words.test(line.description ?? ""))?.[1] ??
-    null
-  );
+    FEE_WORD_KINDS.find(([words]) => words.test(description))?.[1] ??
+    null;
+  return kind === INTEREST_KIND ? (hardFeeNamed(description) ?? kind) : kind;
+}
+// The bank-fee kind (late, overdraft, ATM...) a fee noun in the line names: the noun with the two words in
+// front of it, so "late fee" and "returned item fee" count and "interest on a late payment" does not.
+function hardFeeNamed(description: string): string | null {
+  const words = wordsOf(description);
+  for (let i = 0; i < words.length; i++) {
+    if (!FEE_NOUNS.has(words[i]!)) continue;
+    const phrase = words.slice(Math.max(0, i - 2), i + 1).join(" ");
+    const hit = FEE_WORD_KINDS.find(
+      ([pattern, kind]) =>
+        kind.startsWith("BANK_FEES_") && kind !== INTEREST_KIND && pattern.test(phrase),
+    );
+    if (hit) return hit[1];
+  }
+  return null;
 }
 const isHard = (kind: string | null) => kind?.startsWith("BANK_FEES_") ?? false;
 
@@ -131,13 +151,34 @@ export function creditMayGiveFeeBack(description: string, pfc: string | null | u
   return wordsGiveFeeBack(description);
 }
 
+// A word in front of a fee noun that names a third party: none of the bank's own fee words, a word for giving
+// back, a connector, a filler or a number (PAYEE in src/config/detection/fees.ts).
+const namesPayee = (w: string): boolean =>
+  w.length > 1 &&
+  !BANK_FEE_KIND_WORDS.has(w) &&
+  !FEE_PREFIX_BANK_WORDS.has(w) &&
+  !FEE_FILLER_WORDS.has(w) &&
+  !FEE_CONNECTORS.has(w) &&
+  !FEE_NOUNS.has(w) &&
+  !GIVEN_BACK_STRONG.has(w) &&
+  !GIVEN_BACK_WEAK.has(w) &&
+  !/^[0-9]+$/.test(w);
+
 // What a credit says it refunds when that is not a bank's fee: the school, shop, booking, gym or club words
 // in front of its fee noun (or after "for"), never an account, street, branch or card name (SUBJECT in
 // src/config/detection/fees.ts). It can cancel only a fee whose own text carries the same words.
-export function refundSubject(description: string | undefined): string[] {
+export function refundSubject(
+  description: string | undefined,
+  kind: string | null = description ? kindOfLine({ date: "", amountCents: 0, description }) : null,
+): string[] {
   if (!description) return [];
+  // A third party's name in front of a late, overdraft or ATM fee is the company that charged it (a finance
+  // company's late fee, given back): only the soft and no-kind refunds, where a shop's "service fee" looks like a
+  // bank's, are asked who they are for.
   const words = wordsOf(description);
   let anchor = words.findIndex((w) => FEE_NOUNS.has(w));
+  // Only a line with a fee phrase has a payee in front of it.
+  const askPayee = !isHard(kind) && anchor >= 0;
   if (anchor < 0)
     anchor = words.findIndex((w) => GIVEN_BACK_STRONG.has(w) || GIVEN_BACK_WEAK.has(w));
   if (anchor < 0) return [];
@@ -147,7 +188,7 @@ export function refundSubject(description: string | undefined): string[] {
     if (SUBJECT_STOP_WORDS.has(w)) break;
     // A card's "annual membership fee" is the bank's.
     if (w === "membership" && words[j - 1] === "annual") continue;
-    if (NOT_A_BANK_SUBJECT.has(w)) found.add(w);
+    if (NOT_A_BANK_SUBJECT.has(w) || (askPayee && namesPayee(w))) found.add(w);
   }
   for (let k = anchor + 1; k < words.length; k++) {
     if (SUBJECT_STOP_WORDS.has(words[k]!)) break;
@@ -177,11 +218,14 @@ function daysAfter(from: string, to: string): number {
 
 export function canCredit(fee: FeeCreditLine, credit: FeeCreditLine): boolean {
   const kind = kindOfLine(credit);
+  const feeKind = kindOfLine(fee);
   const feeWords = new Set(wordsOf(fee.description ?? ""));
   return (
     fee.accountId === credit.accountId &&
-    refundSubject(credit.description).every((w) => feeWords.has(w)) &&
-    (!isHard(kind) || kind === kindOfLine(fee)) &&
+    refundSubject(credit.description, kind).every((w) => feeWords.has(w)) &&
+    // A credit that names a kind of fee gives back that kind: a hard kind (late, overdraft, ATM...) only its own,
+    // a soft one (service, annual, paper statement) its own or a fee of no hard kind, never an overdraft or late fee.
+    (kind === null || kind === feeKind || (!isHard(kind) && !isHard(feeKind))) &&
     credit.date >= fee.date &&
     daysAfter(fee.date, credit.date) <= FEE_REVERSAL_DAYS
   );

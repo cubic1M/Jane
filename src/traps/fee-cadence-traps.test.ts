@@ -40,6 +40,8 @@ describe("a late fee given back is not a fee paid, and only its own credit gives
           .filter((r) => r.fee.pfc === "BANK_FEES_LATE_FEES")
           .reduce((n, r) => n + r.leftCents, 0),
       );
+      if (p.feeList !== undefined)
+        expect(bankFeesOf(data)?.seenCents ?? null, "the fee list").toBe(p.feeList);
       expect(bankFeesOf(data)?.seenCents ?? 0, "the fee list").toBe(
         rows.filter((r) => isBankFee(r.fee)).reduce((n, r) => n + r.leftCents, 0),
       );
