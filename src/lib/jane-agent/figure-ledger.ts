@@ -1,4 +1,8 @@
 import { CALENDAR_DATES } from "@/config/figure-ledger";
+import { CASH_RATES_AS_OF } from "@/config/cash";
+import { pageDate } from "./answer-dates";
+import { Calculations } from "./calculated-figures";
+import { realAccountClaims } from "./real-account-claims";
 
 // What Claude's chat answer may state as a number, and about what. The guardrails' flat list asks
 // only "was this dollar amount given?", so Netflix's $15.49 said of Hulu, or May's total called
@@ -30,6 +34,14 @@ type Fact = {
   noun?: string;
   // A count that is a list's length, not a number a tool stated ("matched": 30).
   listed?: boolean;
+  // Worked out by the calculate tool from other figures, not given by a tool or the person.
+  derived?: boolean;
+  // A rate a savings or investing product is said to pay (a tool's "High-yield savings": 4).
+  market?: boolean;
+  // A rule of thumb Jane's own instructions state: true of no one thing.
+  general?: boolean;
+  // Said by the person or kept in what Jane remembers of them.
+  theirs?: boolean;
 };
 
 type FigureProblemKind =
@@ -38,7 +50,12 @@ type FigureProblemKind =
   | "wrong_cadence"
   | "unsupported_percent"
   | "unsupported_date"
-  | "wrong_count";
+  | "wrong_count"
+  | "estimate_not_labelled"
+  | "rate_no_source"
+  | "rate_no_date"
+  | "return_claim"
+  | "directive";
 
 export type FigureProblem = { kind: FigureProblemKind; said: string; why: string };
 
@@ -138,6 +155,11 @@ const COUNT = new RegExp(
 );
 
 const WHOLE_DOLLARS_CHECKED_FROM_CENTS = 10_000;
+// A rate said of an account the person may not have: a product's, or what money "could" earn.
+const MARKET_NAME =
+  /high[- ]yield|money market|treasur|t-?bill|\bcds?\b|certificate|i[- ]bond|hysa/i;
+const MARKET_CONTEXT =
+  /\b(?:high[- ]yield|hysa|online savings|money[- ]market|treasur(?:y|ies)|t-?bills?|certificates? of deposit|cds?|i[- ]bonds?|apy|savings accounts?|savings rates?|best rates?|top rates?|online banks?)\b|\b(?:could|would|might|may|can)\s+(?:earn|pay|make|get|yield)\b|\bif you (?:moved|kept|put|had)\b/i;
 const RATE_WORDS = /\b(?:rate|apr|interest)\b/i;
 // A percent attributed as a rate: the word rate or APR, or the percent right before "interest".
 const STATED_RATE = /\b(?:rates?|apr)\b|%\s*(?:a year |annual |yearly )?interest\b/i;
@@ -206,6 +228,19 @@ const centsOf = (written: string) => Math.round(Number(written.replaceAll(",", "
 
 export class FigureLedger {
   private readonly facts: Fact[] = [];
+  private readonly calculations = new Calculations();
+  // A real account (not the demo's advice mode): its answers also pass the real-account claims.
+  constructor(private readonly options: { realAccount?: boolean } = {}) {
+    // The day the savings rates were set (src/config/cash.ts) is a date an answer may say.
+    const [, month, day] = ISO_DATE.exec(CASH_RATES_AS_OF) as RegExpExecArray;
+    this.facts.push({
+      kind: "date",
+      value: Number(month) * 100 + Number(day),
+      names: [],
+      period: null,
+      cadence: null,
+    });
+  }
   private readonly names = new Set<string>();
   // What each piece of text mentions: the same sentences come round as an answer streams.
   private readonly mentioned = new Map<string, string[]>();
@@ -250,8 +285,54 @@ export class FigureLedger {
         names: [],
         period: null,
         cadence: null,
+        general: true,
       });
     }
+  }
+
+  // What the person said or Jane remembers of them: a figure there is theirs to use.
+  addTheirWords(text: string): void {
+    const before = this.facts.length;
+    this.addLines(text);
+    for (const fact of this.facts.slice(before)) fact.theirs = true;
+  }
+
+  // A calculate call: its figures are on the ledger like any tool's, but marked as worked out, so
+  // an answer that states one of them must say it is an estimate and how (./calculated-figures.ts).
+  addCalculation(input: unknown, content: string): void {
+    const before = this.facts.length;
+    this.addToolResult(content);
+    for (const fact of this.facts.slice(before)) fact.derived = true;
+    this.calculations.record(input, content, (cents) => this.isData(cents));
+  }
+
+  // Whether a tool, the numbers sent up front or the person gave this amount (not calculate).
+  private isData(cents: number, whole = cents % 100 === 0): boolean {
+    return this.facts.some(
+      (f) =>
+        f.kind === "money" &&
+        !f.derived &&
+        (whole ? Math.abs(f.value - cents) <= 50 : f.value === cents),
+    );
+  }
+
+  // A rate (percent) to calculate with that nothing gives: not a tool's, not the person's, not a
+  // rule of thumb in Jane's instructions. "Savings at about 4%" from nowhere is not worked on.
+  ratesNotOnFile(input: unknown, typedByThem: readonly number[]): number[] {
+    const given = (input ?? {}) as Record<string, unknown>;
+    // A rule of thumb in Jane's instructions (the 4% rule) counts only for a sum that says it is one.
+    const ruleOfThumb = /\brule\b/i.test(String(given.basis ?? ""));
+    return [given.percent, given.apr_percent]
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0)
+      .filter(
+        (rate) =>
+          !this.facts.some(
+            (f) =>
+              f.kind === "percent" &&
+              (ruleOfThumb || !f.general) &&
+              Math.abs(f.value - rate) < 0.005,
+          ) && !typedByThem.some((cents) => cents === Math.round(rate * 100)),
+      );
   }
 
   // Words with figures in them: bound to whatever each sentence names, once the names are known.
@@ -281,6 +362,7 @@ export class FigureLedger {
           at: m.index,
           period,
           cadence: null,
+          market: MARKET_NAME.test(names.join(" ")) || MARKET_NAME.test(sentence),
         });
       }
       for (const m of sentence.matchAll(DATE)) {
@@ -363,6 +445,7 @@ export class FigureLedger {
           names: outerNames,
           period: outerPeriod,
           cadence: null,
+          market: MARKET_NAME.test(outerNames.join(" ")),
         });
       } else if (Number.isInteger(value) && !NOT_A_COUNT.test(key)) {
         this.addCount(value, key);
@@ -392,6 +475,7 @@ export class FigureLedger {
         names: outerNames,
         period: outerPeriod,
         cadence: null,
+        market: MARKET_NAME.test(outerNames.join(" ")),
       });
     } else if (ISO_DATE.test(value)) {
       const [, , month, day] = ISO_DATE.exec(value) as RegExpExecArray;
@@ -655,6 +739,60 @@ export class FigureLedger {
             kind: "wrong_count",
             said: m[0].trim(),
             why: `${m[0].trim()} isn't what the results count (they have ${[...new Set(sizes)].slice(0, 3).join(" or ")}): say the count a tool gives, or list them without a number`,
+          });
+        }
+      }
+    }
+    for (const p of this.calculations.problems(answer, (c, w) => this.isData(c, w))) {
+      problems.push({ kind: "estimate_not_labelled", ...p });
+    }
+    problems.push(...this.rateProblems(answer));
+    if (this.options.realAccount) {
+      for (const claim of realAccountClaims(answer)) {
+        problems.push({
+          kind: claim.kind === "return_claim" ? "return_claim" : "directive",
+          said: claim.sentence,
+          why: `"${claim.sentence}" ${claim.why}, which a real account is never told. Say what their numbers show instead (for example "you may be able to earn more on the $X sitting in checking"): facts and hedged estimates only`,
+        });
+      }
+    }
+    return problems;
+  }
+
+  // A rate a savings or investing product pays is a rate a tool gave (from src/config/cash.ts),
+  // said with the day it was set; with no tool's rate there is no rate and no figure built on one.
+  private rateProblems(answer: string): FigureProblem[] {
+    const problems: FigureProblem[] = [];
+    const [year, month, day] = CASH_RATES_AS_OF.split("-");
+    const setOn = new RegExp(
+      `\\b${MONTHS[Number(month) - 1].slice(0, 3)}[a-z]*\\.?\\s+(?:\\d{1,2}(?:st|nd|rd|th)?,?\\s+)?${year}\\b`,
+      "i",
+    );
+    for (const sentence of sentencesOf(answer)) {
+      for (const m of sentence.matchAll(PERCENT)) {
+        const value = Number(m[1]);
+        if (value === 0 || value === 100) continue;
+        const decimals = m[1].split(".")[1]?.length ?? 0;
+        const tolerance = decimals === 0 ? 0.51 : 0.51 / 10 ** decimals;
+        const same = this.facts.filter(
+          (f) => f.kind === "percent" && !f.derived && Math.abs(f.value - value) <= tolerance,
+        );
+        const market = same.some((f) => f.market);
+        const theirs = same.some((f) => f.theirs);
+        // Some other figure says it (an account's own rate, a loan's APR): not a market rate.
+        const own = same.some((f) => !f.market && !f.theirs && !f.general);
+        const said = m[0].trim();
+        if (MARKET_CONTEXT.test(clauseAt(sentence, m.index ?? 0)) && !market && !theirs && !own) {
+          problems.push({
+            kind: "rate_no_source",
+            said,
+            why: `${said} is a rate for an account they may not have and no tool gave it: say no rate, and no amount built on one (the cash_plan tool has the savings rates Jane uses, with their date)`,
+          });
+        } else if (market && !theirs && !own && !setOn.test(sentence)) {
+          problems.push({
+            kind: "rate_no_date",
+            said,
+            why: `${said} is a rate Jane set on ${pageDate(year, month, day)}: say it with that date in the same sentence ("${said} as of ${pageDate(year, month, day)}")`,
           });
         }
       }

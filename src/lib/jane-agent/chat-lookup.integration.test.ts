@@ -174,18 +174,18 @@ describe.runIf(url)(
         scripted(
           { tool: "search_transactions", input: { merchant: "california arts" } },
           (r) =>
-            `Yes. You bought from California Arts on ${r.transactions?.[0].date} for ${r.transactions?.[0].amount}. A similar name, CA Arts Supply, shows one more on 2025-09-02 for $31.75.`,
+            `Yes. You bought from California Arts on ${r.transactions?.[0].date} for ${r.transactions?.[0].amount}. A similar name, CA Arts Supply, shows one more on Sep 2, 2025 for $31.75.`,
           seen,
         ),
       );
       expect(source).toBe("claude");
-      expect(reply.body).toContain("2025-03-14");
+      expect(reply.body).toContain("Mar 14, 2025");
       expect(reply.body).toContain("$48.20");
       expect(reply.body).toContain("$31.75");
       // What the tool gave: the exact one, the near one labelled, the first and last date, the
       // bank's own words, the account; and never the other person's row.
       const result = JSON.parse(seen[0]);
-      expect(result).toMatchObject({ matched: 1, firstDate: "2025-03-14", lastDate: "2025-03-14" });
+      expect(result).toMatchObject({ matched: 1, firstDate: "Mar 14, 2025", lastDate: "Mar 14, 2025" });
       expect(result.transactions[0]).toMatchObject({
         bankText: "CALIFORNIA ARTS … SAN FRANCISCO CA",
         inAccount: "Everyday Checking ····4821",
@@ -208,12 +208,12 @@ describe.runIf(url)(
       );
       expect(JSON.parse(seen[0])).toMatchObject({
         matched: 0,
-        dataStarts: "2024-02-10",
-        dataEnds: "2026-11-10",
+        dataStarts: "Feb 10, 2024",
+        dataEnds: "Nov 10, 2026",
       });
-      expect(JSON.parse(seen[0]).note).toMatch(/runs from 2024-02-10/);
+      expect(JSON.parse(seen[0]).note).toMatch(/runs from Feb 10, 2024/);
       expect(reply.body).toMatch(/no purchase from ZZZ Hardware/);
-      expect(reply.body).toContain("2024-02-10");
+      expect(reply.body).toContain("Feb 10, 2024");
       expect(reply.body).not.toMatch(/ask again/i);
     });
 
@@ -243,20 +243,20 @@ describe.runIf(url)(
           tool: "search_transactions",
           input: { merchant: "best buy", direction: "out" },
         },
-        check: (r) => expect(r.transactions?.[0]).toMatchObject({ date: "2026-11-02" }),
+        check: (r) => expect(r.transactions?.[0]).toMatchObject({ date: "Nov 2, 2026" }),
         say: (r) => `Your last Best Buy payment was on ${r.transactions?.[0].date}.`,
-        expectIn: /2026-11-02/,
+        expectIn: /Nov 2, 2026/,
       },
       {
         question: "what was that $43.18 charge",
         call: { tool: "search_transactions", input: { min_amount: 43.18, max_amount: 43.18 } },
         check: (r) =>
           expect(r.transactions).toEqual([
-            expect.objectContaining({ date: "2026-01-20", amount: "$43.18" }),
+            expect.objectContaining({ date: "Jan 20, 2026", amount: "$43.18" }),
           ]),
         say: (r) =>
           `That was ${r.transactions?.[0].amount} on ${r.transactions?.[0].date} at ${r.transactions?.[0].merchant}.`,
-        expectIn: /\$43\.18 on 2026-01-20/,
+        expectIn: /\$43\.18 on Jan 20, 2026/,
       },
       {
         question: "what did I spend on food in October",
@@ -277,7 +277,7 @@ describe.runIf(url)(
         check: (r) => expect(r.transactions?.[0]).toMatchObject({ amount: "$249.00" }),
         say: (r) =>
           `Your biggest purchase this year was ${r.transactions?.[0].amount} on ${r.transactions?.[0].date}.`,
-        expectIn: /\$249\.00 on 2026-10-30/,
+        expectIn: /\$249\.00 on Oct 30, 2026/,
       },
       {
         question: "how much did I get paid in September",
@@ -294,10 +294,10 @@ describe.runIf(url)(
         call: { tool: "search_transactions", input: { merchant: "best buy", direction: "in" } },
         check: (r) =>
           expect(r.transactions).toEqual([
-            expect.objectContaining({ date: "2026-11-10", amount: "$180.00" }),
+            expect.objectContaining({ date: "Nov 10, 2026", amount: "$180.00" }),
           ]),
-        say: (r) => `Yes, Best Buy refunded ${r.transactions?.[0].amount} on 2026-11-10.`,
-        expectIn: /\$180\.00 on 2026-11-10/,
+        say: (r) => `Yes, Best Buy refunded ${r.transactions?.[0].amount} on Nov 10, 2026.`,
+        expectIn: /\$180\.00 on Nov 10, 2026/,
       },
       {
         question: "what's my balance in my travel card",
@@ -341,7 +341,7 @@ describe.runIf(url)(
       );
       const result = JSON.parse(seen[0]);
       expect(result.matched).toBe(0);
-      expect(result.outsideTheseDates.map((t: { date: string }) => t.date)).toContain("2026-11-02");
+      expect(result.outsideTheseDates.map((t: { date: string }) => t.date)).toContain("Nov 2, 2026");
       expect(result.note).toBeUndefined();
     });
 
@@ -358,8 +358,8 @@ describe.runIf(url)(
       );
       const result = JSON.parse(seen[0]);
       expect(result.matched).toBe(1);
-      expect(result.transactions[0].date).toBe("2026-10-01");
-      expect(seen[0]).not.toMatch(/2025-03-14|SAN FRANCISCO/);
+      expect(result.transactions[0].date).toBe("Oct 1, 2026");
+      expect(seen[0]).not.toMatch(/Mar 14, 2025|SAN FRANCISCO/);
     });
 
     describe("when Claude can't be reached", () => {

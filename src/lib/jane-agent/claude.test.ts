@@ -169,7 +169,7 @@ describe("askClaudeInChat", () => {
     expect(homeSummary).toHaveBeenCalledWith("u1", { client, now: NOW });
     expect(JSON.parse(lastToolResult(1).content)).toMatchObject({
       safeToSpend: "$1,234.56",
-      until: "2026-10-30",
+      until: "Oct 30, 2026",
     });
     // A faster model than the rest of the app, thinking little, with the chat's tools.
     expect(create.mock.calls[0][0]).toMatchObject({
@@ -385,7 +385,7 @@ describe("askClaudeInChat", () => {
         }),
       )
       .mockResolvedValueOnce(
-        final("The usual starting point is 4% a year, which on your balance is $33,976.56."),
+        final("The usual starting point is 4% a year, which on your balance is about $33,976.56."),
       );
     const sent = vi.fn();
     const result = await askClaudeInChat("u1", [], "wats a safe wdrawal rate", {
@@ -631,8 +631,10 @@ describe("askClaudeInChat", () => {
       issues: ["investment_advice"],
     });
     // Why it was blocked, never the words.
+    // "Cancel Hulu" is also an instruction a real account is never given (figures: directive).
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("blocked"), {
       issues: ["investment_advice"],
+      figures: ["directive"],
     });
     expect(JSON.stringify(warn.mock.calls)).not.toContain("Hulu");
 
@@ -879,7 +881,7 @@ describe("proposeAction", () => {
     expect(result.kind).toBe("answer");
     const system = create.mock.calls[0][0].system as { text: string }[];
     expect(system[0]).toMatchObject({ cache_control: { type: "ephemeral" } });
-    expect(system[1].text).toContain("today is 2026-10-18");
+    expect(system[1].text).toContain("today is Oct 18, 2026");
     expect(system[1].text).toContain('safe_to_spend: {"safeToSpend":"$1,234.56"');
     // Its findings, from the same snapshot as the tool.
     expect(system[1].text).toContain("Review your Hulu subscription");
