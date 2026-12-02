@@ -6,10 +6,11 @@
 // itself, where Jane says hello.
 export const HOME_PATH = "/home";
 
-// "Coming up" on Today (spec step 79): bills and deadlines in the next this-many days (a
-// month, including the same date next month), at most this many of them.
+// "Coming up" on Today (spec step 79): deadlines in the next this-many days (a month, including
+// the same date next month). Its bills are billsNextMonth's (src/detection/forecast.ts), the one
+// month window /bills and the low balance card use. Nothing caps the rows: a cap drawn from the
+// rows once cut the count and the total with them.
 export const COMING_UP_DAYS = 31;
-export const COMING_UP_LIMIT = 7;
 
 // The first-weeks checklist shows for this many days after signing up, until every item
 // is done or the person hides it.

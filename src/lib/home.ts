@@ -2,12 +2,11 @@ import { isRefund } from "@/lib/savings-text";
 import { staleBalanceFrom } from "@/detection/forecast";
 import { BUDGET_SUGGESTION_MONTHS } from "@/config/budgets";
 import { YEARLY_BILLS_GOAL_PATTERN } from "@/config/irregular";
-import { COMING_UP_DAYS, COMING_UP_LIMIT } from "@/config/home";
+import { COMING_UP_DAYS } from "@/config/home";
 import { BALANCE_ROLL_MAX_DAYS } from "@/config/detection";
 import { PLAN_SHOWN } from "@/config/areas";
 import { groupsCountedElsewhere, planTotal } from "@/detection/overlap";
 import { budgetSummary } from "@/insights/budgets";
-import { comingUp } from "@/insights/coming-up";
 import { irregularCosts } from "@/insights/irregular";
 import { loadInsightTransactions } from "@/insights/load";
 import { moneyFoundParts } from "@/detection/engine";
@@ -25,7 +24,7 @@ import { loadTaxSetAsideIfPriced } from "@/lib/tax-set-aside";
 import { scopedFor } from "@/lib/db-scoped";
 import { savedItems } from "@/lib/membership/service";
 import { verifiedSavings } from "@/lib/savings-proof";
-import { loadComingUp } from "@/lib/coming-up";
+import { comingUpRows, loadComingUp } from "@/lib/coming-up";
 import { whatJaneDid } from "@/lib/what-jane-did";
 
 // Everything Today (the home dashboard) shows, for one person. Null when they have no
@@ -202,7 +201,9 @@ export async function homeSummary(
         "Your request",
     })),
     // Bills and deadlines in one list, soonest first (spec step 79).
-    comingUp: comingUp(bills, deadlines, asOf, { days: COMING_UP_DAYS, limit: COMING_UP_LIMIT }),
+    // Bills from the one month window /bills reads (billsNextMonth: a monthly bill once), all of
+    // them: the count and the total the chat says are these rows'.
+    comingUp: comingUpRows(input, deadlines),
     // The hub's cash-flow strip (docs/design/home-hub.md): the same bills and deadlines, and the
     // deposits expected, all of them.
     cashFlow: {

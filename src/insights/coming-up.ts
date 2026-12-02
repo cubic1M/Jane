@@ -37,7 +37,7 @@ export function comingUp(
   bills: ComingUpBill[],
   deadlines: Deadline[],
   asOf: string,
-  { days, limit }: { days: number; limit: number },
+  { days, limit }: { days: number; limit?: number },
 ): ComingUpRow[] {
   const until = addDays(asOf, days);
   const within = (date: string) => date >= asOf && date <= until;
