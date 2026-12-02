@@ -481,7 +481,14 @@ export function monthAheadEnd(asOf: string): string {
 // in it; the forecast's balance line still looks FORECAST_DAYS ahead, to the same date next month included.
 export function billsNextMonth(input: DetectionInput): Expected[] {
   const end = monthAheadEnd(input.asOf);
-  return comingUpBills(input, FORECAST_DAYS).filter((b) => b.date < end);
+  const rows = comingUpBills(input, FORECAST_DAYS).filter((b) => b.date < end);
+  // From the 29th to the 31st the month runs through the last day of a shorter next month, and a bill on the
+  // 31st lands on both (today and that last day): it is one bill in the month, so today's is the one kept.
+  const last = addMonths(input.asOf, 1);
+  if (dayOfMonth(input.asOf) <= dayOfMonth(last)) return rows;
+  return rows.filter(
+    (b) => b.date !== last || !rows.some((o) => o.merchant === b.merchant && o.date === input.asOf),
+  );
 }
 
 export function forecastAccounts(input: DetectionInput, days: number): AccountForecast[] {

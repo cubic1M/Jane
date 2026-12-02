@@ -113,6 +113,23 @@ describe("a month of bills is one month, half-open", () => {
   });
 });
 
+describe("a bill dated the 31st is one bill in the month, read on the 31st (CodeRabbit)", () => {
+  it("is not counted on Jan 31 and again on Feb 28", () => {
+    const today = "2027-01-31";
+    const data: ProfileInput = built("31st", "a bill on the 31st", () => ({
+      accounts: [account("chk", "checking", 50_000)],
+      today,
+      transactions: ["2026-07-31", "2026-08-31", "2026-10-31", "2026-12-31"].map((d) =>
+        row(d, 9_000, "BIG WATER CO", "RENT_AND_UTILITIES_WATER"),
+      ),
+    })).data();
+    const all = comingUpBills(detectionInputOf(data), 31).filter((b) => /WATER/i.test(b.merchant));
+    const kept = billsNextMonth(detectionInputOf(data)).filter((b) => /WATER/i.test(b.merchant));
+    expect(kept.length).toBeLessThanOrEqual(1);
+    expect(kept.length).toBeLessThanOrEqual(all.length);
+  });
+});
+
 describe("frozen calendar sweep: a rent due on the 1st is counted once on every day, at 3 pm and 7 pm Pacific", () => {
   const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
   const SWEEP = [...days("2026-11-28", 37), ...days("2027-02-27", 4), ...days("2028-02-27", 4)];
