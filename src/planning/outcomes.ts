@@ -509,6 +509,54 @@ export function checksOn(
   return { on: days.reduce(minDay), until: false };
 }
 
+// What a stopped-charge watch can say about each payee, as plain facts for the sheet's done line
+// (src/lib/prefill/check-line.ts). The same predicates verifyWatch uses for "charge_stops": a charge
+// came back when one dated AFTER the day the person acted is at least SAME_CHARGE_SHARE of the usual
+// amount; "none since" holds only once the payee's account has a statement past the day the next one
+// was due plus STOP_GRACE_DAYS. A test pins that the two agree. Pure.
+export type ChargeFact =
+  | { state: "charged"; tx: OutcomeTx }
+  // The next charge was due on `due`.
+  | { state: "none_since"; due: string; last: OutcomeTx }
+  // `readyOn` is the first statement day that can show it; `coveredTo` is how far the account's
+  // statements reach now.
+  | { state: "too_early"; due: string; readyOn: string; coveredTo: string | null; last: OutcomeTx }
+  // Nothing before the day acted to count from.
+  | { state: "no_history" };
+
+export function chargeFacts(
+  watch: Extract<TransactionWatch, { kind: "charge_stops" }>,
+  {
+    startedOn,
+    asOf,
+    coveredThrough,
+  }: { startedOn: string; asOf: string; coveredThrough?: Coverage },
+  transactions: readonly OutcomeTx[],
+): ChargeFact[] {
+  const from = chargesFrom(transactions);
+  const reach = reachOf(coveredThrough, asOf, startedOn);
+  return watch.payees.map((p): ChargeFact => {
+    const history = from(p.description);
+    const last = history.filter((t) => t.date <= startedOn).at(-1);
+    if (!last) return { state: "no_history" };
+    const came = history.find(
+      (t) => t.date > startedOn && t.amountCents >= p.amountCents * SAME_CHARGE_SHARE,
+    );
+    if (came) return { state: "charged", tx: came };
+    const due = addDays(last.date, Math.round(365 / p.perYear));
+    if (reach(last.accountId) <= addDays(due, STOP_GRACE_DAYS)) {
+      return {
+        state: "too_early",
+        due,
+        readyOn: addDays(due, STOP_GRACE_DAYS + 1),
+        coveredTo: (last.accountId && coveredThrough?.[last.accountId]) || null,
+        last,
+      };
+    }
+    return { state: "none_since", due, last };
+  });
+}
+
 // Whether a saving is a yearly amount: money back comes once, whatever the row says (debugger
 // 10-30: a double charge marked done read "about $46.18/yr"); else what was stored.
 export function outcomeYearly(watch: unknown, stored: boolean): boolean {

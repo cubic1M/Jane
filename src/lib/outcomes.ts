@@ -24,6 +24,7 @@ import {
   type HoldingsNow,
 } from "@/planning/outcomes-holdings";
 import { addDays, DAY_MS, isoDay as isoDate } from "@/lib/dates";
+import { localDate, timezoneOf } from "@/lib/today";
 import { HOLDINGS_ORDER } from "@/lib/investments/holdings-order";
 import { loadCounting, onlyCounted, onlyCountedRows, withoutCopies } from "@/lib/account-copies";
 
@@ -76,7 +77,7 @@ async function auditState(
 // only seen up to there.
 export async function statementCoverage(
   userId: string,
-  input: Pick<DetectionInput, "transactions">,
+  input: { transactions: readonly { accountId: string; date: string }[] },
   { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<Coverage> {
   const db = scopedFor(userId, client);
@@ -393,6 +394,8 @@ export async function verifyOutcomes(
     accountId: t.accountId,
   }));
   const coveredThrough = await statementCoverage(userId, input, { client, now });
+  // The person's own calendar day for the day they acted (src/lib/today.ts), not the UTC day.
+  const timezone = await timezoneOf(userId, { client });
   const asOf = isoDate(now);
   let holdingsNow: HoldingsNow | null = null;
   const holdings = async () => (holdingsNow ??= await loadHoldingsNow(userId, client));
@@ -417,7 +420,7 @@ export async function verifyOutcomes(
       await update(o, { status: "unverifiable", checkedAt: now }, o.expectedCents);
       continue;
     }
-    const startedOn = isoDate(started);
+    const startedOn = localDate(started, timezone);
 
     // Verified: held, or came back? Investing, from what they hold once HELD_DAYS have passed.
     if (VERIFIED.includes(o.status) && o.verifiedAt) {
@@ -579,6 +582,7 @@ export async function savingsRecord(
   { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<SavingsRecord> {
   const db = scopedFor(userId, client);
+  const timezone = await timezoneOf(userId, { client });
   const all = await db.suggestionOutcomes.findMany({
     where: { status: { in: ACTED } },
     orderBy: [{ verifiedAt: "asc" }, { answeredAt: "asc" }, { id: "asc" }],
@@ -611,7 +615,7 @@ export async function savingsRecord(
     });
   // Done and waiting on a charge or a bill: when it will be checked, from the charges before.
   const waiting = rows.filter((r) => r.status === "open" && (r.doneAt ?? r.answeredAt));
-  const startOf = (r: (typeof rows)[number]) => isoDate((r.doneAt ?? r.answeredAt)!);
+  const startOf = (r: (typeof rows)[number]) => localDate((r.doneAt ?? r.answeredAt)!, timezone);
   const needCharges = waiting.some((r) => {
     const w = asWatch(r.watch);
     return w?.kind === "charge_stops" || w?.kind === "bill_drops";
@@ -649,7 +653,7 @@ export async function savingsRecord(
     verifiedPercent: r.verifiedPercent,
     proof: r.proof,
     evidence: lines(r.evidenceTxIds),
-    actedOn: (r.doneAt ?? r.answeredAt) ? isoDate((r.doneAt ?? r.answeredAt)!) : null,
+    actedOn: (r.doneAt ?? r.answeredAt) ? startOf(r) : null,
     markedDone: r.doneAt !== null,
     verifiedOn: r.verifiedAt ? isoDate(r.verifiedAt) : null,
     state: ledgerStateOf(r) ?? "done",

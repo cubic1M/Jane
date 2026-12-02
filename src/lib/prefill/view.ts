@@ -4,6 +4,7 @@ import { scopedFor } from "@/lib/db-scoped";
 import { sheetOn } from "@/config/prefill-flags";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { loadSheet, type AppliedAnswer, type LoadedSheet } from "@/lib/prefill/load/sheet";
+import { cancelCheck, type CheckLine } from "@/lib/prefill/check-line";
 import { mailtoFor } from "@/lib/prefill/mailto";
 import type { Entry, Missing, Sheet } from "@/lib/prefill/types";
 import { accountLine, countLine } from "@/lib/prefill/words";
@@ -41,6 +42,9 @@ export type SheetView = {
   doneOn: string | null;
   doneLabel: string;
   doneWord: "sent" | "done";
+  // What the person's own transactions say about it since they marked it done, as facts, with the rule
+  // that decides it (src/lib/prefill/check-line.ts). Null before it is done, or for a sheet with no check.
+  check: CheckLine | null;
   // Where the told answers of a tax sheet are changed.
   changeHref: string | null;
 };
@@ -51,7 +55,13 @@ export function viewOf(
     decisionId = null,
     doneOn = null,
     today,
-  }: { decisionId?: string | null; doneOn?: string | null; today: string },
+    check = null,
+  }: {
+    decisionId?: string | null;
+    doneOn?: string | null;
+    today: string;
+    check?: CheckLine | null;
+  },
 ): SheetView {
   const { entry, sheet } = loaded;
   const mailto: Record<number, string> = {};
@@ -95,6 +105,7 @@ export function viewOf(
     doneLabel: entry.about === "bank_account" ? "I sent it" : "I did it",
     // A message to the bank that was sent: nothing to congratulate and nothing counted.
     doneWord: entry.about === "bank_account" ? "sent" : "done",
+    check,
     changeHref: tax ? "/taxes" : null,
   };
 }
@@ -131,7 +142,20 @@ export async function loadView(
   const decision = loaded.findingId
     ? await diyDecisionOf(userId, loaded.findingId, client)
     : { decisionId: null, doneOn: null };
-  return viewOf(loaded, { ...decision, today });
+  // A cancel sheet marked done: what the charge's own watch shows (the sheet says only facts).
+  const check =
+    decision.doneOn &&
+    loaded.findingId &&
+    loaded.entry.check?.kind === "outcome" &&
+    loaded.entry.check.watch === "charge_stops"
+      ? await cancelCheck(
+          userId,
+          loaded.findingId,
+          { doneOn: decision.doneOn, who: loaded.aboutName, today },
+          { client, now },
+        )
+      : null;
+  return viewOf(loaded, { ...decision, today, check });
 }
 
 // What a page does with a sheet: not on for this person, nothing to show, a failed read (one plain
