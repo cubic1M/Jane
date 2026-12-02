@@ -448,11 +448,14 @@ describe.runIf(url)("the sheet's funnel event", () => {
         },
       });
     const [a, b] = [await mine("Gadget Club"), await mine("Other Club")];
+    // The real clock: the rate counters are cleaned by it, so a date in the past can lose its row
+    // to another test's hit on a shared database.
+    const today = new Date();
     const send = (ref: string, action: "done" | "answered") =>
       recordFillEvent(
         user.id,
         { entry: "cancel-subscription-email", ref, action },
-        { client, now: NOW },
+        { client, now: today },
       );
     vi.mocked(track).mockClear();
     for (let i = 0; i < 50; i += 1) {
@@ -463,11 +466,11 @@ describe.runIf(url)("the sheet's funnel event", () => {
     expect(track).toHaveBeenCalledTimes(2);
     await send(b.id, "done");
     expect(track).toHaveBeenCalledTimes(3);
-    // The next day, one more.
+    // Two windows on (a used window blocks the next), one more.
     await recordFillEvent(
       user.id,
       { entry: "cancel-subscription-email", ref: a.id, action: "done" },
-      { client, now: new Date("2026-12-03T18:00:00Z") },
+      { client, now: new Date(today.getTime() + 49 * 3600_000) },
     );
     expect(track).toHaveBeenCalledTimes(4);
   });
