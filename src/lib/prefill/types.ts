@@ -69,7 +69,10 @@ export type Part =
     };
 
 export type EntryCheck =
-  | { kind: "outcome"; watch: "charge_stops" | "fee_stops" | "fee_refund" }
+  | {
+      kind: "outcome";
+      watch: "charge_stops" | "fee_stops" | "fee_refund" | "bill_drops" | "refund";
+    }
   | { kind: "papers_in_hand" }
   | null;
 

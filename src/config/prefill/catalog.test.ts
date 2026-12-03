@@ -8,7 +8,7 @@ import { fill } from "@/lib/prefill/fill";
 import { CONTEXT_PATHS } from "@/lib/prefill/paths";
 import type { Cond, Entry, Part, Sheet } from "@/lib/prefill/types";
 import { tellsThemToAct } from "@/lib/real-account-text";
-import { harborContext, lena, marcus, priya, readerOf } from "@/lib/prefill/__fixtures__/people";
+import { harborContext, lena, marcus, noor, owen, priya, readerOf } from "@/lib/prefill/__fixtures__/people";
 
 // The catalog's rules (design note, section D): every entry is checked the same way, so a new fix
 // that reuses existing paths needs no new code and cannot slip a bad word or a dangling blank in.
@@ -93,6 +93,9 @@ const sentences = (text: string) =>
     .filter(Boolean);
 
 // What each real entry renders for the made-up people: a sheet per entry, one for sample data too.
+const TAX = entryById("tax-papers-and-answers")!;
+const PRICE = entryById("fight-price-increase")!;
+const REFUND = entryById("request-refund")!;
 const rendered: { entry: Entry; sheet: Sheet; sample: boolean }[] = [
   { entry: PREFILL_CATALOG[0], sheet: fill(PREFILL_CATALOG[0], priya()), sample: false },
   {
@@ -101,10 +104,18 @@ const rendered: { entry: Entry; sheet: Sheet; sample: boolean }[] = [
     sample: true,
   },
   { entry: PREFILL_CATALOG[1], sheet: fill(PREFILL_CATALOG[1], marcus()), sample: false },
-  { entry: PREFILL_CATALOG[2], sheet: fill(PREFILL_CATALOG[2], lena()), sample: false },
+  { entry: TAX, sheet: fill(TAX, lena()), sample: false },
+  { entry: TAX, sheet: fill(TAX, lena({ flags: { sample: true } })), sample: true },
+  { entry: PRICE, sheet: fill(PRICE, noor()), sample: false },
   {
-    entry: PREFILL_CATALOG[2],
-    sheet: fill(PREFILL_CATALOG[2], lena({ flags: { sample: true } })),
+    entry: PRICE,
+    sheet: fill(PRICE, noor({ record: readerOf({}), flags: { sample: true } })),
+    sample: true,
+  },
+  { entry: REFUND, sheet: fill(REFUND, owen()), sample: false },
+  {
+    entry: REFUND,
+    sheet: fill(REFUND, owen({ record: readerOf({}), flags: { sample: true } })),
     sample: true,
   },
 ];
@@ -130,11 +141,13 @@ const outsideSteps = (sheet: Sheet): string =>
     .join("\n\n");
 
 describe("the catalog", () => {
-  it("has the three entries, with unique ids", () => {
+  it("has the five entries, with unique ids", () => {
     const ids = PREFILL_CATALOG.map((e) => e.id);
     expect(ids).toEqual([
       "cancel-subscription-email",
       "fee-refund-request",
+      "fight-price-increase",
+      "request-refund",
       "tax-papers-and-answers",
     ]);
     expect(new Set(ids).size).toBe(ids.length);
@@ -235,16 +248,16 @@ describe("the catalog", () => {
     }
     expect(entryForFinding("subscription_review")?.id).toBe("cancel-subscription-email");
     expect(entryForFinding("bank_fees")?.id).toBe("fee-refund-request");
-    // A trial that turned into a charge is a refund request; the duplicate-plan cards keep the old kit.
-    for (const type of [
-      "trial_conversion",
-      "duplicate_subscription",
-      "covered_by_card",
-      "idle_cash",
-    ] as const) {
+    // A price rise and the three refund kinds (a trial that turned into a charge among them) have a
+    // sheet; the duplicate-plan cards and the rest keep the old kit.
+    expect(entryForFinding("price_increase")?.id).toBe("fight-price-increase");
+    for (const type of ["duplicate_charge", "charge_after_cancel", "trial_conversion"] as const) {
+      expect(entryForFinding(type)?.id, type).toBe("request-refund");
+    }
+    for (const type of ["duplicate_subscription", "covered_by_card", "idle_cash"] as const) {
       expect(entryForFinding(type), type).toBeNull();
     }
-    expect(PREFILL_CATALOG[2].leadsFrom.taxRuleIds).toEqual(["aotc", "llc"]);
+    expect(entryById("tax-papers-and-answers")?.leadsFrom.taxRuleIds).toEqual(["aotc", "llc"]);
   });
 });
 
@@ -258,7 +271,7 @@ describe("what the entries render for made-up people", () => {
       for (const [name, pattern] of BANNED)
         expect(pattern.test(text), `"${name}" in the sheet`).toBe(false);
       expect(tellsThemToAct(text)).toBe(false);
-      const allowed = [3400, 6800, 1549];
+      const allowed = [3400, 6800, 1549, 1799, 4999];
       // Sample data is checked with the demo-advice profile, as everywhere else it may show advice.
       expect(
         checkGuardrails(text, allowed, undefined, sample ? "demo_advice" : "standard"),
@@ -314,7 +327,7 @@ describe("a fourth entry needs no new code", () => {
     title: "Asking for a refund of a trial charge",
     kind: "email",
     about: "merchant",
-    leadsFrom: { findingTypes: ["trial_conversion"] },
+    leadsFrom: { findingTypes: ["duplicate_subscription"] },
     blanks: [
       {
         id: "merchant",
@@ -359,9 +372,9 @@ describe("a fourth entry needs no new code", () => {
   };
 
   it("renders through the same filler, and passes the same rules", () => {
-    expect(entryForFinding("trial_conversion", [...PREFILL_CATALOG, refundForTrial])?.id).toBe(
-      "trial-refund-email",
-    );
+    expect(
+      entryForFinding("duplicate_subscription", [...PREFILL_CATALOG, refundForTrial])?.id,
+    ).toBe("trial-refund-email");
     const registry = CONTEXT_PATHS.merchant;
     for (const path of contextPathsOf(refundForTrial)) expect(registry).toHaveProperty(path);
     const sheet = fill(refundForTrial, priya());

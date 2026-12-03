@@ -1,5 +1,7 @@
 import { cancelSubscriptionEmail } from "@/config/prefill/cancel-subscription-email";
 import { feeRefundRequest } from "@/config/prefill/fee-refund-request";
+import { fightPriceIncrease } from "@/config/prefill/fight-price-increase";
+import { requestRefund } from "@/config/prefill/request-refund";
 import { taxPapersAndAnswers } from "@/config/prefill/tax-papers-and-answers";
 import type { FindingType } from "@/generated/prisma/client";
 import type { Entry } from "@/lib/prefill/types";
@@ -10,6 +12,8 @@ import type { Entry } from "@/lib/prefill/types";
 export const PREFILL_CATALOG: readonly Entry[] = [
   cancelSubscriptionEmail,
   feeRefundRequest,
+  fightPriceIncrease,
+  requestRefund,
   taxPapersAndAnswers,
 ];
 

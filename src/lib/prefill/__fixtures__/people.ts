@@ -50,6 +50,46 @@ export const fee = (date: string, cents: number, label = "overdraft fee"): FeeLi
   label,
 });
 
+// Noor taps Yes on "Streamflix went up from $15.49 to $17.99" (K1).
+export const priceRiseContext: Context = {
+  "merchant.name": { value: "Streamflix", source: "bank" },
+  "merchant.billedVia": { value: "direct" },
+  "merchant.supportUrl": { value: "https://help.streamflix.example" },
+  "stream.lastCharge": { value: "2026-11-03", source: "bank" },
+  "stream.lastAmount": { value: 1799, source: "bank" },
+  "price.before": { value: 1549, source: "bank" },
+  "price.now": { value: 1799, source: "bank" },
+  "price.rose_on": { value: "2026-11-03", source: "bank" },
+};
+export const noor = (over: Partial<FillInput> = {}): FillInput => ({
+  ...base,
+  ref: "finding-noor",
+  record: readerOf({ "contact.full_name": told("Noor Haddad") }),
+  context: priceRiseContext,
+  account: { name: "Noor H.", email: "noor.login@example.com" },
+  ...over,
+});
+
+// Owen taps Yes on "Gadget Shop charged you twice" (K2): one purchase stays, the extra is asked back.
+export const refundContext: Context = {
+  "merchant.name": { value: "Gadget Shop", source: "bank" },
+  "merchant.billedVia": { value: "direct" },
+  "charges.lines": {
+    value: [{ date: "2026-10-02", cents: 4999, label: "the second charge" }],
+    source: "bank",
+  },
+  "charges.total": { value: 4999, source: "bank" },
+  "charges.why": { value: "It looks like I was charged twice for one purchase." },
+};
+export const owen = (over: Partial<FillInput> = {}): FillInput => ({
+  ...base,
+  ref: "finding-owen",
+  record: readerOf({ "contact.full_name": told("Owen Park") }),
+  context: refundContext,
+  account: { name: "Owen P.", email: "owen.login@example.com" },
+  ...over,
+});
+
 // Marcus taps Yes on "$68.00 of overdraft fees at Harbor Credit Union".
 export const marcusFees = [fee("2026-10-09", 3400), fee("2026-10-21", 3400)];
 export const harborContext = (fees: readonly FeeLine[] = marcusFees): Context => ({

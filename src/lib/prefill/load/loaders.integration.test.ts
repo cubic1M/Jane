@@ -643,7 +643,19 @@ describe.runIf(url)("the prefill loaders", () => {
     // Paths a loader may leave out, and why: they come from a list Jane does not have for every
     // company, or from facts that only some people have.
     // Only for a charge that looks billed through an app store (checked in the merchant loader tests).
-    const OPTIONAL_MERCHANT = new Set(["merchant.storeSteps", "merchant.storeSource"]);
+    const OPTIONAL_MERCHANT = new Set([
+      "merchant.storeSteps",
+      "merchant.storeSource",
+      // Only for a price rise or a refund request (pinned by merchant-kinds.integration.test.ts).
+      "merchant.supportUrl",
+      "price.before",
+      "price.now",
+      "price.rose_on",
+      "charges.lines",
+      "charges.total",
+      "charges.why",
+      "cancelled.on",
+    ]);
     const OPTIONAL_BANK = new Set<string>();
     const OPTIONAL_TAX = new Set<string>();
 
