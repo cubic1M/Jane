@@ -24,7 +24,7 @@ import {
   type HoldingsNow,
 } from "@/planning/outcomes-holdings";
 import { addDays, DAY_MS, isoDay as isoDate } from "@/lib/dates";
-import { localDate, timezoneOf } from "@/lib/today";
+import { localDate, timezoneOf, todayOf } from "@/lib/today";
 import { HOLDINGS_ORDER } from "@/lib/investments/holdings-order";
 import { loadCounting, onlyCounted, onlyCountedRows, withoutCopies } from "@/lib/account-copies";
 
@@ -72,9 +72,11 @@ async function auditState(
   );
 }
 
-// How far each account's statements reach (YYYY-MM-DD, never past today): its newest
+// How far each account's statements reach (YYYY-MM-DD, never past the person's today): its newest
 // transaction, its newest upload's last day, its bank's last sync. A charge that "stopped" is
-// only seen up to there.
+// only seen up to there. ONE clock for the nightly check and the sheets: the person's own day
+// (todayOf, src/lib/today.ts), for "today" and for the day a sync happened, so the two never
+// disagree in the evening hours when the UTC day is already tomorrow.
 export async function statementCoverage(
   userId: string,
   input: { transactions: readonly { accountId: string; date: string }[] },
@@ -88,7 +90,10 @@ export async function statementCoverage(
     }),
     db.accounts.findMany({ select: { id: true, item: { select: { lastSyncedAt: true } } } }),
   ]);
-  const today = isoDate(now);
+  const [today, timezone] = await Promise.all([
+    todayOf(userId, { client, now }),
+    timezoneOf(userId, { client }),
+  ]);
   const out: Record<string, string> = {};
   const reach = (id: string, day: string) => {
     const capped = day > today ? today : day;
@@ -96,7 +101,9 @@ export async function statementCoverage(
   };
   for (const t of input.transactions) reach(t.accountId, t.date);
   for (const r of runs) reach(r.accountId!, isoDate(r.toDate!));
-  for (const a of accounts) if (a.item?.lastSyncedAt) reach(a.id, isoDate(a.item.lastSyncedAt));
+  for (const a of accounts) {
+    if (a.item?.lastSyncedAt) reach(a.id, localDate(a.item.lastSyncedAt, timezone));
+  }
   return out;
 }
 
@@ -342,15 +349,15 @@ export async function recordFeeRefundWatch(
   findingId: string,
   { watch, expectedCents }: { watch: Watch; expectedCents: number },
   { client = defaultClient, now = new Date() }: Options = {},
-): Promise<void> {
+): Promise<boolean> {
   const db = scopedFor(userId, client);
   const finding = await db.findings.findFirst({
     where: { id: findingId },
     select: { type: true, title: true },
   });
-  if (!finding) return;
+  if (!finding) return false;
   const key = feeRefundKey(findingId);
-  if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return;
+  if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return false;
   // One credit, one request: a watch that shares a fee with another one is not written.
   if (watch.kind === "fee_refund") {
     const mine = new Set(watch.feeTxIds);
@@ -362,7 +369,7 @@ export async function recordFeeRefundWatch(
       const w = asWatch(o.watch);
       return w?.kind === "fee_refund" && w.feeTxIds.some((id) => mine.has(id));
     });
-    if (overlaps) return;
+    if (overlaps) return false;
   }
   const row = await db.suggestionOutcomes.create({
     data: {
@@ -389,6 +396,7 @@ export async function recordFeeRefundWatch(
     row,
     row.expectedCents,
   );
+  return true;
 }
 
 // What a person holds now, for the investing savings (src/planning/outcomes-holdings.ts).
@@ -459,7 +467,8 @@ export async function verifyOutcomes(
   const coveredThrough = await statementCoverage(userId, input, { client, now });
   // The person's own calendar day for the day they acted (src/lib/today.ts), not the UTC day.
   const timezone = await timezoneOf(userId, { client });
-  const asOf = isoDate(now);
+  // The same day the sheets read as "today" (todayOf): the person's own.
+  const asOf = await todayOf(userId, { client, now });
   let holdingsNow: HoldingsNow | null = null;
   const holdings = async () => (holdingsNow ??= await loadHoldingsNow(userId, client));
   const update = async (
@@ -487,7 +496,8 @@ export async function verifyOutcomes(
 
     // Verified: held, or came back? Investing, from what they hold once HELD_DAYS have passed.
     if (VERIFIED.includes(o.status) && o.verifiedAt) {
-      const verifiedOn = isoDate(o.verifiedAt);
+      // The person's own day, like the coverage it is held against (HELD_DAYS later, in their days).
+      const verifiedOn = localDate(o.verifiedAt, timezone);
       let held:
         { status: "waiting" } | { status: "held" | "lapsed"; evidence: string[]; proof: string };
       if (isHoldingsWatch(watch)) {
@@ -725,7 +735,7 @@ export async function savingsRecord(
         })
       ).map((t) => ({ ...t, date: isoDate(t.date), pfc: null }))
     : [];
-  const today = isoDate(now);
+  const today = await todayOf(userId, { client, now });
   const checkOf = (r: (typeof rows)[number]) => {
     const w = asWatch(r.watch);
     if (r.status !== "open" || !w || isHoldingsWatch(w) || !(r.doneAt ?? r.answeredAt)) return null;

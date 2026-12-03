@@ -18,8 +18,10 @@ export const STATE_GLYPH: Record<LedgerState, string> = {
 
 const MUTED = "text-zinc-600 dark:text-zinc-400";
 
-export function figureOf(e: Pick<Entry, "cents" | "yearly" | "state">): string {
+export function figureOf(e: Pick<Entry, "cents" | "yearly" | "state" | "sent">): string {
   const counted = e.state === "verified" || e.state === "held";
+  // A request sent to the bank: no figure until a credit counts.
+  if (e.sent) return "Request sent";
   // A step with no dollar estimate (moving a due date before a low balance), never "about
   // $0.00/yr" (night QA 10-30).
   if (!counted && e.cents === 0) return "No dollar estimate";

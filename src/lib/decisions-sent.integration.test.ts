@@ -113,8 +113,11 @@ describe.runIf(url)("marking a request sent, and marking another kind done", () 
     for (const key of ["savedCents", "heldCents", "saidYesCents"] as const) {
       expect(ledger[key], key).toBe(before.ledger[key]);
     }
-    // The open watch is Done, apart: the message's own total of the fees listed, never the yearly figure.
-    expect(ledger.doneCents).toBe(before.ledger.doneCents + watch[0].expectedCents);
+    // The open watch adds no amount anywhere: no figure on the ledger (Done and Estimates unchanged),
+    // listed as a request sent.
+    expect(ledger.doneCents).toBe(before.ledger.doneCents);
+    const entry = ledger.entries.find((e) => e.key === `finding:${f.id}:refund`);
+    expect(entry).toMatchObject({ state: "done", cents: 0, sent: true });
     expect(watch[0].expectedCents).not.toBe(f.annualSavingsCents);
   });
 

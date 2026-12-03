@@ -38,9 +38,38 @@ const feeWords = (c: FeeCreditBack) =>
 
 const SHOWN_CREDITS = 3;
 
-// What the saved figure was when the row was last decided (Held or lapsed): the sheet says it apart from
-// what the statements show now, so the two never read as one number.
-export type FrozenRefund = { cents: number; on: string; lapsed: boolean };
+// The short rule under the result (the whole rule is behind "How Jane checks").
+export const refundShort = (sentOn: string) =>
+  `Only a credit on this account on or after ${day(sentOn)}, set against a listed fee, counts.`;
+
+// What the check has decided, as the row keeps it. The sheet says the ROW's figure, not a newer one the
+// statements might show: the nightly check moves the row, and the sheet moves with it.
+export type DecidedRefund = {
+  status: string;
+  confirmedCents: number | null;
+  verifiedOn: string | null;
+  heldOn: string | null;
+  lapsedOn: string | null;
+  heldProof: string | null;
+};
+
+function creditsSentence(
+  credits: readonly FeeCreditBack[],
+  totalCents: number,
+  expectedCents: number,
+) {
+  const parts = credits
+    .slice(0, SHOWN_CREDITS)
+    .map(
+      (c) =>
+        `${formatCents(c.cents)} came back on ${day(c.creditDate)}, set against ${feeWords(c)}.`,
+    );
+  const more =
+    credits.length > SHOWN_CREDITS
+      ? ` ${credits.length - SHOWN_CREDITS} more ${credits.length - SHOWN_CREDITS === 1 ? "credit" : "credits"} came too.`
+      : "";
+  return `${parts.join(" ")}${more} In all ${formatCents(totalCents)} of the ${formatCents(expectedCents)} the message listed.`;
+}
 
 export function refundLine(
   credits: readonly FeeCreditBack[],
@@ -49,46 +78,41 @@ export function refundLine(
     today,
     expectedCents,
     coveredTo,
-    frozen = null,
+    decided = null,
   }: {
     sentOn: string;
     today: string;
     expectedCents: number;
     coveredTo: string | null;
-    frozen?: FrozenRefund | null;
+    decided?: DecidedRefund | null;
   },
 ): string {
-  const now = credits.reduce((sum, c) => sum + c.cents, 0);
-  if (frozen?.lapsed) {
-    return `The ${formatCents(frozen.cents)} counted earlier is no longer in your statements: they show ${formatCents(now)} set against these fees. It stopped counting on ${day(frozen.on)}.`;
+  const end = addDays(sentOn, WATCH_DAYS.fee_refund);
+  const noneShort =
+    coveredTo && coveredTo < end ? ` Your statements reach ${day(coveredTo)}, short of that.` : "";
+  const noneOver = `No credit set against these fees appeared in the ${WATCH_DAYS.fee_refund} days after ${day(sentOn)}.${noneShort}`;
+  if (decided) {
+    if (decided.status === "lapsed") {
+      return `${decided.heldProof ?? "The credit is no longer in your statements."} It stopped counting on ${day(decided.lapsedOn ?? sentOn)}.`;
+    }
+    if (decided.status === "not_seen") return noneOver;
+    if (decided.status === "confirmed" || decided.status === "partial") {
+      // The credits the check counted, and the figure it kept; Held says so with its day.
+      const held = decided.heldOn
+        ? ` Held on ${day(decided.heldOn)}: the credit was still there.`
+        : "";
+      // The total is the sum of the credits listed (one source), so a corrected amount never disagrees.
+      const listed = credits.reduce((sum, c) => sum + c.cents, 0);
+      return `${creditsSentence(credits, credits.length > 0 ? listed : (decided.confirmedCents ?? 0), expectedCents)}${held}`;
+    }
   }
+  // An open row: described from the live transactions, as of the person's day and the statements' reach.
   if (credits.length > 0) {
     const total = credits.reduce((sum, c) => sum + c.cents, 0);
-    const parts = credits
-      .slice(0, SHOWN_CREDITS)
-      .map(
-        (c) =>
-          `${formatCents(c.cents)} came back on ${day(c.creditDate)}, set against ${feeWords(c)}.`,
-      );
-    const more =
-      credits.length > SHOWN_CREDITS
-        ? ` ${credits.length - SHOWN_CREDITS} more ${credits.length - SHOWN_CREDITS === 1 ? "credit" : "credits"} came too.`
-        : "";
-    const apart =
-      frozen && frozen.cents !== total
-        ? ` The saved figure, ${formatCents(frozen.cents)}, was fixed on ${day(frozen.on)} and is not changed by later credits.`
-        : "";
-    return `${parts.join(" ")}${more} In all ${formatCents(total)} of the ${formatCents(expectedCents)} the message listed.${apart}`;
+    return creditsSentence(credits, total, expectedCents);
   }
   const reach = coveredTo && coveredTo < today ? ` Your statements reach ${day(coveredTo)}.` : "";
-  const end = addDays(sentOn, WATCH_DAYS.fee_refund);
-  if (today > end) {
-    const short =
-      coveredTo && coveredTo < end
-        ? ` Your statements reach ${day(coveredTo)}, short of that.`
-        : "";
-    return `No credit set against these fees appeared in the ${WATCH_DAYS.fee_refund} days after ${day(sentOn)}.${short}`;
-  }
+  if (today > end) return noneOver;
   return `No credit set against these fees has appeared on this account since ${day(sentOn)}; credits are looked for until ${day(end)}.${reach}`;
 }
 
@@ -109,9 +133,12 @@ export async function refundCheck(
       watch: true,
       expectedCents: true,
       status: true,
+      verifiedAt: true,
       heldAt: true,
       lapsedAt: true,
       confirmedCents: true,
+      evidenceTxIds: true,
+      heldProof: true,
     },
   });
   const watch = asWatch(row?.watch);
@@ -152,25 +179,34 @@ export async function refundCheck(
     { transactions: txs.map((t) => ({ accountId: t.accountId ?? "", date: t.date })) },
     { client, now },
   );
-  const credits = feeRefundCredits(watch, txs, doneOn);
-  // After Held (or when it stopped counting) the saved figure is the row's, fixed on that day.
-  const frozenOn = row.lapsedAt ?? row.heldAt;
-  const frozen =
-    frozenOn && row.confirmedCents !== null
-      ? {
-          cents: row.confirmedCents,
-          on: localDate(frozenOn, await timezoneOf(userId, { client })),
-          lapsed: row.status === "lapsed",
-        }
-      : null;
+  const live = feeRefundCredits(watch, txs, doneOn);
+  const tz = await timezoneOf(userId, { client });
+  const decided: DecidedRefund | null = ["confirmed", "partial", "not_seen", "lapsed"].includes(
+    row.status,
+  )
+    ? {
+        status: row.status,
+        confirmedCents: row.confirmedCents,
+        verifiedOn: row.verifiedAt ? localDate(row.verifiedAt, tz) : null,
+        heldOn: row.heldAt ? localDate(row.heldAt, tz) : null,
+        lapsedOn: row.lapsedAt ? localDate(row.lapsedAt, tz) : null,
+        heldProof: row.heldProof,
+      }
+    : null;
+  // A decided row shows the credits the check counted (its evidence), not ones it has not seen yet.
+  const credits =
+    decided && (decided.status === "confirmed" || decided.status === "partial")
+      ? live.filter((c) => row.evidenceTxIds.includes(c.creditId))
+      : live;
   return {
     line: refundLine(credits, {
       sentOn: doneOn,
       today,
       expectedCents: row.expectedCents,
       coveredTo: coverage[watch.accountId] ?? null,
-      frozen,
+      decided,
     }),
+    short: refundShort(doneOn),
     rule: refundRule(doneOn),
   };
 }

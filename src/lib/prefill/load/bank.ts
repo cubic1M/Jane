@@ -1,5 +1,8 @@
 import { ANNUAL_FEE_WORDS } from "@/config/found-policies";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { loadCounting, onlyCountedRows } from "@/lib/account-copies";
+import { addDays, isoDay } from "@/lib/dates";
+import { CHECK_LOOKBACK_DAYS } from "@/config/outcomes";
 import { scopedFor } from "@/lib/db-scoped";
 import { db as defaultClient } from "@/lib/db";
 import { prepareExplainInput } from "@/lib/explain-input";
@@ -50,9 +53,14 @@ export function annualFeeOnly(evidence: unknown): boolean {
 // rows. A fee given back whole has no line. The explain input's rows pair with the evidence's by
 // position (same list, same order, no filter: pinned by a test); a label is read from the pair. Null
 // when a row cannot be read or the two lists do not pair, so the old kit stays rather than a guess.
+// `live`: what each fee still owes on the account's own transactions NOW (liveFeeLeft), by the fee's
+// transaction id. The evidence is as of the last scan, so a credit the bank gave since is not in it; a
+// fee the live allocation has given back whole is not listed, and a part given back is listed at what is
+// left, so a message never asks the bank to review a fee it already credited.
 export function openFeeLines(
   evidence: Record<string, unknown>,
   prepared: readonly { date: string; kind?: string }[],
+  live: ReadonlyMap<string, number> | null = null,
 ): FeeLine[] | null {
   const rows = list(evidence.transactions).map(obj);
   if (rows.length !== prepared.length) return null;
@@ -68,13 +76,74 @@ export function openFeeLines(
   }));
   if (read.some((r) => !ISO_DAY.test(r.date) || Number.isNaN(r.amountCents))) return null;
   return allocateFeeCredits(read)
-    .filter((net) => net.leftCents > 0)
     .map((net) => ({
+      net,
+      cents:
+        net.fee.id && live?.has(net.fee.id)
+          ? Math.min(net.leftCents, live.get(net.fee.id) ?? 0)
+          : net.leftCents,
+    }))
+    .filter(({ cents }) => cents > 0)
+    .map(({ net, cents }) => ({
       date: net.fee.date,
-      cents: net.leftCents,
+      cents,
       label: prepared[net.fee.idx].kind ?? "fee",
       ...(net.fee.id ? { txId: net.fee.id } : {}),
     }));
+}
+
+// What each fee of the account still owes on its own transactions now, by transaction id: the same
+// allocation the fee card reads (allocateFeeCredits), over the account's settled lines from the oldest
+// fee in the evidence on. Empty when the evidence names no fee, so nothing is changed.
+export async function liveFeeLeft(
+  userId: string,
+  evidence: unknown,
+  // `through`: only lines dated on or before this day (the backfill reads the account as it was on the
+  // day the message was marked sent, so a credit that came after still counts for the watch).
+  { client = defaultClient, through }: { client?: PrismaClient; through?: string } = {},
+): Promise<Map<string, number> | null> {
+  const e = obj(evidence);
+  const accountId = text(e.accountId);
+  const dates = list(e.transactions)
+    .map((r) => text(obj(r).date))
+    .filter((d): d is string => !!d && ISO_DAY.test(d))
+    .sort();
+  if (!accountId || dates.length === 0) return null;
+  const db = scopedFor(userId, client);
+  const counted = await onlyCountedRows(await loadCounting(db));
+  const rows = await db.transactions.findMany({
+    where: {
+      AND: [counted, { accountId }],
+      pending: false,
+      date: {
+        // From well before the oldest fee in the evidence: a credit goes to the oldest fee still owing, so an
+        // older open fee the message left out must be in the history the allocation runs over.
+        gte: new Date(`${addDays(dates[0], -CHECK_LOOKBACK_DAYS)}T00:00:00Z`),
+        ...(through ? { lte: new Date(`${through}T00:00:00Z`) } : {}),
+      },
+    },
+    select: {
+      id: true,
+      date: true,
+      amountCents: true,
+      description: true,
+      pfcDetailed: true,
+      accountId: true,
+    },
+  });
+  const left = new Map<string, number>();
+  const nets = allocateFeeCredits(
+    rows.map((t) => ({
+      id: t.id,
+      date: isoDay(t.date),
+      amountCents: t.amountCents,
+      description: t.description,
+      pfc: t.pfcDetailed,
+      accountId: t.accountId,
+    })),
+  );
+  for (const net of nets) left.set(net.fee.id, net.leftCents);
+  return left;
 }
 
 // The fees a bank-fees sheet lists, as the message lists them (the most recent MAX_FEE_LINES still
@@ -82,7 +151,10 @@ export function openFeeLines(
 // the sheet has no fee lines (a card's annual fee only) or a line has no id to keep. What the fee
 // refund watch (src/lib/prefill/fee-watch.ts) is made from: the same lines, so its expected amount is
 // the message's own total.
-export function listedFees(finding: FindingRow): {
+export function listedFees(
+  finding: FindingRow,
+  live: ReadonlyMap<string, number> | null = null,
+): {
   accountId: string;
   feeTxIds: string[];
   totalCents: number;
@@ -97,7 +169,7 @@ export function listedFees(finding: FindingRow): {
     { type: finding.type, evidence: finding.evidence, annualSavingsCents: null },
     { allCharges: true },
   ).input.charges;
-  const lines = openFeeLines(evidence, prepared);
+  const lines = openFeeLines(evidence, prepared, live);
   if (!lines || lines.length === 0) return null;
   const shown = feeContext(lines)["fees.lines"]?.value as FeeLine[] | undefined;
   const ids = shown?.map((line) => line.txId);
@@ -121,7 +193,11 @@ export async function loadBankContext(
     { type: finding.type, evidence: finding.evidence, annualSavingsCents: null },
     { allCharges: true },
   ).input.charges;
-  const lines = openFeeLines(evidence, prepared);
+  const lines = openFeeLines(
+    evidence,
+    prepared,
+    await liveFeeLeft(userId, finding.evidence, { client }),
+  );
   if (!lines || lines.length === 0) return null;
 
   const context = feeContext(lines);

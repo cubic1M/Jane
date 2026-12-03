@@ -22,6 +22,7 @@ import { monthlyReportFor } from "@/lib/monthly-report";
 import { runLeanCheck } from "@/lib/lean-plan";
 import { checkResults } from "@/lib/worked";
 import { verifyOutcomes } from "@/lib/outcomes";
+import { backfillFeeRefundWatches } from "@/lib/prefill/fee-watch-backfill";
 import { runBooksCheck } from "@/lib/books";
 import { runMonthClose } from "@/lib/month-close";
 import { runSteadyPay } from "@/lib/steady-pay";
@@ -139,7 +140,20 @@ async function runJaneAgentWork(
       // showed up is marked and stops counting.
       safely("Checking results", () => checkResults(userId, { client, now, input })),
       // The verified savings record: suggestions the person acted on, against their transactions.
-      safely("Checking outcomes", () => verifyOutcomes(userId, { client, now, input })),
+      (async () => {
+        // A bank-fees request marked sent before the watch existed gets its watch first (once, from the
+        // day it was marked); the count goes to the ops log.
+        await safely("Fee refund watches", async () => {
+          const counts = await backfillFeeRefundWatches(userId, { client, now });
+          if (
+            counts.created + counts.skippedNoFees + counts.skippedTooOld + counts.skippedOverlap >
+            0
+          ) {
+            log.info("Fee refund watches backfilled", { userId, ...counts });
+          }
+        });
+        await safely("Checking outcomes", () => verifyOutcomes(userId, { client, now, input }));
+      })(),
       // Spec step 204: a paycheck that hasn't come in gets one question; pay back ends the plan.
       safely("Lean check", () => runLeanCheck(userId, { client, now, input })),
       // Taxes (spec steps 123–127): what Jane sets up on its own, at the person's level.

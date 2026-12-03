@@ -2,7 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { Watch } from "@/detectors/contract";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
-import { listedFees } from "@/lib/prefill/load/bank";
+import { listedFees, liveFeeLeft } from "@/lib/prefill/load/bank";
 
 // The fee refund watch for a bank-fees finding the person has sent a message about ("I sent it"): the
 // fees the message listed, by their transaction ids and the account, and the message's own total of them
@@ -14,14 +14,21 @@ export async function feeRefundWatchOf(
   findingId: string,
   // The day the person said yes (their own day): a fee dated after it cannot have been in the message
   // they prepared, so a scan that added one since does not put it on the watch.
-  { client = defaultClient, listedBy }: { client?: PrismaClient; listedBy?: string } = {},
+  {
+    client = defaultClient,
+    listedBy,
+    through,
+  }: { client?: PrismaClient; listedBy?: string; through?: string } = {},
 ): Promise<{ watch: Watch; expectedCents: number } | null> {
   const finding = await scopedFor(userId, client).findings.findFirst({
     where: { id: findingId, type: "bank_fees" },
     select: { type: true, evidence: true },
   });
   if (!finding) return null;
-  const listed = listedFees(finding);
+  const listed = listedFees(
+    finding,
+    await liveFeeLeft(userId, finding.evidence, { client, through }),
+  );
   if (!listed) return null;
   const kept = listedBy ? listed.fees.filter((fee) => fee.date <= listedBy) : listed.fees;
   if (kept.length === 0) return null;
