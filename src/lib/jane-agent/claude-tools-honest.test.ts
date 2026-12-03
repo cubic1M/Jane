@@ -5,7 +5,11 @@ vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/detection/input", () => ({
   loadDetectionInput: vi.fn(async () => ({ asOf: "2026-10-18" })),
 }));
-vi.mock("@/detection/forecast", () => ({ forecastAccounts: vi.fn() }));
+vi.mock("@/detection/forecast", () => ({
+  forecastAccounts: vi.fn(),
+  billsNextMonth: vi.fn(() => []),
+  monthAheadEnd: vi.fn(() => "2026-11-18"),
+}));
 vi.mock("@/lib/changes", async (original) => ({
   ...(await original<typeof import("@/lib/changes")>()),
   loadChanges: vi.fn(),

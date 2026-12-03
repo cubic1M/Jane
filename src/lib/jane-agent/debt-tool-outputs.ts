@@ -832,6 +832,15 @@ export function costlyBorrowingToolOutput(d: CostlyBorrowing, money: (cents: num
       kind: k.kind,
       times: k.count,
       cost: money(k.costCents),
+      // A cash advance's cost is the statement's fee plus interest from day one that Jane worked
+      // out (src/planning/costly-borrowing.ts): said as "about $X, a fee plus estimated interest",
+      // never as a plain figure that is on no page.
+      ...(k.kind === "cash_advance"
+        ? {
+            costIsAnEstimate: true,
+            costNote: `${money(k.costCents)} is the cash advance fee from the statement plus interest from day one that Jane worked out, so it is an estimate: say "about ${money(k.costCents)}, a fee plus estimated interest". ${k.basis}.`,
+          }
+        : {}),
       yearlyRatePercent: k.aprBps === null ? null : Math.round(k.aprBps / 100),
       howWorkedOut: k.basis,
       lastOn: k.lastOn,

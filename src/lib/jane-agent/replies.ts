@@ -1,4 +1,4 @@
-import { COMING_UP_DRAWN } from "@/config/home";
+import { COMING_UP_DEADLINES_DRAWN, COMING_UP_DRAWN } from "@/config/home";
 import { sinceStatementNote, type SinceStatement } from "@/planning/since-statement";
 import { payDueSentence, type PayDue } from "@/planning/pay-due";
 import { BACK_OR_AGREED } from "@/lib/saved-amount";
@@ -15,7 +15,7 @@ import { RULE_UNDO_HOURS } from "@/config/rules";
 import { TOO_LITTLE_HISTORY } from "@/config/areas";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { FindingType } from "@/generated/prisma/client";
-import type { ComingUpRow } from "@/insights/coming-up";
+import { isBillRow, type ComingUpRow } from "@/insights/coming-up";
 import { CATEGORY_LABELS, UNCATEGORIZED, categoryLabel } from "@/insights/labels";
 import { matchSubcategory, primaryOf, subcategorySpending } from "@/insights/subcategories";
 import { fullMonths } from "@/insights/typical-month";
@@ -935,20 +935,31 @@ export function comingUpReply(
   // Spec step 89: how many and how much first, then the list. A return window is listed with its
   // purchase but isn't money owed, so it isn't in the total (debug 3, 11-18: "$1,053.92 in all"
   // with $1,001.70 of it two return windows).
-  const total = shown
-    .filter((r) => r.kind !== "return")
-    .reduce((sum, r) => sum + (r.amountCents ?? 0), 0);
-  const lines = shown
-    .slice(0, COMING_UP_DRAWN)
-    .map(
-      (r) =>
-        `- ${dayLabel(r.date)} (${inDays(r.daysLeft)}): ${r.label}${r.amountCents !== null ? `, ${fmt(r.amountCents)}` : ""}`,
-    );
-  const head = `${things(shown.length)} ${shown.length === 1 ? "is" : "are"} ${span}${total > 0 ? `, ${fmt(total)} in all` : ""}.`;
+  // The count and the total are the bills /bills lists, never a deadline added on top: a renewal or
+  // a "payment due" can be the same obligation as a bill, and /bills does not show deadlines (they
+  // are on /deadlines). A deadline that took a bill's place on the same day counts as that bill.
+  const bills = shown.filter(isBillRow);
+  const others = shown.filter((r) => !isBillRow(r));
+  const total = bills.reduce((sum, r) => sum + (r.billCents ?? r.amountCents ?? 0), 0);
+  const line = (r: ComingUpRow) =>
+    `- ${dayLabel(r.date)} (${inDays(r.daysLeft)}): ${r.label}${r.amountCents !== null ? `, ${fmt(r.amountCents)}` : ""}`;
+  const lines = bills.slice(0, COMING_UP_DRAWN).map(line);
   // How many are listed never changes the count or the total in the head: the rest are on Bills.
-  const more = shown.length - COMING_UP_DRAWN;
+  const more = bills.length - COMING_UP_DRAWN;
   if (more > 0) lines.push(`- and ${more} more: see Bills`);
-  return reply(drawn ? head : `${head}\n${lines.join("\n")}`, open);
+  const deadlineLines = others.slice(0, COMING_UP_DEADLINES_DRAWN).map(line);
+  if (others.length > COMING_UP_DEADLINES_DRAWN) {
+    deadlineLines.push(`- and ${others.length - COMING_UP_DEADLINES_DRAWN} more: see Deadlines`);
+  }
+  const head =
+    bills.length === 0
+      ? `${things(others.length)} ${others.length === 1 ? "is" : "are"} ${span}.`
+      : `${others.length === 0 ? things(bills.length) : `${bills.length} ${bills.length === 1 ? "bill" : "bills"}`} ${bills.length === 1 ? "is" : "are"} ${span}${total > 0 ? `, ${fmt(total)} in all` : ""}.`;
+  if (drawn) return reply(head, open);
+  if (bills.length === 0) return reply(`${head}\n${deadlineLines.join("\n")}`, open);
+  const deadlines =
+    others.length > 0 ? `\nDeadlines, not counted above:\n${deadlineLines.join("\n")}` : "";
+  return reply(`${head}\n${lines.join("\n")}${deadlines}`, open);
 }
 
 // "Safe to spend": the number on Today.

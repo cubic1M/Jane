@@ -14,6 +14,8 @@ export const COMING_UP_DAYS = 31;
 // How many of those rows are drawn or listed in words at once: the count and the total say them
 // all, and "and N more" with a link to /bills says the rest.
 export const COMING_UP_DRAWN = 7;
+// Deadlines listed under the bills in the chat's answer (they are not in its count or total).
+export const COMING_UP_DEADLINES_DRAWN = 3;
 
 // The first-weeks checklist shows for this many days after signing up, until every item
 // is done or the person hides it.

@@ -2,7 +2,7 @@ import { COMING_UP_DRAWN } from "@/config/home";
 import { CHAT_BLOCK_ROWS } from "@/config/agent-chat";
 import { INSIGHT_MONTHS } from "@/config/insights";
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { ComingUpRow } from "@/insights/coming-up";
+import { isBillRow, type ComingUpRow } from "@/insights/coming-up";
 import { loadInsightTransactions } from "@/insights/load";
 import { spendingInsights, type InsightTransaction } from "@/insights/spending";
 import { CARD_SELECT } from "@/lib/cards";
@@ -58,6 +58,10 @@ export function comingUpBlock(rows: readonly ComingUpRow[], title: string): Answ
         rows: rows
           .slice(0, COMING_UP_DRAWN)
           .map((r) => ({ date: r.date, label: r.label, cents: r.amountCents })),
+        // Only bills count as "more": a deadline not drawn is on /deadlines, not on Bills.
+        ...(rows.slice(COMING_UP_DRAWN).some(isBillRow)
+          ? { more: rows.slice(COMING_UP_DRAWN).filter(isBillRow).length }
+          : {}),
       };
 }
 

@@ -176,7 +176,7 @@ describe.runIf(url)("typing to Jane against a real database", () => {
       /^You have \$[\d,]+\.\d\d safe to spend/,
     );
     expect((await send("what's coming up")).reply.body).toMatch(
-      /^(\d+ things? (?:is|are) coming up[.,]|Nothing is coming up)/,
+      /^(\d+ (?:things?|bills?) (?:is|are) coming up[.,]|Nothing is coming up)/,
     );
     expect((await send("how much did I spend on food last month")).reply.body).toMatch(
       /^You spent \$[\d,]+\.\d\d on Food and drink in September 2026\./,

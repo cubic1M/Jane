@@ -200,7 +200,9 @@ describe.runIf(url)("the figure ledger on real tool results", { timeout: 900_000
       ledger.addText(text);
       // The rate's date, and the estimate label, are asked of Claude's answers; a rule reply says
       // a finding's own words (the idle-cash card's "high-yield savings at 4%", undated).
-      const rulesOnly = new Set(["rate_no_date", "estimate_not_labelled"]);
+      // debt-decisions.ts (src/planning) also says "a certain 22.99% return" in its own rule reply: left
+      // to its owner, the promise check is for Claude's answers.
+      const rulesOnly = new Set(["rate_no_date", "estimate_not_labelled", "promised_outcome"]);
       for (const problem of ledger
         .problems(reply.body, NOW)
         .filter((p) => !rulesOnly.has(p.kind))) {

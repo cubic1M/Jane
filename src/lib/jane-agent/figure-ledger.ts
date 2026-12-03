@@ -2,7 +2,7 @@ import { CALENDAR_DATES } from "@/config/figure-ledger";
 import { CASH_RATES_AS_OF } from "@/config/cash";
 import { pageDate } from "./answer-dates";
 import { Calculations } from "./calculated-figures";
-import { realAccountClaims } from "./real-account-claims";
+import { promisedOutcomes, realAccountClaims } from "./real-account-claims";
 
 // What Claude's chat answer may state as a number, and about what. The guardrails' flat list asks
 // only "was this dollar amount given?", so Netflix's $15.49 said of Hulu, or May's total called
@@ -55,7 +55,8 @@ type FigureProblemKind =
   | "rate_no_source"
   | "rate_no_date"
   | "return_claim"
-  | "directive";
+  | "directive"
+  | "promised_outcome";
 
 export type FigureProblem = { kind: FigureProblemKind; said: string; why: string };
 
@@ -753,6 +754,15 @@ export class FigureLedger {
           kind: claim.kind === "return_claim" ? "return_claim" : "directive",
           said: claim.sentence,
           why: `"${claim.sentence}" ${claim.why}, which a real account is never told. Say what their numbers show instead (for example "you may be able to earn more on the $X sitting in checking"): facts and hedged estimates only`,
+        });
+      }
+    } else {
+      // Under the demo label advice may compare and recommend, never promise a result.
+      for (const claim of promisedOutcomes(answer)) {
+        problems.push({
+          kind: "promised_outcome",
+          said: claim.sentence,
+          why: `"${claim.sentence}" ${claim.why}: no result is certain. Say what it usually does or what it costs ("paying the card first usually saves more than savings earn"), never "sure", "certain", "risk-free" or "can't lose"`,
         });
       }
     }

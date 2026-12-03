@@ -390,7 +390,7 @@ describe("comingUpReply", () => {
 
   it("lists what's coming, soonest as given", () => {
     expect(comingUpReply(intent("what's due", "coming_up"), rows).body).toBe(
-      "3 things are coming up, $2,015.49 in all.\n- Oct 20 (in 2 days): Netflix, $15.49\n- Oct 18 (today): FSA deadline\n- Nov 1 (in 14 days): Rent, $2,000.00",
+      "2 bills are coming up, $2,015.49 in all.\n- Oct 20 (in 2 days): Netflix, $15.49\n- Nov 1 (in 14 days): Rent, $2,000.00\nDeadlines, not counted above:\n- Oct 18 (today): FSA deadline",
     );
   });
 

@@ -15,6 +15,8 @@ export type AnswerBlock =
       type: "timeline";
       title: string;
       rows: { date: string; label: string; cents: number | null }[];
+      // Bills past the rows drawn ("and N more: see Bills"); deadlines not drawn are on /deadlines.
+      more?: number;
     }
   | {
       type: "progress";
@@ -86,13 +88,16 @@ function timeline(block: Extract<AnswerBlock, { type: "timeline" }>): DrawnBlock
   const labelWidth = Math.max(1, W - 6 - 3 - amountWidth - 1);
   return {
     title: block.title,
-    lines: rows.map(
-      (r, i) =>
-        `${day(r.date).padEnd(6)} ${i === rows.length - 1 ? "└" : "├"} ${padEnd(r.label, labelWidth)} ${amounts[i].padStart(amountWidth)}`,
-    ),
+    lines: [
+      ...rows.map(
+        (r, i) =>
+          `${day(r.date).padEnd(6)} ${i === rows.length - 1 && !block.more ? "└" : "├"} ${padEnd(r.label, labelWidth)} ${amounts[i].padStart(amountWidth)}`,
+      ),
+      ...(block.more ? [`and ${block.more} more: see Bills`] : []),
+    ],
     alt: `${block.title}: ${rows
       .map((r, i) => `${day(r.date)}, ${r.label}${amounts[i] ? `, ${amounts[i]}` : ""}`)
-      .join("; ")}.`,
+      .join("; ")}${block.more ? `; and ${block.more} more: see Bills` : ""}.`,
   };
 }
 

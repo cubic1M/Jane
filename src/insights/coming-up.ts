@@ -19,7 +19,18 @@ export type ComingUpRow = {
   // What it is: a bill, or the deadline's kind. A return window's amount is the purchase, said
   // beside it but never owed (debug 3, 11-18).
   kind?: DeadlineKind | "bill";
+  // One of the bills /bills lists: a bill's own row, or a deadline row that took a bill's place on
+  // the same day (a renewal that is also the bill). Only these are counted and totalled as bills.
+  bill?: true;
+  // What /bills says that bill is, when the deadline row has an amount of its own.
+  billCents?: number;
 };
+
+// Whether a row is one of the bills /bills lists: its own bill row, or a deadline row that took a
+// bill's place. A row with no address is a bill's (the older shape of a row); only a deadline's
+// address, /deadlines, makes it a deadline.
+export const isBillRow = (r: Pick<ComingUpRow, "bill" | "href" | "kind">): boolean =>
+  r.bill === true || (r.href !== "/deadlines" && r.kind !== "return");
 
 // A bill that is the same thing as a deadline on the same day (a yearly renewal, a card payment).
 export const sameThing = (bill: ComingUpBill, deadline: Deadline) =>
@@ -51,6 +62,12 @@ export function comingUp(
       daysLeft: daysBetween(asOf, d.date),
       href: "/deadlines" as const,
       kind: d.kind,
+      ...(bills.some((b) => sameThing(b, d))
+        ? {
+            bill: true as const,
+            billCents: bills.find((b) => sameThing(b, d))!.amountCents,
+          }
+        : {}),
     })),
     ...bills
       .filter((b) => within(b.date) && !dated.some((d) => sameThing(b, d)))
@@ -62,6 +79,7 @@ export function comingUp(
         daysLeft: daysBetween(asOf, b.date),
         href: "/bills" as const,
         kind: "bill" as const,
+        bill: true as const,
       })),
   ];
   return rows

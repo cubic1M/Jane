@@ -1,7 +1,8 @@
 import { FORECAST_DAYS } from "@/config/detection";
+import type { DetectionInput } from "@/detection/types";
 import { loadDetectionInput } from "@/detection/input";
 import { billsNextMonth } from "@/detection/forecast";
-import { nextPayday } from "@/detection/paydays";
+import { employerOf, isPaycheck, nextPayday } from "@/detection/paydays";
 import { billsAheadOf } from "@/detectors/recurring-source";
 import type { BillsAhead, RecurringRow } from "@/profile/build";
 import { recurringCharges, type RecurringCharge } from "@/detection/subscriptions";
@@ -19,9 +20,28 @@ export type Recurring = {
   charges: Charge[];
   // The next paycheck: when, from whom, about how much.
   nextIncome: { date: string; from: string; amountCents: number } | null;
+  // The latest paycheck that came in (a deposit that is pay), as the day's deposits add up.
+  lastIncome?: { date: string; from: string; amountCents: number } | null;
   // The next month's bills as Coming up lists them (the same input and function as /bills).
   billsAhead?: BillsAhead;
 };
+
+// The latest deposit that is pay (a paycheck by its category or its name), as that day's deposits
+// add up: pay split between accounts is one paycheck.
+export function lastPaycheckOf(input: DetectionInput): Recurring["lastIncome"] {
+  const paid = input.transactions.filter((t) => isPaycheck(t) && t.date <= input.asOf);
+  const lastDay = paid.reduce<string | null>(
+    (d, t) => (d === null || t.date > d ? t.date : d),
+    null,
+  );
+  if (lastDay === null) return null;
+  const deposits = paid.filter((t) => t.date === lastDay);
+  return {
+    date: lastDay,
+    from: employerOf(deposits[0]).name,
+    amountCents: deposits.reduce((sum, t) => sum + Math.abs(t.amountCents), 0),
+  };
+}
 
 export async function loadRecurring(
   userId: string,
@@ -46,12 +66,14 @@ export async function loadRecurring(
   const nextIncome = payday
     ? { date: payday.date, from: payday.employer, amountCents: payday.amountCents }
     : null;
+  const lastIncome = lastPaycheckOf(input);
   return {
     charges: recurringCharges(input).map((r) => ({
       ...r,
       openFindingId: findingFor.get(r.key) ?? null,
     })),
     nextIncome,
+    lastIncome,
     billsAhead: billsAheadOf(billsNextMonth(input)),
   };
 }
