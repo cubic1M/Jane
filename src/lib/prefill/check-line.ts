@@ -132,6 +132,7 @@ export function decidedLine(
     descriptor,
     charge,
     multi = false,
+    today = null,
   }: {
     doneOn: string;
     who: string | null;
@@ -140,6 +141,9 @@ export function decidedLine(
     charge: { date: string; amountCents: number } | null;
     // The watch covers several payees (a duplicate pair): a partial row must not read as a full stop.
     multi?: boolean;
+    // The day the line is read: a charge that comes after the row was decided is shown nowhere until the
+    // next check, so the line says as of when it is true.
+    today?: string | null;
   },
 ): string {
   const store = via !== "direct";
@@ -170,7 +174,8 @@ export function decidedLine(
     ? ` Checked on ${day(row.verifiedOn)}${row.proof ? `: ${row.proof}` : "."}`
     : "";
   const held = row.heldOn ? ` Still none on ${day(row.heldOn)}.` : "";
-  return `${head}${checked}${held}${store ? ` ${HEDGE}` : ""}`;
+  const asOf = today ? ` As of ${day(today)}.` : "";
+  return `${head}${checked}${held}${store ? ` ${HEDGE}` : ""}${asOf}`;
 }
 
 type Options = { client?: PrismaClient; now?: Date };
@@ -230,7 +235,7 @@ export async function cancelCheck(
           proof: row.proof,
           heldProof: row.heldProof,
         },
-        { doneOn, who, via, descriptor, charge, multi: watch.payees.length > 1 },
+        { doneOn, who, via, descriptor, charge, multi: watch.payees.length > 1, today },
       ),
       short,
       rule,

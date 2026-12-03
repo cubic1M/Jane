@@ -2,11 +2,13 @@ import { ANNUAL_FEE_WORDS } from "@/config/found-policies";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { loadCounting, onlyCountedRows } from "@/lib/account-copies";
 import { addDays, isoDay } from "@/lib/dates";
+import { LOOKBACK_MONTHS } from "@/config/detection";
 import { CHECK_LOOKBACK_DAYS } from "@/config/outcomes";
+import { monthsBefore as monthsBack } from "@/detection/units";
 import { scopedFor } from "@/lib/db-scoped";
 import { db as defaultClient } from "@/lib/db";
 import { prepareExplainInput } from "@/lib/explain-input";
-import { allocateFeeCredits } from "@/planning/bank-fees";
+import { allocateFeeCredits, isBankFee } from "@/planning/bank-fees";
 import { feeContext } from "@/lib/prefill/fee-lines";
 import { ISO_DAY, list, obj, text, wholeCents, type Loaded } from "@/lib/prefill/load/shared";
 import type { FeeLine } from "@/lib/prefill/types";
@@ -75,13 +77,19 @@ export function openFeeLines(
     id: text(row.id) ?? undefined,
   }));
   if (read.some((r) => !ISO_DAY.test(r.date) || Number.isNaN(r.amountCents))) return null;
+  // The live read says something about THESE fees only if it knows at least one of them: with none of them
+  // on the account (a re-link gives every fee a new id) it says nothing, and the evidence stands until the
+  // next scan. Otherwise a fee the account no longer has is not listed.
+  const knows = !!live && read.some((r) => r.id && live.has(r.id));
   return allocateFeeCredits(read)
     .map((net) => ({
       net,
       cents:
-        net.fee.id && live?.has(net.fee.id)
-          ? Math.min(net.leftCents, live.get(net.fee.id) ?? 0)
-          : net.leftCents,
+        !live || !knows
+          ? net.leftCents
+          : net.fee.id && live.has(net.fee.id)
+            ? Math.min(net.leftCents, live.get(net.fee.id) ?? 0)
+            : 0,
     }))
     .filter(({ cents }) => cents > 0)
     .map(({ net, cents }) => ({
@@ -182,10 +190,75 @@ export function listedFees(
   };
 }
 
+// The fees a request marked sent on `day` would have listed, built from the account's OWN transactions as
+// they stood that day (never from the finding's evidence, which a later scan rewrites: a fee given back
+// whole since is gone from it, a part-credited one shows at what is left). The same allocation and the same
+// "is a bank fee" test the fee card uses, the twelve most recent still owing as the message lists them.
+// Credits dated on or after `day` are NOT applied: the watch counts those. Null when the account is gone,
+// or it holds no fee owing that day, or they are all a card's annual fee (it keeps its call script): the
+// caller skips and counts it, never guesses.
+export async function feesAsOf(
+  userId: string,
+  accountId: string,
+  day: string,
+  { client = defaultClient }: { client?: PrismaClient } = {},
+): Promise<{
+  accountId: string;
+  feeTxIds: string[];
+  totalCents: number;
+  fees: { id: string; date: string; cents: number }[];
+} | null> {
+  const db = scopedFor(userId, client);
+  const account = await db.accounts.findFirst({ where: { id: accountId }, select: { type: true } });
+  if (!account) return null;
+  const counted = await onlyCountedRows(await loadCounting(db));
+  const rows = await db.transactions.findMany({
+    where: {
+      AND: [counted, { accountId }],
+      pending: false,
+      date: {
+        // The last LOOKBACK_MONTHS' fees, as the fee card reads them.
+        gte: new Date(`${monthsBack(day, LOOKBACK_MONTHS)}T00:00:00Z`),
+        lte: new Date(`${day}T00:00:00Z`),
+      },
+    },
+    select: { id: true, date: true, amountCents: true, description: true, pfcDetailed: true },
+  });
+  const known = rows
+    // A credit dated on or after the day is the watch's to count, not this list's to net.
+    .filter((t) => !(t.amountCents < 0 && isoDay(t.date) >= day))
+    .map((t) => ({
+      id: t.id,
+      date: isoDay(t.date),
+      amountCents: t.amountCents,
+      description: t.description,
+      pfc: t.pfcDetailed,
+      accountId,
+      onCash: account.type === "depository",
+    }));
+  const owing = allocateFeeCredits(known).filter((net) => net.leftCents > 0 && isBankFee(net.fee));
+  if (owing.length === 0) return null;
+  if (owing.every((net) => ANNUAL_FEE_WORDS.test(net.fee.description))) return null;
+  const lines: FeeLine[] = owing.map((net) => ({
+    date: net.fee.date,
+    cents: net.leftCents,
+    label: "fee",
+    txId: net.fee.id,
+  }));
+  const shown = feeContext(lines)["fees.lines"]?.value as FeeLine[] | undefined;
+  if (!shown || shown.length === 0) return null;
+  return {
+    accountId,
+    feeTxIds: shown.map((l) => l.txId as string),
+    totalCents: shown.reduce((sum, l) => sum + l.cents, 0),
+    fees: shown.map((l) => ({ id: l.txId as string, date: l.date, cents: l.cents })),
+  };
+}
+
 export async function loadBankContext(
   userId: string,
   finding: FindingRow,
-  { client = defaultClient }: { client?: PrismaClient } = {},
+  { client = defaultClient, live = true }: { client?: PrismaClient; live?: boolean } = {},
 ): Promise<Loaded | null> {
   if (annualFeeOnly(finding.evidence)) return null;
   const evidence = obj(finding.evidence);
@@ -196,7 +269,7 @@ export async function loadBankContext(
   const lines = openFeeLines(
     evidence,
     prepared,
-    await liveFeeLeft(userId, finding.evidence, { client }),
+    live ? await liveFeeLeft(userId, finding.evidence, { client }) : null,
   );
   if (!lines || lines.length === 0) return null;
 

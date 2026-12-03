@@ -102,7 +102,14 @@ export async function statementCoverage(
   for (const t of input.transactions) reach(t.accountId, t.date);
   for (const r of runs) reach(r.accountId!, isoDate(r.toDate!));
   for (const a of accounts) {
-    if (a.item?.lastSyncedAt) reach(a.id, localDate(a.item.lastSyncedAt, timezone));
+    if (a.item?.lastSyncedAt) {
+      // The earlier of the person's day and the UTC day: west of UTC the person's day (the sync at 6:30pm
+      // Pacific is that day, not tomorrow), east of it the bank's own (UTC) day, never a day ahead of it.
+      const synced = a.item.lastSyncedAt;
+      const local = localDate(synced, timezone);
+      const utc = isoDate(synced);
+      reach(a.id, local < utc ? local : utc);
+    }
   }
   return out;
 }
@@ -533,6 +540,8 @@ export async function verifyOutcomes(
         // A fee refund that is still partial can have grown since the last check: the amount held is
         // what the credits come to now, so a credit seen in the run that holds it is not left out.
         let heldCents = o.confirmedCents ?? 0;
+        // The credits that make that amount, so the sheet lists what was saved (the evidence goes with it).
+        let heldCredits: string[] | null = null;
         if (watch.kind === "fee_refund") {
           const again = verifyWatch(
             watch,
@@ -540,7 +549,10 @@ export async function verifyOutcomes(
             txs,
           );
           if (again.status === "confirmed" || again.status === "partial") {
-            heldCents = Math.max(heldCents, again.cents);
+            if (again.cents >= heldCents) {
+              heldCents = again.cents;
+              heldCredits = again.evidence;
+            }
           }
         }
         await update(
@@ -550,6 +562,7 @@ export async function verifyOutcomes(
             heldProof: held.proof,
             heldEvidenceTxIds: held.evidence,
             confirmedCents: heldCents,
+            ...(heldCredits ? { evidenceTxIds: heldCredits } : {}),
             checkedAt: now,
           },
           heldCents,
@@ -754,12 +767,12 @@ export async function savingsRecord(
     evidence: lines(r.evidenceTxIds),
     actedOn: (r.doneAt ?? r.answeredAt) ? startOf(r) : null,
     markedDone: r.doneAt !== null,
-    verifiedOn: r.verifiedAt ? isoDate(r.verifiedAt) : null,
+    verifiedOn: r.verifiedAt ? localDate(r.verifiedAt, timezone) : null,
     state: ledgerStateOf(r) ?? "done",
-    foundOn: isoDate(r.firstShownAt),
+    foundOn: localDate(r.firstShownAt, timezone),
     confidencePercent: r.confidencePercent,
     rule: verifyRule(asWatch(r.watch)),
-    heldOn: r.heldAt ? isoDate(r.heldAt) : null,
+    heldOn: r.heldAt ? localDate(r.heldAt, timezone) : null,
     lapsed: r.status === "lapsed",
     heldProof: r.heldProof,
     heldEvidence: lines(r.heldEvidenceTxIds),

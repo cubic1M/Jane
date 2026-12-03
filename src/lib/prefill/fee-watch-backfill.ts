@@ -5,25 +5,32 @@ import { DAY_MS } from "@/lib/dates";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { feeRefundKey, recordFeeRefundWatch } from "@/lib/outcomes";
-import { feeRefundWatchOf } from "@/lib/prefill/fee-watch";
+import { feesAsOf } from "@/lib/prefill/load/bank";
+import { obj, text } from "@/lib/prefill/load/shared";
 import { localDate, timezoneOf } from "@/lib/today";
 
 // A bank-fees request marked done BEFORE the fee refund watch existed has no watch and, with the button
-// gone, can never get one. The nightly run gives each such decision its watch once: anchored on the day
-// it was marked (the row's done day is the decision's own diy_done_at), built from the fees the finding
-// lists as of that day (a fee dated later is not in it; the account is read as it was that day, so a
-// credit that came after still counts). Idempotent: a decision that has its row is left alone, and the
-// row is written once. Skipped, and counted, when the finding lists no fees (or is gone), or when the
-// day it was marked is more than twice the watch window ago (the nightly check no longer follows it).
+// gone, can never get one. The nightly run gives each such decision its watch once, anchored on the day it
+// was marked (the row's done day is the decision's own diy_done_at).
+//
+// The fees are NOT read from the finding's evidence (a later scan rewrites it: a fee given back whole is
+// gone from it, a part-credited one shows at what is left, so a refund that already arrived would be lost).
+// They are the fees the request would have listed THAT DAY, from the account's own transactions as they
+// stood then (feesAsOf, the same allocation as the fee card); credits dated on or after the marked day are
+// not applied, so the watch finds and counts them, to the cent, once. All the finding is asked for is which
+// account; if it can no longer say, or the account holds no such fee, the decision is skipped and counted,
+// never guessed.
+//
+// Only decisions marked within twice the watch window are read (the nightly check no longer follows an older
+// row, so an older refund is not counted). Idempotent: a decision with its row is left alone; a second
+// worker losing the race counts as already had.
 //
 // Counts for the ops log: how many rows were written and how many decisions were skipped, and why.
-// Nothing is read or written for a person with no such decision.
 
 export type BackfillCounts = {
   created: number;
   alreadyHad: number;
   skippedNoFees: number;
-  skippedTooOld: number;
   // The listed fees are already on another request's watch.
   skippedOverlap: number;
 };
@@ -32,17 +39,16 @@ export async function backfillFeeRefundWatches(
   userId: string,
   { client = defaultClient, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
 ): Promise<BackfillCounts> {
-  const counts: BackfillCounts = {
-    created: 0,
-    alreadyHad: 0,
-    skippedNoFees: 0,
-    skippedTooOld: 0,
-    skippedOverlap: 0,
-  };
+  const counts: BackfillCounts = { created: 0, alreadyHad: 0, skippedNoFees: 0, skippedOverlap: 0 };
   const db = scopedFor(userId, client);
+  const since = new Date(now.getTime() - 2 * WATCH_DAYS.fee_refund * DAY_MS);
   const decisions = await db.decisions.findMany({
-    where: { choice: "diy", diyDoneAt: { not: null }, undoneAt: null },
-    select: { findingId: true, diyDoneAt: true, finding: { select: { type: true } } },
+    where: { choice: "diy", diyDoneAt: { gte: since }, undoneAt: null },
+    select: {
+      findingId: true,
+      diyDoneAt: true,
+      finding: { select: { type: true, evidence: true } },
+    },
   });
   const requests = decisions.filter((d) => isFeeRequest(ACTION_FOR_FINDING[d.finding.type]));
   if (requests.length === 0) return counts;
@@ -56,25 +62,31 @@ export async function backfillFeeRefundWatches(
       counts.alreadyHad += 1;
       continue;
     }
-    if (now.getTime() - sentAt.getTime() > 2 * WATCH_DAYS.fee_refund * DAY_MS) {
-      counts.skippedTooOld += 1;
-      continue;
-    }
-    const day = localDate(sentAt, timezone);
-    const listed = await feeRefundWatchOf(userId, d.findingId, {
-      client,
-      listedBy: day,
-      through: day,
-    });
+    const accountId = text(obj(d.finding.evidence).accountId);
+    const listed = accountId
+      ? await feesAsOf(userId, accountId, localDate(sentAt, timezone), { client })
+      : null;
     if (!listed) {
       counts.skippedNoFees += 1;
       continue;
     }
-    // Only a row that was written is counted (a watch that shares a fee with another request's is not).
-    if (await recordFeeRefundWatch(userId, d.findingId, listed, { client, now: sentAt })) {
-      counts.created += 1;
-    } else {
-      counts.skippedOverlap += 1;
+    try {
+      // Only a row that was written is counted (a watch that shares a fee with another request's is not).
+      const written = await recordFeeRefundWatch(
+        userId,
+        d.findingId,
+        {
+          watch: { kind: "fee_refund", accountId: listed.accountId, feeTxIds: listed.feeTxIds },
+          expectedCents: listed.totalCents,
+        },
+        { client, now: sentAt },
+      );
+      if (written) counts.created += 1;
+      else counts.skippedOverlap += 1;
+    } catch (error) {
+      // Two workers at once: the other one wrote it (the key is unique per person).
+      if ((error as { code?: string })?.code !== "P2002") throw error;
+      counts.alreadyHad += 1;
     }
   }
   return counts;

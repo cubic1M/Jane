@@ -21,7 +21,7 @@ import { addDays, isoDay } from "@/lib/dates";
 import { markDiyDone, recordDecision } from "@/lib/decisions";
 import { savingsLedger } from "@/lib/ledger";
 import { savedToDate } from "@/lib/membership/service";
-import { feeRefundKey, savingsRecord, verifyOutcomes } from "@/lib/outcomes";
+import { feeRefundKey, savingsRecord, statementCoverage, verifyOutcomes } from "@/lib/outcomes";
 import { backfillFeeRefundWatches } from "@/lib/prefill/fee-watch-backfill";
 import { feeRefundWatchOf } from "@/lib/prefill/fee-watch";
 import { verifiedSavings } from "@/lib/savings-proof";
@@ -357,7 +357,6 @@ describe.runIf(url)("prefill 7c", { timeout: 180_000 }, () => {
         created: 1,
         alreadyHad: 0,
         skippedNoFees: 0,
-        skippedTooOld: 0,
         skippedOverlap: 0,
       });
       const row = await refundRow(p);
@@ -419,7 +418,7 @@ describe.runIf(url)("prefill 7c", { timeout: 180_000 }, () => {
           client,
           now: new Date("2026-12-10T20:00:00Z"),
         }),
-      ).toMatchObject({ created: 0, skippedTooOld: 1 });
+      ).toMatchObject({ created: 0, skippedNoFees: 0 });
       expect(await refundRow(old)).toBeNull();
     });
 
@@ -429,9 +428,190 @@ describe.runIf(url)("prefill 7c", { timeout: 180_000 }, () => {
         created: 0,
         alreadyHad: 0,
         skippedNoFees: 0,
-        skippedTooOld: 0,
         skippedOverlap: 0,
       });
+    });
+
+    // A message marked sent Dec 2, the bank's credit on Dec 4, a scan on Dec 5 that rewrote the finding's
+    // evidence, the backfill on Dec 10: the first nightly run after the deploy for someone marked in the last
+    // weeks. The refund that already arrived must still be found and counted, to the cent, once.
+    const afterScan = async (credit: number) => {
+      const p = await feePerson({
+        fees: ["2026-11-10", "2026-11-20"],
+        markSent: false,
+        sentInstant: "2026-12-09T20:00:00Z",
+      });
+      await client.decision.update({
+        where: { id: p.decisionId },
+        data: {
+          diyDoneAt: new Date("2026-12-02T20:00:00Z"),
+          createdAt: new Date("2026-12-02T19:00:00Z"),
+        },
+      });
+      const finding = await client.finding.findUniqueOrThrow({ where: { id: p.findingId } });
+      const evidence = finding.evidence as { transactions: { id: string }[] } & Record<
+        string,
+        unknown
+      >;
+      await p.row("2026-12-04", "OVERDRAFT FEE REFUND", -credit);
+      const credited = await client.transaction.findFirstOrThrow({
+        where: { userId: p.userId, amountCents: -credit },
+      });
+      // The scan of Dec 5: a fee given back whole is gone from the evidence; a part-credited one shows at
+      // its full amount with the credit as a row of its own (what the fee card's evidence keeps).
+      const rewritten =
+        credit === 3400
+          ? { ...evidence, transactions: evidence.transactions.slice(1), totalCents: 3400 }
+          : {
+              ...evidence,
+              transactions: [
+                ...evidence.transactions,
+                {
+                  id: credited.id,
+                  date: "2026-12-04",
+                  amountCents: -credit,
+                  description: "OVERDRAFT FEE REFUND",
+                  category: "BANK_FEES_OVERDRAFT_FEES",
+                },
+              ],
+            };
+      await client.finding.update({
+        where: { id: p.findingId },
+        data: { evidence: rewritten as unknown as Prisma.InputJsonObject },
+      });
+      return p;
+    };
+    it.each([
+      ["a whole credit (the scan dropped the fee)", 3400],
+      ["a part credit (the scan shows the fee at what is left)", 1000],
+    ])("%s: found, counted to the cent, once", async (_name, credit) => {
+      const p = await afterScan(credit);
+      const now = new Date("2026-12-10T20:00:00Z");
+      const first = await backfillFeeRefundWatches(p.userId, { client, now });
+      expect(first).toMatchObject({ created: 1, skippedNoFees: 0 });
+      const row = await refundRow(p);
+      // The fees the request listed THAT DAY: both, at their full amounts.
+      expect(row?.expectedCents).toBe(6800);
+      expect((row?.watch as { feeTxIds: string[] }).feeTxIds).toHaveLength(2);
+      await verifyOutcomes(p.userId, { client, now });
+      await verifyOutcomes(p.userId, { client, now });
+      expect(await refundRow(p)).toMatchObject({ status: "partial", confirmedCents: credit });
+      expect(await savedToDate(p.userId, { client })).toBe(credit);
+      // Run twice: one row.
+      expect(await backfillFeeRefundWatches(p.userId, { client, now })).toMatchObject({
+        created: 0,
+        alreadyHad: 1,
+      });
+      expect(await client.suggestionOutcome.count({ where: { userId: p.userId } })).toBe(1);
+    });
+
+    it("two workers at once write one row, and neither throws", async () => {
+      const p = await afterScan(3400);
+      const now = new Date("2026-12-10T20:00:00Z");
+      const both = await Promise.all([
+        backfillFeeRefundWatches(p.userId, { client, now }),
+        backfillFeeRefundWatches(p.userId, { client, now }),
+      ]);
+      expect(both.reduce((n, c) => n + c.created, 0)).toBe(1);
+      expect(await client.suggestionOutcome.count({ where: { userId: p.userId } })).toBe(1);
+    });
+  });
+
+  describe("held: the sheet says what was saved", () => {
+    it("$68.00 listed, a $34.00 credit, then a second the held run is the first to see: sheet, saved and ledger agree at every step", async () => {
+      const p = await feePerson({ fees: ["2026-11-10", "2026-11-20"] });
+      const figures = async (now: Date) => {
+        const view = await loadView(p.userId, FEES, p.findingId, { client, now });
+        const ledger = await savingsLedger(p.userId, { client, now });
+        const entry = ledger.entries.find((e) => e.key === feeRefundKey(p.findingId));
+        const line = view!.check!.line;
+        return {
+          line,
+          sheet: /In all \$([\d,.]+) of/.exec(line)?.[1] ?? null,
+          saved: await savedToDate(p.userId, { client }),
+          ledgerCents: entry?.cents ?? null,
+          ledgerSaved: ledger.savedCents,
+        };
+      };
+      await p.row("2026-12-04", "OVERDRAFT FEE REFUND", -3400);
+      const first = new Date("2026-12-06T20:00:00Z");
+      await verifyOutcomes(p.userId, { client, now: first });
+      let f = await figures(first);
+      expect(f.sheet).toBe("34.00");
+      expect(f.saved).toBe(3400);
+      expect(f.ledgerCents).toBe(3400);
+      // A second credit; no run sees it before the held run (the app was not opened for months).
+      await p.row("2026-12-20", "OVERDRAFT FEE REFUND", -3400);
+      await p.row("2027-03-09", "CORNER GROCER 44", 900, "FOOD_AND_DRINK_GROCERIES");
+      const held = new Date("2027-03-10T20:00:00Z");
+      await verifyOutcomes(p.userId, { client, now: held });
+      const row = await refundRow(p);
+      expect(row?.heldAt).not.toBeNull();
+      expect(row?.confirmedCents).toBe(6800);
+      // The credits that make the amount are the row's evidence.
+      expect(row?.evidenceTxIds).toHaveLength(2);
+      f = await figures(held);
+      expect(f.sheet).toBe("68.00");
+      expect(f.saved).toBe(6800);
+      expect(f.ledgerCents).toBe(6800);
+      expect(f.line).toContain("In all $68.00 of the $68.00 the message listed.");
+      expect(f.line).toContain("Held on Mar 10, 2027");
+    });
+
+    it("a credit whose amount changed on a re-sync cannot make the line disagree with the saved figure", async () => {
+      const p = await feePerson({ fees: ["2026-11-10", "2026-11-20"] });
+      await p.row("2026-12-04", "OVERDRAFT FEE REFUND", -3400);
+      const now = new Date("2026-12-06T20:00:00Z");
+      await verifyOutcomes(p.userId, { client, now });
+      await client.transaction.updateMany({
+        where: { userId: p.userId, description: "OVERDRAFT FEE REFUND" },
+        data: { amountCents: -1700 },
+      });
+      const view = await loadView(p.userId, FEES, p.findingId, { client, now });
+      // The row says $34.00; the one credit now reads $17.00: the sheet says the row's figure alone.
+      expect(view!.check!.line).toBe("$34.00 came back in all, of the $68.00 the message listed.");
+      expect(await savedToDate(p.userId, { client })).toBe(3400);
+    });
+  });
+
+  describe("the ledger's days are the person's own", () => {
+    it("a row verified at 7pm Pacific Dec 13 reads Dec 13 on /saved, as on the sheet", async () => {
+      const p = await feePerson({ fees: ["2026-11-10", "2026-11-20"] });
+      await p.row("2026-12-04", "OVERDRAFT FEE REFUND", -3400);
+      await verifyOutcomes(p.userId, { client, now: new Date("2026-12-14T03:00:00Z") });
+      const record = await savingsRecord(p.userId, {
+        client,
+        now: new Date("2026-12-14T03:00:00Z"),
+      });
+      expect(record.confirmed[0].verifiedOn).toBe("2026-12-13");
+    });
+  });
+
+  describe("coverage east of UTC is never a day ahead of the bank", () => {
+    it("a person in Tokyo with a bank synced 17:00 UTC Dec 12 reads Dec 12, not Dec 13; Pacific reads the person's day", async () => {
+      for (const [tz, synced, expected] of [
+        ["Asia/Tokyo", "2026-12-12T17:00:00Z", "2026-12-12"],
+        [PACIFIC, "2026-12-13T02:30:00Z", "2026-12-12"],
+      ] as const) {
+        const p = await newPerson();
+        await client.user.update({ where: { id: p.userId }, data: { timezone: tz } });
+        const item = await client.plaidItem.create({
+          data: {
+            userId: p.userId,
+            plaidItemId: `item-${crypto.randomUUID()}`,
+            accessTokenEncrypted: "x",
+            institutionName: "Test Bank",
+            lastSyncedAt: new Date(synced),
+          },
+        });
+        await client.account.update({ where: { id: p.accountId }, data: { itemId: item.id } });
+        const coverage = await statementCoverage(
+          p.userId,
+          { transactions: [] },
+          { client, now: new Date("2026-12-14T12:00:00Z") },
+        );
+        expect(coverage[p.accountId]).toBe(expected);
+      }
     });
   });
 

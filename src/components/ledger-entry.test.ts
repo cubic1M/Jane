@@ -9,6 +9,9 @@ describe("figureOf", () => {
 
   it("a request sent to the bank has no figure until a credit counts", () => {
     expect(figureOf({ cents: 0, yearly: false, state: "done", sent: true })).toBe("Request sent");
+    expect(figureOf({ cents: 0, yearly: false, state: "not_seen", sent: true })).toBe(
+      "Nothing credited",
+    );
     expect(figureOf({ cents: 3_400, yearly: false, state: "verified", sent: false })).toBe(
       "$34.00",
     );

@@ -5,6 +5,7 @@ import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { fill } from "@/lib/prefill/fill";
+import { feeRefundKey } from "@/lib/outcomes";
 import { loadBankContext } from "@/lib/prefill/load/bank";
 import { loadMerchantContext } from "@/lib/prefill/load/merchant";
 import type { Loaded } from "@/lib/prefill/load/shared";
@@ -124,6 +125,19 @@ export function accountDetails(
   };
 }
 
+// Whether a message to the bank about this finding has been marked sent (its watch row exists).
+async function sentRequest(
+  userId: string,
+  findingId: string,
+  client: PrismaClient,
+): Promise<boolean> {
+  return (
+    (await scopedFor(userId, client).suggestionOutcomes.count({
+      where: { suggestionKey: feeRefundKey(findingId) },
+    })) > 0
+  );
+}
+
 export async function loadSheet(
   userId: string,
   entryId: string,
@@ -156,7 +170,12 @@ export async function loadSheet(
     const found =
       entry.about === "merchant"
         ? await loadMerchantContext(finding, { client })
-        : await loadBankContext(userId, finding, { client });
+        : await loadBankContext(userId, finding, {
+            client,
+            // A message already sent keeps the fees it listed: once the bank credits them the sheet must
+            // still open (and say what came back), not shrink or vanish with each credit.
+            live: !(await sentRequest(userId, finding.id, client)),
+          });
     if (!found) return null;
     loaded = found;
   }

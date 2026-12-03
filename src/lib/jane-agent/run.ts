@@ -145,10 +145,7 @@ async function runJaneAgentWork(
         // day it was marked); the count goes to the ops log.
         await safely("Fee refund watches", async () => {
           const counts = await backfillFeeRefundWatches(userId, { client, now });
-          if (
-            counts.created + counts.skippedNoFees + counts.skippedTooOld + counts.skippedOverlap >
-            0
-          ) {
+          if (counts.created > 0) {
             log.info("Fee refund watches backfilled", { userId, ...counts });
           }
         });

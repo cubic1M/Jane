@@ -27,6 +27,9 @@ describe("what a decided row says", () => {
       "No charge from Planet Fitness since Nov 6, 2026. Checked on Dec 13, 2026: Last charged $24.99 on Nov 5, nothing since, though the next was due Dec 5.",
     );
   });
+  it("says as of when it is true: a charge after the row was decided is shown nowhere until the next check", () => {
+    expect(decidedLine(base, { ...direct, today: "2026-12-14" })).toMatch(/ As of Dec 14, 2026\.$/);
+  });
   it("held: still none, on the held day", () => {
     expect(decidedLine({ ...base, heldOn: "2027-03-12" }, direct)).toContain(
       "Still none on Mar 12, 2027.",

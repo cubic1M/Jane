@@ -101,9 +101,16 @@ export function refundLine(
       const held = decided.heldOn
         ? ` Held on ${day(decided.heldOn)}: the credit was still there.`
         : "";
-      // The total is the sum of the credits listed (one source), so a corrected amount never disagrees.
+      // The ROW's figure is the total (it is what was saved, and the held run writes its credits with it).
+      // The credits are listed only when they add up to it; otherwise the sheet says the total alone, so a
+      // credit whose amount changed on a re-sync can never make the line and the saved figure disagree.
+      const total = decided.confirmedCents ?? 0;
       const listed = credits.reduce((sum, c) => sum + c.cents, 0);
-      return `${creditsSentence(credits, credits.length > 0 ? listed : (decided.confirmedCents ?? 0), expectedCents)}${held}`;
+      const said =
+        credits.length > 0 && listed === total
+          ? creditsSentence(credits, total, expectedCents)
+          : `${formatCents(total)} came back in all, of the ${formatCents(expectedCents)} the message listed.`;
+      return `${said}${held}`;
     }
   }
   // An open row: described from the live transactions, as of the person's day and the statements' reach.

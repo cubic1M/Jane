@@ -71,6 +71,27 @@ describe("the pairing of the explain input's rows with the evidence's", () => {
     ]);
   });
 
+  it("with the account's own transactions: a fee given back since is not listed, a part credit lists the rest, a fee the account no longer has is dropped", () => {
+    // "a" owes $34.00 in the evidence; the account says it owes 0 (credited since), "b" is not on the account.
+    const live = new Map([["a", 0]]);
+    expect(openFeeLines({ transactions }, prepared(transactions), live)).toEqual([]);
+    expect(
+      openFeeLines(
+        { transactions },
+        prepared(transactions),
+        new Map([
+          ["a", 2400],
+          ["b", 3400],
+        ]),
+      ),
+    ).toEqual([
+      { date: "2026-10-09", cents: 2400, label: "overdraft fee", txId: "a" },
+      { date: "2026-10-21", cents: 3400, label: "late fee", txId: "b" },
+    ]);
+    // With no live read, the evidence is the answer, as before.
+    expect(openFeeLines({ transactions }, prepared(transactions), null)).toHaveLength(2);
+  });
+
   it("gives nothing, so the old kit stays, when a row cannot be read or the lists do not pair", () => {
     const withNull = [...transactions, null];
     expect(openFeeLines({ transactions: withNull }, prepared(withNull))).toBeNull();
