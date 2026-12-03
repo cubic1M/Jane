@@ -149,8 +149,8 @@ async function readTxs(userId: string, doneOn: string, client: PrismaClient): Pr
 }
 
 // The done line's second sentence for a price rise (bill_drops) or a refund request (refund), or null
-// when the finding's own row holds a different kind of watch (a trial finding marked done before this
-// existed holds a stopped-charge watch: nothing is said rather than a line about the wrong thing).
+// when the finding's own row holds no such watch (a trial finding marked done before this existed has no
+// watch at all: watchOfFinding gives a trial none, its evidence has no frequency; nothing is said).
 export async function payeeCheck(
   userId: string,
   findingId: string,

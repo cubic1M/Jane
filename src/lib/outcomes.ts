@@ -327,8 +327,8 @@ export async function recordFindingDone(
   if (!finding) return;
   const key = `${FINDING_OUTCOME_PREFIX}${findingId}`;
   if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return;
-  // A trial that turned into a charge is asked back as a refund, so it is watched for the credit (not for
-  // the charge to stop, which is what watchOfFinding gives it for a cancelled trial).
+  // A trial that turned into a charge is asked back as a refund, so it is watched for the credit.
+  // (watchOfFinding gives a trial no watch: its evidence has no frequency.)
   const watch =
     finding.type === "trial_conversion"
       ? (trialRefundWatch(finding.evidence) ?? watchOfFinding(finding.type, finding.evidence))

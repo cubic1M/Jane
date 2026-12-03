@@ -4,9 +4,12 @@ import {
   afterCancel,
   doubleCharge,
   priceRise,
+  priceRiseTwice,
   trialCharge,
 } from "@/lib/prefill/__fixtures__/k-findings";
-import { refundContext } from "@/lib/prefill/load/merchant";
+import { priceRoseOn, refundContext } from "@/lib/prefill/load/merchant";
+import { priceRiseContext, noor } from "@/lib/prefill/__fixtures__/people";
+import { fill } from "@/lib/prefill/fill";
 import type { Entry } from "@/lib/prefill/types";
 
 // The refund request's loader paths (K2), from the detector's own findings for seeded people: the charges
@@ -75,5 +78,48 @@ describe("a refund request's charges, from the detector's own output", () => {
     );
     for (const p of ["charges.lines", "charges.total", "charges.why"])
       expect(paths.has(p)).toBe(true);
+  });
+});
+
+// The day the price rose: the FIRST charge at the new price, by the same rule that found the rise.
+describe("the day a price rose, from the detector's own output", () => {
+  const dates = (evidence: unknown) =>
+    (evidence as { charges: { date: string }[] }).charges.map((c) => c.date);
+
+  it("one charge at the new price: that charge's day (unchanged)", () => {
+    const found = priceRise();
+    expect(priceRoseOn(found.evidence.charges)).toBe(dates(found.evidence).at(-1));
+  });
+
+  it("two charges at the new price: the THIRD charge's day, not the fourth's", () => {
+    const found = priceRiseTwice();
+    const days = dates(found.evidence);
+    expect(found.type).toBe("price_increase");
+    expect(found.evidence.priorAverageCents).toBe(1_549);
+    expect(found.evidence.lastAmountCents).toBe(1_799);
+    // $15.49 x3 then $17.99 x2: the rise began on the fourth of five charges.
+    expect(priceRoseOn(found.evidence.charges)).toBe(days[3]);
+    expect(priceRoseOn(found.evidence.charges)).not.toBe(days[4]);
+  });
+
+  it("no dated charges, or one without a day or an amount: no day is offered, never the last one as a stand-in", () => {
+    expect(priceRoseOn([])).toBeNull();
+    expect(priceRoseOn(undefined)).toBeNull();
+    const found = priceRiseTwice();
+    const charges = found.evidence.charges as Record<string, unknown>[];
+    expect(priceRoseOn([...charges.slice(0, -1), { ...charges.at(-1), date: "soon" }])).toBeNull();
+    expect(
+      priceRoseOn([...charges.slice(0, -1), { ...charges.at(-1), amountCents: null }]),
+    ).toBeNull();
+  });
+
+  it("with no day, the email has no 'first charge at the new price' sentence, and the prices stay", () => {
+    const { "price.rose_on": _dropped, ...without } = priceRiseContext;
+    const sheet = fill(entryById("fight-price-increase") as Entry, noor({ context: without }));
+    expect(sheet.text).not.toMatch(/first charge at the new price/i);
+    expect(sheet.text).toContain("The price went up from $15.49 to $17.99.");
+    // And with it, the sentence is there.
+    const full = fill(entryById("fight-price-increase") as Entry, noor());
+    expect(full.text).toContain("The first charge at the new price was Nov 3, 2026.");
   });
 });

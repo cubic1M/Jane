@@ -9,6 +9,7 @@ import {
   afterCancel,
   doubleCharge,
   priceRise,
+  priceRiseTwice,
   trialCharge,
 } from "@/lib/prefill/__fixtures__/k-findings";
 import { normalizeMerchant } from "@/data-sources/merchant";
@@ -123,6 +124,29 @@ describe.runIf(url)("the price-rise and refund loaders", { timeout: 120_000 }, (
       source: "bank",
     });
     expect(loaded.aboutName).toBe(COMPANY);
+  });
+
+  it("two charges at the new price: the sheet's day is the first of them (and the prices are the card's own)", async () => {
+    const found = renamed(priceRiseTwice());
+    const loaded = await loadMerchantContext(
+      { type: found.type, evidence: found.evidence },
+      { client },
+    );
+    const days = (found.evidence.charges as { date: string }[]).map((c) => c.date);
+    expect(loaded.context["price.rose_on"]).toEqual({ value: days[3], source: "bank" });
+    expect(loaded.context["price.before"]).toEqual({ value: 1_549, source: "bank" });
+    expect(loaded.context["price.now"]).toEqual({ value: 1_799, source: "bank" });
+  });
+
+  it("a stream known only by its averages (no dated charges): no day, and the message has no such sentence", async () => {
+    const found = renamed(priceRise());
+    const averagesOnly = { ...found.evidence, charges: [] };
+    const loaded = await loadMerchantContext(
+      { type: found.type, evidence: averagesOnly },
+      { client },
+    );
+    expect(loaded.context).not.toHaveProperty("price.rose_on");
+    expect(loaded.context["price.before"]).toEqual({ value: 1_549, source: "bank" });
   });
 
   it("the refund's total is the card's own figure for each kind", async () => {

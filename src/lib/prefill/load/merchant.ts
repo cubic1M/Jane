@@ -1,6 +1,7 @@
 import { APP_STORE_STEPS, CANCEL_METHODS } from "@/config/cancel-methods";
 import { dayLabel } from "@/lib/day-label";
 import { normalizeMerchant } from "@/data-sources/merchant";
+import { priceRunStart } from "@/detection/rules/price-increase";
 import type { ActionType, PrismaClient } from "@/generated/prisma/client";
 import { prepareExplainInput } from "@/lib/explain-input";
 import { draftPayload } from "@/lib/drafts";
@@ -141,6 +142,19 @@ const REFUND_LABEL = {
   trial_conversion: "the charge after the trial",
 } as const;
 
+// The first day of the run of charges at the latest price, from the finding's evidence charges (in the
+// order the rule saw them). Null unless every charge has a day and a whole-cent amount.
+export function priceRoseOn(raw: unknown): string | null {
+  const charges = list(raw).map(obj);
+  if (charges.length === 0) return null;
+  const dated = charges.map((c) => ({ date: c.date, cents: wholeCents(c.amountCents) }));
+  if (dated.some((c) => typeof c.date !== "string" || !ISO_DAY.test(c.date) || c.cents === null)) {
+    return null;
+  }
+  const start = priceRunStart(dated.map((c) => c.cents as number));
+  return start === null ? null : (dated[start].date as string);
+}
+
 export function refundContext(finding: FindingRow): Context {
   const type = finding.type;
   if (
@@ -228,7 +242,12 @@ export async function loadMerchantContext(
     const before = wholeCents(evidence.priorAverageCents);
     if (before !== null && before > 0) context["price.before"] = { value: before, source: "bank" };
     if (cents !== null && cents > 0) context["price.now"] = { value: cents, source: "bank" };
-    if (last) context["price.rose_on"] = { value: last, source: "bank" };
+    // The day of the FIRST charge at the new price (the run of charges near the latest one, by the rule
+    // that found the rise), never the last charge's day: the finding stands while a few charges have come
+    // at the new price. With no dated charges to tell (a stream known only by its averages) it is left
+    // out, and the sentence that needs it with it.
+    const roseOn = priceRoseOn(evidence.charges);
+    if (roseOn) context["price.rose_on"] = { value: roseOn, source: "bank" };
   }
   // A refund request (K2): the charges asked back, their total and why they look wrong.
   Object.assign(context, refundContext(finding));

@@ -22,6 +22,13 @@ export const priceRise = (): Candidate =>
     }),
   });
 
+// Netflix went up from $15.49 to $17.99 and has charged the new price TWICE: the rise is still a rise, and
+// it began on the fourth charge, not the fifth.
+export const priceRiseTwice = (): Candidate =>
+  of("price_increase", {
+    transactions: monthly(5, [1549, 1549, 1549, 1799, 1799], { ...NETFLIX, accountId: CARD.id }),
+  });
+
 const GADGET = {
   accountId: CARD.id,
   amountCents: 4_999,

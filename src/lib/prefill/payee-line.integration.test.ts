@@ -1,6 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaClient, type Prisma } from "@/generated/prisma/client";
+import { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -235,16 +235,12 @@ describe.runIf(url)("the price-rise and refund sheets' done line", { timeout: 18
       expect(await lineOf(p, K2, now)).toMatch(/^\$12\.99 came back from Streamflix/);
     });
 
-    it("a trial marked done before this (a stopped-charge watch on its row) gets no line rather than a wrong one", async () => {
+    it("a trial marked done before this (its row has no watch: watchOfFinding gives a trial none) gets no line, not a wrong one", async () => {
       const p = await person(trialCharge(), DONE);
       await client.suggestionOutcome.updateMany({
         where: { userId: p.userId, suggestionKey: `finding:${p.findingId}` },
-        data: {
-          watch: {
-            kind: "charge_stops",
-            payees: [{ description: "STREAMFLIX TRIAL", amountCents: 1299, perYear: 12 }],
-          },
-        },
+        // As a trial marked done before this was recorded: no watch, nothing to check.
+        data: { watch: Prisma.DbNull, status: "unverifiable" },
       });
       const view = await loadView(p.userId, K2, p.findingId, { client, now: new Date(DONE) });
       expect(view?.check).toBeNull();
