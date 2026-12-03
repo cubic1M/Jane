@@ -626,10 +626,27 @@ export function feeRefundCredits(
 export type ChargeFact =
   | { state: "charged"; tx: OutcomeTx }
   // The next charge was due on `due`.
-  | { state: "none_since"; due: string; last: OutcomeTx }
+  // `smaller`: a charge from the payee after the day acted that is under SAME_CHARGE_SHARE of the usual
+  // amount (it does not count as the charge coming back, but the sheet says it is there); `usualCents` is
+  // the usual amount.
+  | {
+      state: "none_since";
+      due: string;
+      last: OutcomeTx;
+      smaller: OutcomeTx | null;
+      usualCents: number;
+    }
   // `readyOn` is the first statement day that can show it; `coveredTo` is how far the account's
   // statements reach now.
-  | { state: "too_early"; due: string; readyOn: string; coveredTo: string | null; last: OutcomeTx }
+  | {
+      state: "too_early";
+      due: string;
+      readyOn: string;
+      coveredTo: string | null;
+      last: OutcomeTx;
+      smaller: OutcomeTx | null;
+      usualCents: number;
+    }
   // Nothing before the day acted to count from.
   | { state: "no_history" };
 
@@ -653,6 +670,7 @@ export function chargeFacts(
     );
     if (came) return { state: "charged", tx: came };
     const due = addDays(last.date, Math.round(365 / p.perYear));
+    const smaller = history.find((t) => t.date > startedOn) ?? null;
     if (reach(last.accountId) <= addDays(due, STOP_GRACE_DAYS)) {
       return {
         state: "too_early",
@@ -660,9 +678,11 @@ export function chargeFacts(
         readyOn: addDays(due, STOP_GRACE_DAYS + 1),
         coveredTo: (last.accountId && coveredThrough?.[last.accountId]) || null,
         last,
+        smaller,
+        usualCents: p.amountCents,
       };
     }
-    return { state: "none_since", due, last };
+    return { state: "none_since", due, last, smaller, usualCents: p.amountCents };
   });
 }
 

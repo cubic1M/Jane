@@ -28,6 +28,8 @@ export type LedgerEntry = {
   // Verified or Held: what the transactions show; otherwise Jane's estimate.
   cents: number;
   yearly: boolean;
+  // A request sent to the bank that no credit has counted for yet: shown as sent, with no figure.
+  sent?: boolean;
   // How sure Jane was when it found it (null for Jane's own work, already done).
   confidencePercent: number | null;
   // How sure the check is that the transactions show it.
@@ -69,6 +71,8 @@ const RECEIPT_RULE: Record<Receipt["kind"], string> = {
   switched: "Verified when the new company's first bill comes in.",
   cancelled: verifyRule({ kind: "charge_stops", payees: [] }),
 };
+
+const isRequest = (key: string) => key.endsWith(FEE_REFUND_SUFFIX);
 
 const orderOf: Record<LedgerState, number> = {
   held: 0,
@@ -161,7 +165,10 @@ export async function savingsLedger(userId: string, options: Options = {}): Prom
       by: "you",
       title: o.title,
       state: o.state,
-      cents: counted ? (o.confirmedCents ?? 0) : o.expectedCents,
+      // A request sent to the bank adds no amount to anything until a credit counts: no figure, so no
+      // total (Estimates, Done) grows by what the message asked for.
+      cents: counted ? (o.confirmedCents ?? 0) : isRequest(o.key) ? 0 : o.expectedCents,
+      sent: !counted && isRequest(o.key),
       yearly: o.yearly,
       confidencePercent: o.confidencePercent || null,
       verifiedPercent: o.verifiedPercent,

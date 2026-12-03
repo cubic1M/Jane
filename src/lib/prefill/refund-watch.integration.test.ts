@@ -170,7 +170,12 @@ describe.runIf(url)("the fee refund watch", { timeout: 180_000 }, () => {
     const ledger = await savingsLedger(p.userId, { client });
     expect(ledger.savedCents).toBe(p.before.ledger.savedCents);
     expect(ledger.heldCents).toBe(p.before.ledger.heldCents);
-    expect(ledger.doneCents).toBe(p.before.ledger.doneCents + TOTAL);
+    // A request sent adds no amount to any total: no figure, listed as sent.
+    expect(ledger.doneCents).toBe(p.before.ledger.doneCents);
+    expect(ledger.entries.find((e) => e.key === feeRefundKey(p.findingId))).toMatchObject({
+      cents: 0,
+      sent: true,
+    });
     // The nightly check with no credit changes nothing.
     await verifyOutcomes(p.userId, { client, now: new Date("2026-12-05T20:00:00Z") });
     expect((await refundRow(p))?.status).toBe("open");
@@ -317,8 +322,8 @@ describe.runIf(url)("the fee refund watch", { timeout: 180_000 }, () => {
       client,
       now: new Date("2027-03-10T20:00:00Z"),
     });
-    expect(view?.check?.line).toMatch(
-      /^The \$34\.00 counted earlier is no longer in your statements/,
+    expect(view?.check?.line).toBe(
+      "The credit is no longer in your statements: they show $0.00 set against these fees, where $34.00 was counted. It stopped counting on Mar 10, 2027.",
     );
   });
 
@@ -337,7 +342,7 @@ describe.runIf(url)("the fee refund watch", { timeout: 180_000 }, () => {
     const now = new Date("2027-03-12T20:00:00Z");
     const view = await loadView(p.userId, ENTRY, p.findingId, { client, now });
     expect(view?.check?.line).toBe(
-      "$34.00 came back on Dec 4, 2026, set against the overdraft fee of $34.00 from Oct 29, 2026. In all $34.00 of the $102.00 the message listed.",
+      "$34.00 came back on Dec 4, 2026, set against the overdraft fee of $34.00 from Oct 29, 2026. In all $34.00 of the $102.00 the message listed. Held on Mar 10, 2027: the credit was still there.",
     );
     expect(await savedToDate(p.userId, { client })).toBe(p.before.saved + 3400);
   });

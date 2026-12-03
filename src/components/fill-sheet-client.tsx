@@ -344,23 +344,36 @@ export function FillSheetClient({ initial }: { initial: SheetView }) {
 
       {view.decisionId &&
         (doneOn || doneNow ? (
-          <p role="status" className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
-            {doneOn
-              ? `You marked this ${view.doneWord} on ${dayLabel(doneOn, { year: true })}.`
-              : `You marked this ${view.doneWord}.`}
-            {/* Marked done: a kindness. Marked sent: only the fact (nothing is counted, nothing promised). */}
-            {view.doneWord === "done" && !initial.check && " Nice work."}
-            {/* What the person's own transactions say since, as a fact, and the rule that decides it. */}
+          <div role="status" className="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
+            <p>
+              {doneOn
+                ? `You marked this ${view.doneWord} on ${dayLabel(doneOn, { year: true })}.`
+                : `You marked this ${view.doneWord}.`}
+              {/* Marked done: a kindness. Marked sent: only the fact (nothing is counted, nothing promised). */}
+              {view.doneWord === "done" && !initial.check && " Nice work."}
+              {/* What the person's own transactions say since, as a fact. */}
+              {initial.check && (
+                <>
+                  {" "}
+                  <span data-check-line>{initial.check.line}</span>
+                </>
+              )}
+            </p>
+            {/* The rule: one short sentence, the rest behind "How Jane checks". */}
             {initial.check && (
               <>
-                {" "}
-                <span data-check-line>{initial.check.line}</span>
-                <span className="mt-1 block text-xs text-zinc-500" data-check-rule>
-                  {initial.check.rule}
-                </span>
+                <p className="mt-1 text-xs text-zinc-500" data-check-rule-short>
+                  {initial.check.short}
+                </p>
+                <details className="mt-1 text-xs text-zinc-500">
+                  <summary className="cursor-pointer">How Jane checks</summary>
+                  <p className="mt-1" data-check-rule>
+                    {initial.check.rule}
+                  </p>
+                </details>
               </>
             )}
-          </p>
+          </div>
         ) : (
           <div data-no-print className="flex flex-col gap-2">
             {doneState === "error" && (

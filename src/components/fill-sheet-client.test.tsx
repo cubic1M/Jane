@@ -124,6 +124,7 @@ describe("the fill sheet", () => {
   it("says what the transactions show since it was marked done, as a fact with its rule", () => {
     const check = {
       line: "No charge from Streamflix since Nov 30, 2026.",
+      short: "Only a charge after Nov 30, 2026 counts.",
       rule: "Jane counts a charge as coming back when it is dated after Nov 30, 2026.",
     };
     const l = loaded(cancelSubscriptionEmail, priya());
@@ -134,7 +135,9 @@ describe("the fill sheet", () => {
     );
     expect(html).toContain("You marked this done on Nov 30, 2026.");
     expect(html).toContain("No charge from Streamflix since Nov 30, 2026.");
-    expect(html).toContain("data-check-rule");
+    expect(html).toContain("data-check-rule-short");
+    expect(html).toContain("How Jane checks");
+    expect(html).toContain('data-check-rule="true"');
     // With a fact to show, no congratulations beside it.
     expect(html).not.toContain("Nice work");
   });

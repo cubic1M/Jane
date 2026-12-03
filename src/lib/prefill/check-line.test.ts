@@ -55,7 +55,11 @@ const later = (day: string, cents = 1549): OutcomeTx => ({
 });
 const line = (
   facts: ReturnType<typeof chargeFacts>,
-  over: { who?: string | null; via?: "apple" | "google" | "direct" } = {},
+  over: {
+    who?: string | null;
+    via?: "apple" | "google" | "direct";
+    descriptor?: string | null;
+  } = {},
 ) => cancelLine(facts, { doneOn: DONE, who: "Netflix", via: "direct", ...over });
 const about = (asOf: string, coveredThrough: Coverage) => ({
   startedOn: DONE,
@@ -121,14 +125,48 @@ describe("what the done line says, day by day", () => {
     expect(line(facts)).toMatch(/bills about once a year; the next charge is due about/);
   });
 
-  it("billed through an app store: the same facts under the store's name, and a hedge", () => {
+  it("billed through an app store: the facts are for ONE line, named as the statement shows it, hedged", () => {
     const asOf = add(READY, 5);
     const facts = chargeFacts(watch, about(asOf, covered(asOf)), [...history, later(DUE)]);
-    const said = line(facts, { via: "apple" });
-    expect(said).toMatch(/^Apple charged \$15\.49 again on/);
-    expect(said).toContain("bills several things on one line");
+    const said = line(facts, { via: "apple", descriptor: "APPLE.COM/BILL" });
+    expect(said).toMatch(
+      /^A charge of \$15\.49 came on [A-Z][a-z]{2} \d{1,2}, \d{4} on the line your statement shows as “APPLE\.COM\/BILL”\./,
+    );
+    expect(said).toContain("That line bills several things, so it may not be this subscription.");
+    // Never "Apple" as a whole.
+    expect(said).not.toMatch(/Apple charged|from Apple/);
     const none = chargeFacts(watch, about(add(READY, 1), covered(add(READY, 1))), history);
-    expect(line(none, { via: "google" })).toMatch(/^No charge from Google since/);
+    expect(line(none, { via: "google", descriptor: "GOOGLE *Peacock" })).toMatch(
+      /^No charge since [A-Z][a-z]{2} \d{1,2}, \d{4} on the line your statement shows as “GOOGLE \*Peacock”\. That line bills several things/,
+    );
+    const early = chargeFacts(watch, about(add(DUE, 2), covered(add(DUE, 2))), history);
+    expect(line(early, { via: "apple", descriptor: "ITUNES.COM/BILL" })).toMatch(
+      /^Too early to tell\. The next charge on the line your statement shows as “ITUNES\.COM\/BILL” was due about/,
+    );
+  });
+
+  it("a charge under the 50% rule is said to be there, not hidden: 'well under the usual'", () => {
+    const asOf = add(READY, 5);
+    const small = later(add(DONE, 3), 200);
+    const none = chargeFacts(watch, about(asOf, covered(asOf)), [...history, small]);
+    expect(none[0].state).toBe("none_since");
+    expect(line(none)).toMatch(
+      /^No charge of the usual size from Netflix since [A-Z][a-z]{2} \d{1,2}, \d{4}\. Netflix charged \$2\.00 on [A-Z][a-z]{2} \d{1,2}, \d{4}, well under the usual \$15\.49\.$/,
+    );
+    // On an app-store line the same: never "No charge since" followed by a charge.
+    const store = line(none, { via: "apple", descriptor: "APPLE.COM/BILL" });
+    expect(store).toMatch(/^No charge of the usual size since /);
+    expect(store).toContain("well under the usual $15.49.");
+    // Too early, with the small charge in: said too.
+    const early = chargeFacts(watch, about(add(DUE, 2), covered(add(DUE, 2))), [...history, small]);
+    expect(line(early)).toContain("well under the usual $15.49.");
+  });
+
+  it("a line with no small charge keeps the plain words", () => {
+    const asOf = add(READY, 5);
+    expect(line(chargeFacts(watch, about(asOf, covered(asOf)), history))).toMatch(
+      /^No charge from Netflix since/,
+    );
   });
 
   it("with nothing before the done day to count from, it says it cannot compare", () => {
