@@ -71,15 +71,20 @@ describe("1. a bills total is the rows /bills lists for the same days, and says 
     const through = said.billsThrough;
     const mine = onBills.filter((b) => b.accountId === "chk" && b.date <= through);
     const all = onBills.filter((b) => b.date <= through);
-    expect(said.billsFromThisAccount).toEqual({
+    // The plain figure is the Bills page's (every account); one account's has its name and day.
+    expect(said.bills).toMatchObject({
+      from: "every account",
+      count: all.length,
+      total: money(sum(all)),
+    });
+    expect(said.billsFromThisAccount).toMatchObject({
       account: checking.accountName,
       count: mine.length,
       total: money(sum(mine)),
     });
-    expect(said.billsFromEveryAccount).toEqual({ count: all.length, total: money(sum(all)) });
     // The card's bills are on /bills and not in checking's: the two figures differ by them.
     expect(sum(all)).toBeGreaterThan(sum(mine));
-    expect(said.billsNote).toContain(`${money(sum(mine))} in bills from`);
+    expect(said.billsNote).toContain(`${money(sum(mine))}, is said only as "from `);
     expect(said.billsNote).toContain(`${money(sum(all))} in bills through`);
     // The days are said as the pages say them.
     expect(said.billsNote).not.toMatch(/\d{4}-\d{2}-\d{2}/);
@@ -97,9 +102,14 @@ describe("1. a bills total is the rows /bills lists for the same days, and says 
         expect(said.billsThrough, id).toBe(through);
         const mine = onBills.filter((b) => b.accountId === f.accountId && b.date <= through);
         const all = onBills.filter((b) => b.date <= through);
-        expect(said.billsFromThisAccount.total, id).toBe(money(sum(mine)));
-        expect(said.billsFromEveryAccount.total, id).toBe(money(sum(all)));
-        expect(said.billsBeforeThen.length, id).toBe(mine.length);
+        expect(said.bills.total, id).toBe(money(sum(all)));
+        expect(said.bills.rows.length, id).toBe(all.length);
+        // One account's own figure is there only when it differs from the page's.
+        if (sum(mine) === sum(all) && mine.length === all.length) {
+          expect(said.billsFromThisAccount, id).toBeUndefined();
+        } else {
+          expect(said.billsFromThisAccount?.total, id).toBe(money(sum(mine)));
+        }
         checked += 1;
       }
     }

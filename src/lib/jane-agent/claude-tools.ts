@@ -1227,6 +1227,7 @@ async function runChatToolWork(
       // The bills a person can open on /bills (one month, a monthly bill once), for the same days.
       const monthBills = billsNextMonth(input);
       const monthEnd = monthAheadEnd(input.asOf);
+      const accountNames = new Map(input.accounts.map((a) => [a.id, a.name]));
       if (forecasts.length === 0) {
         return out({ note: "No checking account is linked, so there's no forecast." });
       }
@@ -1252,7 +1253,7 @@ async function runChatToolWork(
                 lowestPoint: money(f.lowest.balanceCents),
                 lowestOn: f.lowest.date,
                 goesNegative: f.lowest.balanceCents < 0,
-                ...billsThrough(f, monthBills, monthEnd, money),
+                ...billsThrough(f, monthBills, monthEnd, money, accountNames),
                 depositsBeforeThen: f.income
                   .filter((i) => i.date <= f.lowest.date)
                   .map((i) => ({ from: i.merchant, on: i.date, amount: money(i.amountCents) })),

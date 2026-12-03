@@ -3,7 +3,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/detection/input", () => ({
-  loadDetectionInput: vi.fn(async () => ({ asOf: "2026-10-18" })),
+  loadDetectionInput: vi.fn(async () => ({ asOf: "2026-10-18", accounts: [] })),
 }));
 vi.mock("@/detection/forecast", () => ({
   forecastAccounts: vi.fn(),
