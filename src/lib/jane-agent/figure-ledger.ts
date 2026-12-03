@@ -56,7 +56,9 @@ type FigureProblemKind =
   | "rate_no_date"
   | "return_claim"
   | "directive"
-  | "promised_outcome";
+  | "promised_outcome"
+  | "bills_total_unlabelled"
+  | "bills_total_no_day";
 
 export type FigureProblem = { kind: FigureProblemKind; said: string; why: string };
 
@@ -230,6 +232,10 @@ const centsOf = (written: string) => Math.round(Number(written.replaceAll(",", "
 export class FigureLedger {
   private readonly facts: Fact[] = [];
   private readonly calculations = new Calculations();
+  // The bills totals a balance_forecast result carries (./bills-through.ts): every account's, which
+  // is the Bills page's, and one account's own, when it differs.
+  private readonly everyAccountBills = new Set<number>();
+  private readonly accountBills: { cents: number; account: string }[] = [];
   // A real account (not the demo's advice mode): its answers also pass the real-account claims.
   constructor(private readonly options: { realAccount?: boolean } = {}) {
     // The day the savings rates were set (src/config/cash.ts) is a date an answer may say.
@@ -410,6 +416,7 @@ export class FigureLedger {
     }
     if (value && typeof value === "object") {
       const object = value as Record<string, unknown>;
+      this.noteBillsTotals(object);
       const own = NAME_KEYS.flatMap((k) => {
         const name = object[k];
         return typeof name === "string" && isAName(name) ? [name] : [];
@@ -748,6 +755,7 @@ export class FigureLedger {
       problems.push({ kind: "estimate_not_labelled", ...p });
     }
     problems.push(...this.rateProblems(answer));
+    problems.push(...this.billsTotalProblems(answer));
     if (this.options.realAccount) {
       for (const claim of realAccountClaims(answer)) {
         problems.push({
@@ -764,6 +772,77 @@ export class FigureLedger {
           said: claim.sentence,
           why: `"${claim.sentence}" ${claim.why}: no result is certain. Say what it usually does or what it costs ("paying the card first usually saves more than savings earn"), never "sure", "certain", "risk-free" or "can't lose"`,
         });
+      }
+    }
+    return problems;
+  }
+
+  // A forecast result's bills totals, kept apart: the plain `bills` total (every account, the Bills
+  // page's) and `billsFromThisAccount` (one account's, with its name).
+  private noteBillsTotals(object: Record<string, unknown>): void {
+    const cents = (v: unknown) =>
+      v && typeof v === "object" && typeof (v as { total?: unknown }).total === "string"
+        ? centsOf(String((v as { total: string }).total).replace(/[^\d.]/g, ""))
+        : null;
+    const every = cents(object.bills);
+    if (every !== null) this.everyAccountBills.add(every);
+    const mine = object.billsFromThisAccount as { account?: unknown } | undefined;
+    const own = cents(mine);
+    if (own !== null && typeof mine?.account === "string") {
+      this.accountBills.push({ cents: own, account: mine.account });
+    }
+  }
+
+  // A bills total said bare: "bills" beside a figure that is one account's total with no account's
+  // name in the sentence, or either total with no day. A person reads it against the Bills page, so
+  // the plain figure is that page's (every account, with its day) and one account's is said as that
+  // account's. Only the exact figure is read (a rounded "about $540" is not): an unreadable sentence
+  // passes, and a figure the two totals share (one account) needs no label.
+  private billsTotalProblems(answer: string): FigureProblem[] {
+    const problems: FigureProblem[] = [];
+    if (this.everyAccountBills.size === 0 && this.accountBills.length === 0) return problems;
+    const day = new RegExp(
+      `\\b${MONTH_WORD}\\.? \\d{1,2}\\b|\\b(?:today|tomorrow|tonight)\\b`,
+      "i",
+    );
+    for (const sentence of sentencesOf(answer)) {
+      if (!/\bbills?\b/i.test(sentence)) continue;
+      for (const m of sentence.matchAll(MONEY)) {
+        if (!m[1].includes(".")) continue;
+        const cents = centsOf(m[1]);
+        const said = m[0].trim();
+        const own = this.accountBills.filter((a) => a.cents === cents);
+        if (this.everyAccountBills.has(cents)) {
+          if (!day.test(sentence)) {
+            problems.push({
+              kind: "bills_total_no_day",
+              said,
+              why: `${said} is the Bills page's total for every account: say it with its day ("${said} in bills through Dec 14")`,
+            });
+          }
+        } else if (own.length > 0) {
+          // The name must be in the clause that says the figure: "Your checking holds $38.20, with
+          // $539.00 in bills" names the account of the balance, not of the bills.
+          const clauseText = clauseAt(sentence, m.index ?? 0);
+          const clause = clauseText.toLowerCase();
+          // "From checking, $X in bills ...": a lead-in that says where they are paid from counts.
+          const lead = sentence
+            .slice(0, Math.max(0, sentence.indexOf(clauseText)))
+            .split(/[,;:]\s*/)
+            .filter(Boolean)
+            .at(-1);
+          const leadIn = lead && /^\s*(?:from|out of|at)\b/i.test(lead) ? lead.toLowerCase() : "";
+          const named = own.some(
+            (a) => namesAccount(clause, a.account) || (leadIn && namesAccount(leadIn, a.account)),
+          );
+          if (!named || !day.test(sentence)) {
+            problems.push({
+              kind: "bills_total_unlabelled",
+              said,
+              why: `${said} is only ${own[0].account}'s bills, not the Bills page's total: say it with the account and the day ("${said} in bills from ${own[0].account} through Dec 14"), or say the Bills page's total for every account`,
+            });
+          }
+        }
       }
     }
     return problems;
@@ -815,6 +894,17 @@ export class FigureLedger {
     }
     return problems;
   }
+}
+
+// Whether a sentence (lower case) names an account: every word of its name but "demo" and the digits.
+function namesAccount(sentence: string, account: string): boolean {
+  const words = account
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length > 2 && w !== "demo");
+  return words.length > 0
+    ? words.every((w) => sentence.includes(w))
+    : sentence.includes(account.toLowerCase());
 }
 
 const quoted = (names: readonly string[]) => names.map((n) => JSON.stringify(n)).join(" and ");
