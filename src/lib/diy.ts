@@ -1,4 +1,5 @@
 import { ANNUAL_FEE_KIT, CARD_FIRST_KIT, DIY_KITS } from "@/config/diy";
+import { DIY_SUMMARIES, summaryOf } from "@/config/diy-summaries";
 import { ANNUAL_FEE_WORDS } from "@/config/found-policies";
 import type { ActionType, FindingType } from "@/generated/prisma/client";
 import type { DecisionCard } from "./cards";
@@ -38,11 +39,12 @@ const feeDescriptions = (evidence: unknown): string[] => {
 export function selfServe(card: DecisionCard): DecisionCard {
   const annual =
     card.findingType === "bank_fees" && annualFeeOnly(card.evidence.map((r) => r.label));
+  // The card's words live in their own file (src/config/diy-summaries.ts), so the kits can go.
   const summary = annual
-    ? ANNUAL_FEE_KIT.summary
+    ? DIY_SUMMARIES.annual_fee
     : card.cardFirst
-      ? CARD_FIRST_KIT.summary
-      : DIY_KITS[card.actionType]?.summary;
+      ? DIY_SUMMARIES.card_first
+      : summaryOf(card.actionType);
   return summary ? { ...card, whatChanges: summary } : card;
 }
 

@@ -1,3 +1,4 @@
+import { DIY_SUMMARIES } from "@/config/diy-summaries";
 import type { ActionType } from "@/generated/prisma/client";
 
 // Do-it-yourself kits: the steps to follow, which of the merchant's links to show, and what
@@ -26,8 +27,7 @@ export const ANNUAL_FEE_KIT: DiyKitConfig = {
     "If you don't use its perks, ask to move to their no-fee card instead of closing it: that keeps the account's history.",
   ],
   message: "call",
-  summary:
-    "If you want to ask your card company about the annual fee, Jane can fill in the steps and what to say.",
+  summary: DIY_SUMMARIES.annual_fee,
 };
 
 // Idle cash while a card charges interest: the title says so, so the steps can't only be about a
@@ -40,8 +40,7 @@ export const CARD_FIRST_KIT: DiyKitConfig = {
     "If there's extra left, compare two or three online banks' savings rates and move it there. Opening an account takes about ten minutes and doesn't affect your credit score.",
   ],
   message: "none",
-  summary:
-    "If you want to pay down the card charging interest from the extra cash, Jane can fill in the steps.",
+  summary: DIY_SUMMARIES.card_first,
 };
 
 export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
@@ -53,7 +52,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Keep the confirmation email or number until the next billing date passes.",
     ],
     message: "email",
-    summary: "If you want to end it, Jane can fill in the steps and a cancellation email.",
+    summary: DIY_SUMMARIES.cancel_subscription,
   },
   fight_price_increase: {
     link: "support",
@@ -63,8 +62,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "If they offer something, check the new price and how long it lasts before you accept.",
     ],
     message: "email",
-    summary:
-      "If you want to ask the company for your old price or a cheaper plan, Jane can fill in the steps and an email.",
+    summary: DIY_SUMMARIES.fight_price_increase,
   },
   request_refund: {
     link: "support",
@@ -73,8 +71,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "First check the charges are really wrong: Jane can only see that they look alike. If they are, and the company says no or doesn't answer within a week, ask your card company to dispute them.",
     ],
     message: "email",
-    summary:
-      "If you want to ask the company for your money back, Jane can fill in the steps and an email.",
+    summary: DIY_SUMMARIES.request_refund,
   },
   recover_bank_fees: {
     link: "support",
@@ -84,8 +81,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Ask how to avoid them in future, like low-balance alerts.",
     ],
     message: "email",
-    summary:
-      "If you want to ask your bank to review these fees, Jane can fill in the steps and a message.",
+    summary: DIY_SUMMARIES.recover_bank_fees,
   },
   negotiate_bill: {
     link: "support",
@@ -95,8 +91,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Only accept a deal once you know the new price, how long it lasts, and any contract.",
     ],
     message: "call",
-    summary:
-      "If you want to ask the company for a lower rate or a cheaper plan, Jane can fill in the steps and a call script.",
+    summary: DIY_SUMMARIES.negotiate_bill,
   },
   card_interest: {
     link: "support",
@@ -106,8 +101,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "If they say no, ask about a balance transfer or a hardship plan, and when to ask again.",
     ],
     message: "call",
-    summary:
-      "If you want to ask your card company for a lower rate, Jane can fill in the steps and a call script.",
+    summary: DIY_SUMMARIES.card_interest,
   },
   move_idle_cash: {
     link: "support",
@@ -117,8 +111,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Move the extra cash Jane found from your checking account, leaving your usual cushion behind.",
     ],
     message: "none",
-    summary:
-      "If you want to look at a high-yield savings account for the extra cash, Jane can fill in the steps.",
+    summary: DIY_SUMMARIES.move_idle_cash,
   },
   insurance_reshop: {
     link: "support",
@@ -128,8 +121,7 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Switch only once the new policy starts, and cancel the old one so the dates meet with no gap.",
     ],
     message: "none",
-    summary:
-      "If you want to compare quotes for the same coverage, Jane can fill in the steps; you keep your current policy until a new one starts.",
+    summary: DIY_SUMMARIES.insurance_reshop,
   },
   review_cash_flow: {
     link: "support",
@@ -139,7 +131,6 @@ export const DIY_KITS: Partial<Record<ActionType, DiyKitConfig>> = {
       "Turn on a low-balance alert with your bank so you hear first.",
     ],
     message: "none",
-    summary:
-      "If you want to ask your billers to move due dates to after your payday, Jane can fill in the steps.",
+    summary: DIY_SUMMARIES.review_cash_flow,
   },
 };

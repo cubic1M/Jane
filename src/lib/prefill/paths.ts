@@ -32,6 +32,8 @@ export const CONTEXT_PATHS: Record<Entry["about"], Record<string, PathSpec>> = {
   merchant: {
     "merchant.name": { type: "text", origin: "bank" },
     "merchant.cancelUrl": { type: "url", origin: "reference" },
+    // The company's own support page, when its directory row is this company (the whole-name rule).
+    "merchant.supportUrl": { type: "url", origin: "reference" },
     "merchant.cancelSteps": { type: "list", origin: "reference" },
     "merchant.cancelSource": { type: "text", origin: "reference" },
     "merchant.cancelEmail": { type: "text", origin: "reference" },
@@ -45,6 +47,19 @@ export const CONTEXT_PATHS: Record<Entry["about"], Record<string, PathSpec>> = {
     "merchant.storeSource": { type: "text", origin: "reference" },
     "stream.lastCharge": { type: "date", origin: "bank" },
     "stream.lastAmount": { type: "money", origin: "bank" },
+    // A price rise (K1): the average of the charges before the latest, the latest, and its day. Read from
+    // the finding's own stream.
+    "price.before": { type: "money", origin: "bank" },
+    "price.now": { type: "money", origin: "bank" },
+    "price.rose_on": { type: "date", origin: "bank" },
+    // A refund request (K2): the charges asked back (the EXTRA one for a double charge: one purchase
+    // stays; the full-price one for a trial), their total (equal to the card's own figure), why they look
+    // wrong (one of three closed sentences chosen by the kind of finding, never typed), and the day it was
+    // cancelled (a charge after cancelling).
+    "charges.lines": { type: "lines", origin: "bank" },
+    "charges.total": { type: "money", origin: "bank" },
+    "charges.why": { type: "text", origin: "reference" },
+    "cancelled.on": { type: "date", origin: "bank" },
   },
   bank_account: {
     "bank.name": { type: "text", origin: "bank" },

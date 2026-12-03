@@ -299,6 +299,19 @@ export async function retireAnsweredTopics(userId: string, client: PrismaClient)
 // The record's key for a finding card done by the person themselves.
 export const FINDING_OUTCOME_PREFIX = "finding:";
 
+// The refund watch for a trial that became a charge: a credit from the same payee of the full-price charge.
+function trialRefundWatch(evidence: unknown): Watch | null {
+  const e = (evidence ?? {}) as { charges?: unknown; refundCents?: unknown };
+  const charges = Array.isArray(e.charges) ? (e.charges as { description?: unknown }[]) : [];
+  const full = charges.at(-1);
+  return typeof full?.description === "string" &&
+    typeof e.refundCents === "number" &&
+    Number.isInteger(e.refundCents) &&
+    e.refundCents > 0
+    ? { kind: "refund", payees: [{ description: full.description, amountCents: e.refundCents }] }
+    : null;
+}
+
 // "Mark done" on a do-it-yourself finding card: on the record from today, watched from the
 // finding's evidence. Once.
 export async function recordFindingDone(
@@ -314,7 +327,12 @@ export async function recordFindingDone(
   if (!finding) return;
   const key = `${FINDING_OUTCOME_PREFIX}${findingId}`;
   if ((await db.suggestionOutcomes.count({ where: { suggestionKey: key } })) > 0) return;
-  const watch = watchOfFinding(finding.type, finding.evidence);
+  // A trial that turned into a charge is asked back as a refund, so it is watched for the credit.
+  // (watchOfFinding gives a trial no watch: its evidence has no frequency.)
+  const watch =
+    finding.type === "trial_conversion"
+      ? (trialRefundWatch(finding.evidence) ?? watchOfFinding(finding.type, finding.evidence))
+      : watchOfFinding(finding.type, finding.evidence);
   const row = await db.suggestionOutcomes.create({
     data: {
       userId,

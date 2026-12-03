@@ -47,6 +47,8 @@ describe("who writes the record", () => {
         // tests fill them with); only writeRecordFact writes, and the test above names its callers.
         "src/config/prefill/cancel-subscription-email.ts",
         "src/config/prefill/fee-refund-request.ts",
+        "src/config/prefill/fight-price-increase.ts",
+        "src/config/prefill/request-refund.ts",
         "src/lib/prefill/__fixtures__/people.ts",
       ].sort(),
     );

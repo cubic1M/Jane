@@ -21,12 +21,22 @@ const near = (cents: number, to: number) =>
 // steady ones before them. Null when there's no clean step. Not just the latest charge against
 // all before it, which loses the rise as soon as a second charge at the new price comes
 // (messy-bank QA: Netflix $15.49, $15.49, $17.99, $17.99 was no longer a price increase).
-function priceStep(stream: Stream): { priorAverageCents: number; priorCount: number } | null {
-  const charges = stream.charges.map((c) => c.amountCents);
+// The index of the first charge of the run at the latest price: the trailing charges all near the last
+// one, by the same `near` rule the step is found with (shared, so a sheet that names the day the price
+// rose and the rule that found the rise cannot disagree). Null with no charges.
+export function priceRunStart(charges: readonly number[]): number | null {
   if (charges.length === 0) return null;
   const latest = charges[charges.length - 1]!;
   let since = 1;
   while (since < charges.length && near(charges[charges.length - 1 - since]!, latest)) since += 1;
+  return charges.length - since;
+}
+
+function priceStep(stream: Stream): { priorAverageCents: number; priorCount: number } | null {
+  const charges = stream.charges.map((c) => c.amountCents);
+  const start = priceRunStart(charges);
+  if (start === null) return null;
+  const since = charges.length - start;
   if (since > PRICE_INCREASE_MAX_CHARGES_SINCE) return null;
   const prior = charges.slice(0, charges.length - since);
   if (prior.length === 0) return null;

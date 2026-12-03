@@ -5,6 +5,7 @@ import { sheetOn } from "@/config/prefill-flags";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { loadSheet, type AppliedAnswer, type LoadedSheet } from "@/lib/prefill/load/sheet";
 import { cancelCheck, type CheckLine } from "@/lib/prefill/check-line";
+import { payeeCheck } from "@/lib/prefill/payee-line";
 import { refundCheck } from "@/lib/prefill/refund-line";
 import { mailtoFor } from "@/lib/prefill/mailto";
 import type { Entry, Missing, Sheet } from "@/lib/prefill/types";
@@ -161,7 +162,17 @@ export async function loadView(
             { doneOn: decision.doneOn, today },
             { client, now },
           )
-        : null;
+        : decision.doneOn &&
+            loaded.findingId &&
+            (watching === "bill_drops" || watching === "refund")
+          ? await payeeCheck(
+              userId,
+              loaded.findingId,
+              watching,
+              { doneOn: decision.doneOn, who: loaded.aboutName, today },
+              { client, now },
+            )
+          : null;
   return viewOf(loaded, { ...decision, today, check });
 }
 
