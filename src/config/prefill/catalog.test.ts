@@ -8,7 +8,15 @@ import { fill } from "@/lib/prefill/fill";
 import { CONTEXT_PATHS } from "@/lib/prefill/paths";
 import type { Cond, Entry, Part, Sheet } from "@/lib/prefill/types";
 import { tellsThemToAct } from "@/lib/real-account-text";
-import { harborContext, lena, marcus, noor, owen, priya, readerOf } from "@/lib/prefill/__fixtures__/people";
+import {
+  harborContext,
+  lena,
+  marcus,
+  noor,
+  owen,
+  priya,
+  readerOf,
+} from "@/lib/prefill/__fixtures__/people";
 
 // The catalog's rules (design note, section D): every entry is checked the same way, so a new fix
 // that reuses existing paths needs no new code and cannot slip a bad word or a dangling blank in.
