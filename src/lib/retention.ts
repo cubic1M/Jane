@@ -19,6 +19,29 @@ const WHY = "Retention deletes old rows across people";
 // The daily cleanup, and the privacy policy's retention section, both from the periods
 // in src/config/retention.ts.
 
+// Places nobody signed in with are given up, and their uses go back to their codes. The codes' rows
+// are locked in id order before any is changed, as a redemption taking over a /join place locks its
+// two (src/lib/invites.ts): taken in different orders, each could be left waiting for the other.
+export function releaseUnclaimedInvites(createdBefore: Date, client: PrismaClient = defaultClient) {
+  return systemDb(WHY, client).$executeRaw`
+    WITH gone AS (
+      DELETE FROM beta_access b
+      WHERE b.created_at < ${createdBefore}
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = b.email)
+      RETURNING b.invite_code_id
+    ), counted AS (
+      SELECT invite_code_id, count(*)::int AS n FROM gone GROUP BY invite_code_id
+    ), held AS (
+      SELECT id FROM invite_codes WHERE id IN (SELECT invite_code_id FROM counted)
+      ORDER BY id FOR NO KEY UPDATE
+    ), given_back AS (
+      UPDATE invite_codes c SET uses = GREATEST(c.uses - counted.n, 0)
+      FROM counted, held WHERE c.id = counted.invite_code_id AND held.id = c.id
+      RETURNING 1
+    )
+    SELECT 1 FROM gone`;
+}
+
 // Deletes everything past its period. Returns how many of each were removed.
 export async function runRetention({
   client = defaultClient,
@@ -79,20 +102,7 @@ export async function runRetention({
           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = a.metadata ->> 'user_id')
         )
       )`;
-  const released = await systemDb(WHY, client).$executeRaw`
-    WITH gone AS (
-      DELETE FROM beta_access b
-      WHERE b.created_at < ${before("unclaimedInvites")}
-        AND NOT EXISTS (SELECT 1 FROM users u WHERE lower(u.email) = b.email)
-      RETURNING b.invite_code_id
-    ), counted AS (
-      SELECT invite_code_id, count(*)::int AS n FROM gone GROUP BY invite_code_id
-    ), given_back AS (
-      UPDATE invite_codes c SET uses = GREATEST(c.uses - counted.n, 0)
-      FROM counted WHERE c.id = counted.invite_code_id
-      RETURNING 1
-    )
-    SELECT 1 FROM gone`;
+  const released = await releaseUnclaimedInvites(before("unclaimedInvites"), client);
   // Spec step 138: everything a trial person owns goes with them (it all cascades). After
   // the rest, not alongside: the cascade deletes sessions too, and the two deletes at once
   // can deadlock.

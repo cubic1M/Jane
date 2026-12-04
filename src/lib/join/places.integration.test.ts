@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
+import { takeTurnsWithTheWayIn } from "@/test-setup/join-way-turn";
 
 // A place held by /join meeting a real invite, and writers arriving together (CodeRabbit on the
 // page's PR). Runs against a real, migrated Postgres.
@@ -75,22 +76,8 @@ const google = (email: string) =>
     profile: { email, email_verified: true },
   });
 
-// The way in is one row for every test file, and one of them turns it off for a moment: the files
-// that use it take turns (a lock held by its own connection, let go when that closes).
-function takeTurnsWithTheWayIn() {
-  let turn: Client;
-  beforeAll(async () => {
-    turn = new Client({ connectionString: url });
-    await turn.connect();
-    await turn.query("SELECT pg_advisory_lock(hashtext('join-way-tests'))");
-  }, 120_000);
-  afterAll(async () => {
-    await turn?.end();
-  });
-}
-
 describe.runIf(url)("a place /join holds", () => {
-  takeTurnsWithTheWayIn();
+  takeTurnsWithTheWayIn(url);
   let client: PrismaClient;
   const emails: string[] = [];
   const codes: string[] = [];

@@ -25,6 +25,21 @@ describe("the sign-up page's switch", () => {
     ["a look-alike host", { AUTH_URL: "https://localhost.example.com" }],
     ["another look-alike", { AUTH_URL: "https://examplelocalhost" }],
     ["localhost only in the path", { AUTH_URL: "https://example.com/localhost" }],
+    // A deployment whose address was copied from a developer's .env.
+    [
+      "a Vercel production deployment saying it is localhost",
+      { VERCEL: "1", VERCEL_ENV: "production", AUTH_URL: "http://localhost:3000" },
+    ],
+    [
+      "a Vercel preview saying it is localhost",
+      { VERCEL: "1", VERCEL_ENV: "preview", AUTH_URL: "http://localhost:3000" },
+    ],
+    ["anything Vercel runs", { VERCEL: "1", AUTH_URL: "http://localhost:3000" }],
+    [
+      "anything with a Vercel environment",
+      { VERCEL_ENV: "preview", AUTH_URL: "http://a.localhost" },
+    ],
+    ["a Vercel deployment that calls itself development", { VERCEL: "1", NODE_ENV: "development" }],
   ])("is off on %s", (_, env) => {
     expect(joinPageOn({ NODE_ENV: "production", ...env })).toBe(false);
   });

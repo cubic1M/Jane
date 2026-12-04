@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
 import { joinPageOn } from "@/config/join";
-import { TERMS_VERSION } from "@/config/legal";
 import { joinStatus, recordJoinConsents } from "@/lib/join/consent";
 import { joinFinished, readJoinRequest } from "@/lib/join/request";
 import { limitOrNull } from "@/lib/rate-limit";
 import { detailsFrom } from "@/lib/request-details";
 import { getCurrentUser } from "@/lib/session";
-import { acceptTerms } from "@/lib/terms";
 import { isTrialUser } from "@/lib/trial-ids";
 
 // Who may ask here: someone signed in, while the page is on, who isn't a sample person.
@@ -35,7 +33,7 @@ export async function GET() {
 }
 
 // The sign-up page's phone number and two boxes (/join), saved before the bank link is asked for.
-// The page says ticking them also agrees to the Terms, so that is recorded here too: the Plaid
+// The same save records the Terms the page says they agree to (src/lib/join/consent.ts): the Plaid
 // routes keep refusing anyone without it.
 export async function POST(request: Request) {
   const user = await asker();
@@ -46,8 +44,7 @@ export async function POST(request: Request) {
   const read = readJoinRequest(await request.json().catch(() => null), user.email ?? "");
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
   const from = detailsFrom(request.headers);
-  await recordJoinConsents(user.id, read.phone, { ip: from.ip, userAgent: from.user_agent });
   // The wording they sent back names today's Terms (readJoinRequest).
-  if (user.termsVersion !== TERMS_VERSION) await acceptTerms(user.id, { via: "join" });
+  await recordJoinConsents(user.id, read.phone, { ip: from.ip, userAgent: from.user_agent });
   return NextResponse.json({ ok: true }, { status: 201 });
 }

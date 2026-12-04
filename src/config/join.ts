@@ -7,8 +7,8 @@
 export const JOIN_PATH = "/join";
 
 // Off for real people until a lawyer has read the wording below. "local" is a dev server, tests,
-// or a production build serving this machine (the end-to-end run); anything else is production,
-// where the page, its route and its action answer 404.
+// or a production build serving this machine (the end-to-end run), and never anything Vercel runs:
+// anything else is production, where the page, its route and its actions answer 404.
 export const JOIN_PAGE = { production: false, local: true } as const;
 
 const THIS_MACHINE = /^(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)$/;
@@ -17,9 +17,11 @@ function servesThisMachine(address: string | undefined): boolean {
   return Boolean(address && URL.canParse(address) && THIS_MACHINE.test(new URL(address).hostname));
 }
 
-// Unsure counts as production: a production build with no AUTH_URL is off.
+// Unsure counts as production: a production build with no AUTH_URL is off. So is any Vercel
+// deployment, whatever its address says (one copied from a developer's .env would say localhost).
 export function joinPageOn(env: Record<string, string | undefined> = process.env): boolean {
-  const local = env.NODE_ENV !== "production" || servesThisMachine(env.AUTH_URL);
+  const deployed = Boolean(env.VERCEL || env.VERCEL_ENV);
+  const local = !deployed && (env.NODE_ENV !== "production" || servesThisMachine(env.AUTH_URL));
   return JOIN_PAGE[local ? "local" : "production"];
 }
 

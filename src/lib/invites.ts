@@ -158,6 +158,12 @@ export async function redeemInvite(
         select: { id: true },
       });
       inviteId = invite.id;
+      // Taking over a /join place writes two codes' rows: both are locked first, in id order, as the
+      // nightly release locks the ones it gives uses back to (src/lib/retention.ts).
+      if (place) {
+        await tx.$executeRaw`SELECT 1 FROM invite_codes
+          WHERE code IN (${code as string}, ${JOIN_PLACE_CODE}) ORDER BY id FOR NO KEY UPDATE`;
+      }
       // Only takes a use if one is left and the code is still on, even with two people
       // redeeming at once or a code taken back after the check above.
       const taken = await tx.$executeRaw`

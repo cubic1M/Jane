@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
+import { takeTurnsWithTheWayIn } from "@/test-setup/join-way-turn";
 
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn(), SYSTEM_ACTOR: { type: "system", id: null } }));
@@ -15,6 +16,7 @@ const url = process.env.TEST_DATABASE_URL;
 const DAY = 24 * 60 * 60 * 1000;
 
 describe.runIf(url)("an invite use nobody claims", () => {
+  takeTurnsWithTheWayIn(url);
   let client: PrismaClient;
   const codes: string[] = [];
   const emails: string[] = [];

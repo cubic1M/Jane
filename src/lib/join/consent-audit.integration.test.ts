@@ -58,7 +58,10 @@ describe.runIf(url)("the sign-up page's consents and their audit entries", () =>
       expect(await entries()).toBe(2);
 
       failing.box = box;
-      await expect(recordJoinConsents(id, NEW, FROM, { client })).rejects.toThrow("is down");
+      // Passed on in the save's own words, not the database's (consent-log.integration.test.ts).
+      await expect(recordJoinConsents(id, NEW, FROM, { client })).rejects.toThrow(
+        "Saving the sign-up consents failed",
+      );
       failing.box = null;
 
       const rows = await client.joinConsent.findMany({ where: { userId: id } });

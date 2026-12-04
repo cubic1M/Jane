@@ -10,8 +10,8 @@ import { exportUserData } from "@/lib/data-export";
 import { scopedFor } from "@/lib/db-scoped";
 
 // The join_consents table (the texting sign-up): the person's scoped client sees only their own
-// rows, the download holds them, and the rows go with the person. Nothing writes the table yet; the
-// page that does is the next PR.
+// rows, the download holds them, and the rows go with the person. The sign-up page writes it
+// (src/lib/join/consent.ts recordJoinConsents).
 
 const url = process.env.TEST_DATABASE_URL;
 

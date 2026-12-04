@@ -2,7 +2,7 @@ import { TERMS_VERSION } from "@/config/legal";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { systemDb } from "@/lib/system-db";
+import { systemDb, type SystemTx } from "@/lib/system-db";
 
 // Records that a person accepted the current Terms and Privacy Policy.
 
@@ -16,9 +16,18 @@ export async function acceptTerms(
     client = defaultClient,
     now = new Date(),
     via,
-  }: { client?: PrismaClient; now?: Date; via: "signup" | "prompt" | "trial" | "join" },
+    // A system transaction to record it in, with what it is part of (the sign-up page's save): the
+    // acceptance and its audit entry then commit together or not at all.
+    tx,
+  }: {
+    client?: PrismaClient;
+    now?: Date;
+    via: "signup" | "prompt" | "trial" | "join";
+    tx?: SystemTx;
+  },
 ): Promise<void> {
-  await systemDb("A person's own row: jane_rls only reads users", client).user.update({
+  const db = tx ?? systemDb("A person's own row: jane_rls only reads users", client);
+  await db.user.update({
     where: { id: userId },
     data: { termsVersion: TERMS_VERSION, termsAcceptedAt: now },
   });
@@ -26,9 +35,7 @@ export async function acceptTerms(
     { type: "user", id: userId },
     "terms_accepted",
     { type: "user", id: userId },
-    {
-      version: TERMS_VERSION,
-      via,
-    },
+    { version: TERMS_VERSION, via },
+    ...(tx ? [{ tx }] : []),
   );
 }
