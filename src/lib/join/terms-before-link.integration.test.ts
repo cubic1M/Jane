@@ -43,9 +43,12 @@ describe.runIf(url)("the Terms before the bank link, from /join", () => {
     );
   });
   afterAll(async () => {
-    await client.auditLog.deleteMany({ where: { actorId: id } });
-    await client.analyticsEvent.deleteMany({ where: { userId: id } });
-    await client.user.delete({ where: { id } });
+    // Only this test's own rows. If the user was never made, a filter on `id` is no filter at all.
+    if (id) {
+      await client.auditLog.deleteMany({ where: { actorId: id } });
+      await client.analyticsEvent.deleteMany({ where: { userId: id } });
+      await client.user.delete({ where: { id } });
+    }
     await client.$disconnect();
   });
 

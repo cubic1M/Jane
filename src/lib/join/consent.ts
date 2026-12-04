@@ -4,7 +4,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
 import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { scopedFor } from "@/lib/db-scoped";
+import { personTransaction, scopedFor } from "@/lib/db-scoped";
 import { isDemoItemId } from "@/lib/plaid/demo-ids";
 
 // The two consents of the sign-up page (/join), and how far someone has got. The phone number is
@@ -20,22 +20,35 @@ export async function recordJoinConsents(
   userId: string,
   phone: string,
   from: { ip: string | null; userAgent: string | null },
-  { client = defaultClient, now = new Date() }: Options = {},
+  { client = defaultClient, now }: Options = {},
 ): Promise<void> {
-  const rows = BOXES.map((kind) => ({
+  await personTransaction(
     userId,
-    kind,
-    phone: kind === "texts" ? phone : null,
-    shownText: JOIN_BOXES[kind],
-    textVersion: JOIN_CONSENT_VERSION,
-    grantedAt: now,
-    ip: from.ip,
-    userAgent: from.userAgent,
-  }));
-  await scopedFor(userId, client).transaction(async (tx) => {
-    await tx.joinConsents.updateMany({ where: { revokedAt: null }, data: { revokedAt: now } });
-    await tx.joinConsents.createMany({ data: rows });
-  });
+    async (tx) => {
+      // One save of a person's boxes at a time (two tabs, a double press): without this, saves
+      // that arrive together each find nothing to end and both pairs stand. The next one waits
+      // here, then sees the pair before it and ends it.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`join-consents:${userId}`}, 0))`;
+      const at = now ?? new Date();
+      await tx.joinConsent.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: at },
+      });
+      await tx.joinConsent.createMany({
+        data: BOXES.map((kind) => ({
+          userId,
+          kind,
+          phone: kind === "texts" ? phone : null,
+          shownText: JOIN_BOXES[kind],
+          textVersion: JOIN_CONSENT_VERSION,
+          grantedAt: at,
+          ip: from.ip,
+          userAgent: from.userAgent,
+        })),
+      });
+    },
+    client,
+  );
   // A failure here fails the request, so the page never goes on to the bank without the record;
   // pressing again writes both afresh.
   for (const kind of BOXES) {
