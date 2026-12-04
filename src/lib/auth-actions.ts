@@ -202,6 +202,8 @@ export async function joinWithGoogle(): Promise<void> {
   if (!joinPageOn()) notFound();
   if (!googleEnabled) redirect(JOIN_PATH);
   await limitSignIn(JOIN_PATH);
+  // This button asks for no invite: one left by /signup isn't spent through it.
+  (await cookies()).set(INVITE_COOKIE, "", { ...SHORT_COOKIE, maxAge: 0 });
   const ticket = joinTicket();
   if (ticket) {
     (await cookies()).set(JOIN_COOKIE, ticket, {

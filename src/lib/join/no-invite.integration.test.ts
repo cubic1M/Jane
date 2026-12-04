@@ -290,10 +290,21 @@ describe.runIf(url)("signing up without an invite", () => {
 
     it("holds one place however often it is asked", async () => {
       const email = address();
-      await holdJoinPlace(email);
-      const before = (await place(email))!.inviteCode.uses;
-      await holdJoinPlace(email);
-      expect((await place(email))!.inviteCode.uses).toBe(before);
+      // Counted at this client: the way in's total is every test file's, running alongside.
+      let counted = 0;
+      const watching = client.$extends({
+        query: {
+          inviteCode: {
+            update({ args, query }) {
+              counted++;
+              return query(args);
+            },
+          },
+        },
+      }) as unknown as PrismaClient;
+      await holdJoinPlace(email, { client: watching });
+      await holdJoinPlace(email, { client: watching });
+      expect(counted).toBe(1);
       const audits = await client.auditLog.findMany({ where: { event: "invite_redeemed" } });
       expect(JSON.stringify(audits)).not.toContain(email);
     });
