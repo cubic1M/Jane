@@ -114,6 +114,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
         contact,
         texts,
         wording: SHOWN_WORDING,
+        account: email,
       }).catch(() => null);
       if (!saved?.ok) {
         return await saveFailed(

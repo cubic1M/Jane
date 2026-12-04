@@ -134,6 +134,8 @@ describe("the sign-up form", () => {
       contact: true,
       texts: true,
       wording: SHOWN_WORDING,
+      // Whose page this is, for the server to hold against who is signed in.
+      account: "sam@example.test",
     });
     await created!.onSuccess("public-1", { institution: { name: "Bank" } });
     expect(asked()[2]).toBe("/api/plaid/exchange");

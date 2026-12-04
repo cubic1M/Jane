@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   const limited = await limitOrNull("join", user.id);
   if (limited) return limited;
 
-  const read = readJoinRequest(await request.json().catch(() => null));
+  const read = readJoinRequest(await request.json().catch(() => null), user.email ?? "");
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
   const from = detailsFrom(request.headers);
   await recordJoinConsents(user.id, read.phone, { ip: from.ip, userAgent: from.user_agent });

@@ -23,12 +23,13 @@ export const joinFinished = (
 export const JOIN_PHONE_WORDS = "Enter a 10-digit US phone number.";
 export const JOIN_BOXES_WORDS = "Tick both boxes first.";
 export const JOIN_CHANGED_WORDS = "The wording changed. Reload the page and read it again.";
+export const JOIN_ACCOUNT_WORDS = "You're signed in as someone else now. Reload the page.";
 
 export type JoinRequest =
   { ok: true; phone: string } | { ok: false; status: 400 | 409; error: string };
 
-export function readJoinRequest(body: unknown): JoinRequest {
-  const { phone, contact, texts, wording } = (
+export function readJoinRequest(body: unknown, signedInAs: string): JoinRequest {
+  const { phone, contact, texts, wording, account } = (
     body && typeof body === "object" ? body : {}
   ) as Record<string, unknown>;
   const number = typeof phone === "string" ? normalizeUsPhone(phone) : null;
@@ -37,5 +38,9 @@ export function readJoinRequest(body: unknown): JoinRequest {
     return { ok: false, status: 400, error: JOIN_BOXES_WORDS };
   }
   if (wording !== SHOWN_WORDING) return { ok: false, status: 409, error: JOIN_CHANGED_WORDS };
+  // The page names whose it is: a tab left open while the browser changed accounts saves nothing.
+  if (typeof account !== "string" || account.toLowerCase() !== signedInAs.toLowerCase()) {
+    return { ok: false, status: 409, error: JOIN_ACCOUNT_WORDS };
+  }
   return { ok: true, phone: number };
 }

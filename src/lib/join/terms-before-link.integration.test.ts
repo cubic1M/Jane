@@ -38,9 +38,10 @@ describe.runIf(url)("the Terms before the bank link, from /join", () => {
     id = (await client.user.create({ data: { email: `join-terms-${crypto.randomUUID()}@x.test` } }))
       .id;
     // As the app reads the signed-in person: from their row, every request.
-    vi.mocked(getCurrentUser).mockImplementation(
-      async () => ({ id, termsVersion: (await row()).termsVersion }) as never,
-    );
+    vi.mocked(getCurrentUser).mockImplementation(async () => {
+      const { email, termsVersion } = await row();
+      return { id, email, termsVersion } as never;
+    });
   });
   afterAll(async () => {
     // Only this test's own rows. If the user was never made, a filter on `id` is no filter at all.
@@ -64,7 +65,13 @@ describe.runIf(url)("the Terms before the bank link, from /join", () => {
     expect((await row()).termsVersion).toBeNull();
 
     const saved = await consent(
-      post({ phone: "6505550123", contact: true, texts: true, wording: SHOWN_WORDING }),
+      post({
+        phone: "6505550123",
+        contact: true,
+        texts: true,
+        wording: SHOWN_WORDING,
+        account: (await row()).email,
+      }),
     );
     expect(saved.status).toBe(201);
     const after = await row();

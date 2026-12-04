@@ -136,6 +136,9 @@ export async function redeemInvite(
     why,
     async (tx) => {
       await lockPlace(tx, address);
+      // The row next, before any count: the nightly release (retention) holds a place and then gives
+      // its use back, and taking them in the other order here could leave each waiting on the other.
+      await tx.$executeRaw`SELECT 1 FROM beta_access WHERE email = ${address} FOR UPDATE`;
       // Read again, now that nobody else can write it.
       const place = await tx.betaAccess.findUnique({
         where: { email: address },

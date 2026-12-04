@@ -16,7 +16,13 @@ import { getCurrentUser } from "@/lib/session";
 import { acceptTerms } from "@/lib/terms";
 import { GET, POST } from "./route";
 
-const good = { phone: "(650) 555-0123", contact: true, texts: true, wording: SHOWN_WORDING };
+const good = {
+  phone: "(650) 555-0123",
+  contact: true,
+  texts: true,
+  wording: SHOWN_WORDING,
+  account: "sam@example.test",
+};
 
 const post = (body: unknown = good) =>
   POST(
@@ -30,6 +36,7 @@ const post = (body: unknown = good) =>
 const signedIn = (over: object = {}) =>
   vi.mocked(getCurrentUser).mockResolvedValue({
     id: "u1",
+    email: "sam@example.test",
     termsVersion: TERMS_VERSION,
     ...over,
   } as never);
@@ -49,6 +56,18 @@ describe("POST /api/join/consent", () => {
       ip: "203.0.113.9",
       userAgent: "Phone",
     });
+  });
+
+  // The tab was opened as one person; the browser is signed in as another by the time it is sent.
+  it.each([
+    ["another account's page", "someone-else@example.test"],
+    ["a send that doesn't say whose page it is", undefined],
+  ])("saves nothing from %s", async (_, account) => {
+    const response = await post({ ...good, account });
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("Reload the page");
+    expect(recordJoinConsents).not.toHaveBeenCalled();
+    expect(acceptTerms).not.toHaveBeenCalled();
   });
 
   it("is a 404 in production, before anyone is looked up", async () => {

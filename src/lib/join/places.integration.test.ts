@@ -1,4 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
 
@@ -56,6 +57,7 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@/lib/user-sessions", () => ({ emailOfSession: vi.fn(async () => null) }));
 
 import { joinWithGoogle, signInWithGoogle } from "@/lib/auth-actions";
+import { AS_SYSTEM_SQL } from "@/lib/rls";
 import { INVITE_COOKIE, allowSignIn } from "@/lib/auth-gate";
 import { JOIN_PLACE_CODE, createInviteCode, holdJoinPlace, redeemInvite } from "@/lib/invites";
 
@@ -246,6 +248,35 @@ describe.runIf(url)("a place /join holds", () => {
       const other = await invite();
       await redeemInvite(other.code, address(), { client: watching });
       expect(returned).toEqual([]);
+    });
+
+    // The nightly release deletes a place, then gives its use back (src/lib/retention.ts). A
+    // redemption arriving in between must wait for the place before it touches either count.
+    it("doesn't deadlock with the release of the very place it is taking over", async () => {
+      const email = address();
+      await holdJoinPlace(email);
+      const typed = await invite();
+      const release = new Client({ connectionString: url });
+      await release.connect();
+      try {
+        await release.query("BEGIN");
+        await release.query(AS_SYSTEM_SQL);
+        await release.query("DELETE FROM beta_access WHERE email = $1", [email]);
+        const redeeming = redeemInvite(typed.code, email);
+        redeeming.catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        await release.query(
+          "UPDATE invite_codes SET uses = GREATEST(uses - 1, 0) WHERE code = $1",
+          [JOIN_PLACE_CODE],
+        );
+        await release.query("COMMIT");
+        expect(await redeeming).toBe("ok");
+      } finally {
+        await release.query("ROLLBACK").catch(() => undefined);
+        await release.end();
+      }
+      expect((await place(email))?.inviteCode.id).toBe(typed.id);
+      expect(await uses(typed.id)).toBe(1);
     });
 
     it("ends with the real invite when both arrive together", async () => {
