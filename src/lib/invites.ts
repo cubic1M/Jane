@@ -146,6 +146,13 @@ export async function redeemInvite(
       });
       // A real invite got here first: that is the place, and nothing more is spent.
       if (place && place.inviteCode?.code !== JOIN_PLACE_CODE) return "listed" as Redeemed;
+      // So has an account that exists: it is in already, and no invite is spent on it.
+      if (
+        place &&
+        (await tx.user.findUnique({ where: { email: address }, select: { id: true } }))
+      ) {
+        return "listed" as Redeemed;
+      }
       const invite = await tx.inviteCode.findUniqueOrThrow({
         where: { code: code as string },
         select: { id: true },

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { track } from "@/lib/analytics";
 import { logAudit } from "@/lib/audit";
 import { emailInvite, type InviteEmailResult } from "@/lib/invite-email";
-import { createInviteCode, normalizeCode, revokeInviteCode } from "@/lib/invites";
+import { createInviteCode, JOIN_PLACE_CODE, normalizeCode, revokeInviteCode } from "@/lib/invites";
 import { hit } from "@/lib/rate-limit";
 import { requireAdmin } from "@/lib/session";
 
@@ -99,7 +99,10 @@ export async function sendInvite(formData: FormData): Promise<void> {
 
 export async function revokeInvite(formData: FormData): Promise<void> {
   const admin = await requireAdmin();
-  const code = normalizeCode(String(formData.get("code") ?? ""));
+  const asked = String(formData.get("code") ?? "");
+  // The sign-up page's own way in (src/lib/invites.ts) has a code nobody can type, so the reading of
+  // typed codes refuses it. Turning it off is still a founder's to do.
+  const code = asked === JOIN_PLACE_CODE ? asked : normalizeCode(asked);
   const revoked = code ? await revokeInviteCode(code) : null;
   if (revoked) {
     await logAudit({ type: "admin", id: admin.id }, "invite_code_revoked", {

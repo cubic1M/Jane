@@ -75,7 +75,22 @@ const google = (email: string) =>
     profile: { email, email_verified: true },
   });
 
+// The way in is one row for every test file, and one of them turns it off for a moment: the files
+// that use it take turns (a lock held by its own connection, let go when that closes).
+function takeTurnsWithTheWayIn() {
+  let turn: Client;
+  beforeAll(async () => {
+    turn = new Client({ connectionString: url });
+    await turn.connect();
+    await turn.query("SELECT pg_advisory_lock(hashtext('join-way-tests'))");
+  }, 120_000);
+  afterAll(async () => {
+    await turn?.end();
+  });
+}
+
 describe.runIf(url)("a place /join holds", () => {
+  takeTurnsWithTheWayIn();
   let client: PrismaClient;
   const emails: string[] = [];
   const codes: string[] = [];
@@ -131,6 +146,20 @@ describe.runIf(url)("a place /join holds", () => {
       expect(await google(email)).toBe(true);
       expect((await place(email))?.inviteCode.code).toBe(JOIN_PLACE_CODE);
       expect(await uses(left.id)).toBe(0);
+    });
+
+    it("isn't spent on an address that already has its account", async () => {
+      const email = address();
+      await holdJoinPlace(email);
+      await client.user.create({ data: { email } });
+      const typed = await invite();
+      try {
+        expect(await redeemInvite(typed.code, email)).toBe("ok");
+        expect(await uses(typed.id)).toBe(0);
+        expect((await place(email))?.inviteCode.code).toBe(JOIN_PLACE_CODE);
+      } finally {
+        await client.user.deleteMany({ where: { email } });
+      }
     });
 
     it("isn't spent on an address nobody has proven (Auth.js's own email route)", async () => {
