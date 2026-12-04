@@ -10,11 +10,12 @@ import { JOIN_PHONE_WORDS, SHOWN_WORDING } from "@/lib/join/request";
 import { Bracketed } from "./bracketed";
 import { Done } from "./done";
 import { BUTTON, FIELD, LINK, QUIET } from "./look";
-import { loadPlaid, post } from "./plaid-link";
+import { loadPlaid, post, savedState } from "./plaid-link";
 import { SignedInAs } from "./signed-in-as";
 import { TermsLine } from "./terms-line";
 
 const BOX = "flex items-start gap-3 text-sm";
+const NO_ANSWER = "That didn't work. Check your connection and try again.";
 
 // What the person is told, as opposed to a fault of ours.
 class Told extends Error {}
@@ -52,6 +53,8 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
   // The number on record, and whether the end screen sent them back here to change it.
   const [recorded, setRecorded] = useState(savedPhone);
   const [changing, setChanging] = useState(false);
+  // A change that failed, with no word from the server on which number it holds.
+  const [unsure, setUnsure] = useState(false);
   // Back from the end screen the bank is linked, whatever the page first loaded with.
   const linked = bankLinked || changing;
 
@@ -64,7 +67,22 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
     setBusy(false);
   }
 
+  // A save that didn't answer well may still have happened: the answer lost, or a fault after the
+  // write. Changing a number, the page asks what is stored before it shows any number as saved.
+  async function saveFailed(words: string) {
+    if (!changing) return stop(words);
+    const stored = await savedState().catch(() => null);
+    if (!stored?.finished || !stored.phone) {
+      setUnsure(true);
+      return stop(`${words} Reload the page to see what's saved.`);
+    }
+    setRecorded(stored.phone);
+    if (stored.phone === normalizeUsPhone(phone)) return finish();
+    stop(words);
+  }
+
   function finish() {
+    setUnsure(false);
     setDone(true);
     setChanging(false);
     setBusy(false);
@@ -77,6 +95,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
     setContact(false);
     setTexts(false);
     setError(null);
+    setUnsure(false);
     setDone(false);
     setChanging(true);
   }
@@ -95,8 +114,12 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
         contact,
         texts,
         wording: SHOWN_WORDING,
-      });
-      if (!saved.ok) throw new Told(saved.body.error ?? "That didn't save. Please try again.");
+      }).catch(() => null);
+      if (!saved?.ok) {
+        return await saveFailed(
+          saved ? (saved.body.error ?? "That didn't save. Please try again.") : NO_ANSWER,
+        );
+      }
       setRecorded(normalizeUsPhone(phone));
       if (linked) return finish();
       const token = await post("/api/plaid/link-token", {});
@@ -130,9 +153,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
         },
       }).open();
     } catch (e) {
-      const words =
-        e instanceof Told ? e.message : "That didn't work. Check your connection and try again.";
-      stop(words);
+      stop(e instanceof Told ? e.message : NO_ANSWER);
     }
   }
 
@@ -226,7 +247,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
               ? "Your bank is already linked."
               : "Read-only, through Plaid: you sign in to your bank in Plaid's window."}
           </p>
-          {changing && (
+          {changing && !unsure && (
             <button
               type="button"
               onClick={() => {

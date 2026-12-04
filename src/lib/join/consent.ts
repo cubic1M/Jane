@@ -4,8 +4,9 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { track } from "@/lib/analytics";
 import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { personTransaction, scopedFor } from "@/lib/db-scoped";
+import { scopedFor } from "@/lib/db-scoped";
 import { isDemoItemId } from "@/lib/plaid/demo-ids";
+import { systemTransaction } from "@/lib/system-db";
 
 // The two consents of the sign-up page (/join), and how far someone has got. The phone number is
 // stored on the "texts" row and goes nowhere else: no log line, audit entry or analytics event.
@@ -16,14 +17,18 @@ type Options = { client?: PrismaClient; now?: Date };
 
 // Both boxes, ticked now. Every time is a new pair of rows and the earlier pair is stamped
 // revoked, so the history stays and a number corrected leaves the old consent ended.
+//
+// The rows and their audit entries are saved together or not at all: every consent is in the audit
+// log. A person's own transaction can't write that log (docs/security/rls.md), so this one is the
+// system's, and every statement in it names the person.
 export async function recordJoinConsents(
   userId: string,
   phone: string,
   from: { ip: string | null; userAgent: string | null },
   { client = defaultClient, now }: Options = {},
 ): Promise<void> {
-  await personTransaction(
-    userId,
+  await systemTransaction(
+    "A person's sign-up consents and their audit entries are saved together or not at all",
     async (tx) => {
       // One save of a person's boxes at a time (two tabs, a double press): without this, saves
       // that arrive together each find nothing to end and both pairs stand. The next one waits
@@ -46,19 +51,18 @@ export async function recordJoinConsents(
           userAgent: from.userAgent,
         })),
       });
+      for (const kind of BOXES) {
+        await logAudit(
+          { type: "user", id: userId },
+          "join_consent_given",
+          { type: "user", id: userId },
+          { box: kind, version: JOIN_CONSENT_VERSION },
+          { tx },
+        );
+      }
     },
     client,
   );
-  // A failure here fails the request, so the page never goes on to the bank without the record;
-  // pressing again writes both afresh.
-  for (const kind of BOXES) {
-    await logAudit(
-      { type: "user", id: userId },
-      "join_consent_given",
-      { type: "user", id: userId },
-      { box: kind, version: JOIN_CONSENT_VERSION },
-    );
-  }
   await track(userId, "join_consents_given", { version: JOIN_CONSENT_VERSION });
 }
 

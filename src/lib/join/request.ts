@@ -14,6 +14,12 @@ export const SHOWN_WORDING = [
   JOIN_TERMS_LINE,
 ].join("\n");
 
+// The sign-up is finished: both consents at today's wording, a real bank, and today's Terms.
+export const joinFinished = (
+  status: { consented: boolean; bankLinked: boolean },
+  termsVersion: string | null | undefined,
+) => status.consented && status.bankLinked && termsVersion === TERMS_VERSION;
+
 export const JOIN_PHONE_WORDS = "Enter a 10-digit US phone number.";
 export const JOIN_BOXES_WORDS = "Tick both boxes first.";
 export const JOIN_CHANGED_WORDS = "The wording changed. Reload the page and read it again.";

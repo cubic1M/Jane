@@ -5,16 +5,16 @@ vi.mock("@/lib/rate-limit", () => ({
   limitOrNull: vi.fn(async () => null),
   clientIp: () => "203.0.113.9",
 }));
-vi.mock("@/lib/join/consent", () => ({ recordJoinConsents: vi.fn() }));
+vi.mock("@/lib/join/consent", () => ({ recordJoinConsents: vi.fn(), joinStatus: vi.fn() }));
 vi.mock("@/lib/terms", () => ({ acceptTerms: vi.fn() }));
 
 import { TERMS_VERSION } from "@/config/legal";
-import { recordJoinConsents } from "@/lib/join/consent";
+import { joinStatus, recordJoinConsents } from "@/lib/join/consent";
 import { SHOWN_WORDING } from "@/lib/join/request";
 import { limitOrNull } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
 import { acceptTerms } from "@/lib/terms";
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const good = { phone: "(650) 555-0123", contact: true, texts: true, wording: SHOWN_WORDING };
 
@@ -121,5 +121,47 @@ describe("POST /api/join/consent", () => {
     const saved = await post();
     expect(written).toEqual([]);
     expect((await refused.text()) + (await saved.text())).not.toContain("650");
+  });
+});
+
+describe("GET /api/join/consent", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    signedIn();
+    vi.mocked(joinStatus).mockResolvedValue({
+      consented: true,
+      phone: "+16505550123",
+      bankLinked: true,
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tells the signed-in person their own stored number, kept nowhere on the way", async () => {
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ phone: "+16505550123", finished: true });
+    expect(joinStatus).toHaveBeenCalledWith("u1");
+  });
+
+  it("isn't finished without today's Terms", async () => {
+    signedIn({ termsVersion: "2020-01-01" });
+    expect(await (await GET()).json()).toEqual({ phone: "+16505550123", finished: false });
+  });
+
+  it.each([
+    ["signed out", null, 401],
+    ["a sample person", { id: "trial_abc" }, 403],
+  ])("tells %s nothing", async (_, user, status) => {
+    vi.mocked(getCurrentUser).mockResolvedValue(user as never);
+    expect((await GET()).status).toBe(status);
+    expect(joinStatus).not.toHaveBeenCalled();
+  });
+
+  it("is a 404 in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_URL", "https://jane-dusky.vercel.app");
+    expect((await GET()).status).toBe(404);
+    expect(getCurrentUser).not.toHaveBeenCalled();
   });
 });

@@ -390,6 +390,24 @@ test("a wrong number can be changed from the end screen, with both boxes ticked 
   await page.getByRole("button", { name: "Keep the old number" }).click();
   await expect(main.getByText("(650) 555-0177")).toBeVisible();
   expect(await everyConsent(id)).toHaveLength(2);
+
+  // Saved, and then the answer says it failed: the page shows what is stored, not what it had.
+  await change.click();
+  await phone.fill("(650) 555-0188");
+  await permission.check();
+  await texts.check();
+  await page.route("**/api/join/consent", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    await route.fulfill({ status: 500, json: {} });
+  });
+  await finish.click();
+  await expect(main.getByText("(650) 555-0188")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You're in" })).toBeVisible();
+  expect((await everyConsent(id)).filter((c) => c.standing)).toEqual([
+    { phone: "+16505550188", standing: true },
+  ]);
+  await page.unroute("**/api/join/consent");
   expect(plaidAsked).toEqual([]);
 
   const kept = await rows<{ row: string }>(
@@ -405,10 +423,12 @@ test("a wrong account can be left, from the form and from the end screen", async
   page,
   baseURL,
 }) => {
-  const places = async () =>
-    (await rows<{ n: number }>(`SELECT count(*)::int AS n FROM beta_access`, []))[0]!.n;
   const first = await signIn(page, baseURL);
   await finishWithLinkedBank(page, first);
+  const mine = await emailOf(first);
+  // This person's own places only: other tests hold theirs alongside.
+  const places = async () =>
+    (await rows(`SELECT 1 FROM beta_access WHERE email = $1`, [mine])).length;
 
   const leave = page.getByRole("button", { name: "Use a different email" });
   const atEmail = async () => {
@@ -419,12 +439,20 @@ test("a wrong account can be left, from the form and from the end screen", async
   };
 
   const before = await places();
+  // As a test running alongside would: someone else's place appears while this one leaves.
+  const bystander = newEmail();
+  await rows(`INSERT INTO invite_codes (id, code, max_uses) VALUES ($1, $1, 1)`, [bystander]);
+  await rows(`INSERT INTO beta_access (id, email, invite_code_id) VALUES ($1, $1, $1)`, [
+    bystander,
+  ]);
   await leave.click();
   await atEmail();
   await page.reload();
   await atEmail();
   // Leaving ends the session and nothing else: no place is held for anyone.
   expect(await places()).toBe(before);
+  await forget(bystander);
+  await rows(`DELETE FROM invite_codes WHERE id = $1`, [bystander]);
   expect((await rows(`SELECT 1 FROM sessions WHERE user_id = $1`, [first])).length).toBe(0);
 
   // Someone else, part way: their form shows who they are and none of the first person's number.

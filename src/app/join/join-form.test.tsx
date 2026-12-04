@@ -300,16 +300,53 @@ describe("the sign-up form", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("keeps the old number on record when the save fails", async () => {
-      fetchMock.mockResolvedValueOnce(answer(false, { error: "That didn't save." }));
+    // Changing the number, with the save answered by `post` and, after it, what the server says is
+    // stored (null: it can't be asked).
+    const changeAndSend = async (
+      post: "refused" | "lost",
+      stored: { phone: string; finished: boolean } | null,
+    ) => {
+      if (post === "lost") fetchMock.mockRejectedValueOnce(new Error("offline"));
+      else fetchMock.mockResolvedValueOnce(answer(false, { error: "That didn't save." }));
+      if (stored) fetchMock.mockResolvedValueOnce(answer(true, stored));
+      else fetchMock.mockRejectedValueOnce(new Error("offline"));
       change();
       phoneField().props.onChange({ target: { value: "650-555-0177" } });
       tick(0);
       tick(1);
       await send();
+    };
+    const keep = () => buttons()[1];
+    const alert = () => find(render(), (e) => e.props.role === "alert")[0]?.props.children;
+
+    it("keeps the old number on record when the save fails and the server still has it", async () => {
+      await changeAndSend("refused", { phone: "+16505550123", finished: true });
       expect(render().type).not.toBe(Done);
-      (buttons()[1]!.props.onClick as () => void)();
+      expect(alert()).toBe("That didn't save.");
+      (keep()!.props.onClick as () => void)();
       expect(end().props.phone).toBe("+16505550123");
+    });
+
+    it.each(["refused", "lost"] as const)(
+      "shows the new number when the answer was %s but it was saved",
+      async (post) => {
+        await changeAndSend(post, { phone: "+16505550177", finished: true });
+        expect(asked()).toEqual(["/api/join/consent", "/api/join/consent"]);
+        expect(end().type).toBe(Done);
+        expect(end().props.phone).toBe("+16505550177");
+      },
+    );
+
+    it("keeps whatever the server holds, if it is neither", async () => {
+      await changeAndSend("refused", { phone: "+16505550188", finished: true });
+      (keep()!.props.onClick as () => void)();
+      expect(end().props.phone).toBe("+16505550188");
+    });
+
+    it("offers no old number when it can't ask what is stored", async () => {
+      await changeAndSend("lost", null);
+      expect(keep()).toBeUndefined();
+      expect(alert()).toContain("Reload the page to see what's saved.");
     });
   });
 });

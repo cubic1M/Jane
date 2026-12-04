@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { JOIN_PATH } from "@/config/join";
-import { TERMS_VERSION } from "@/config/legal";
 import { joinStatus } from "@/lib/join/consent";
+import { joinFinished } from "@/lib/join/request";
 import { joinSentTo } from "@/lib/join/sent";
 import { getSessionState } from "@/lib/session";
 import { isTrialUser } from "@/lib/trial-ids";
@@ -18,15 +18,14 @@ export async function Step({ searchParams }: { searchParams: JoinParams }) {
     return <SignIn searchParams={searchParams} typed={typed} />;
   }
   if (state.mfaPending) redirect(`/mfa?next=${JOIN_PATH}`);
-  const { consented, phone, bankLinked } = await joinStatus(state.user.id);
-  // Without today's Terms the form shows again: saving the boxes records them.
-  const finished = consented && bankLinked && state.user.termsVersion === TERMS_VERSION;
+  const status = await joinStatus(state.user.id);
   return (
     <JoinForm
       email={state.user.email ?? ""}
-      savedPhone={phone}
-      bankLinked={bankLinked}
-      finished={finished}
+      savedPhone={status.phone}
+      bankLinked={status.bankLinked}
+      // Without today's Terms the form shows again: saving the boxes records them.
+      finished={joinFinished(status, state.user.termsVersion)}
     />
   );
 }

@@ -37,3 +37,10 @@ export async function post(url: string, body: unknown) {
     body: (await response.json().catch(() => ({}))) as Partial<Record<string, string>>,
   };
 }
+
+// What the server holds for this person, or null if it won't say.
+export async function savedState() {
+  const response = await fetch("/api/join/consent", { cache: "no-store" });
+  if (!response.ok) return null;
+  return (await response.json()) as { phone: string | null; finished: boolean };
+}
