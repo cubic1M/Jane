@@ -18,7 +18,8 @@ vi.hoisted(() => {
 // Places made this long ago are this file's alone, so a release up to then touches nothing else.
 const LONG_AGO = new Date("1999-06-01T00:00:00Z");
 const UP_TO = new Date("2000-01-01T00:00:00Z");
-const pause = () => new Promise((resolve) => setTimeout(resolve, 750));
+// How long a statement may take to arrive at a held row before the test gives up on it.
+const ARRIVES_WITHIN_MS = 10_000;
 
 describe.runIf(url)("two codes, a redemption and the nightly release", () => {
   takeTurnsWithTheWayIn(url);
@@ -47,6 +48,28 @@ describe.runIf(url)("two codes, a redemption and the nightly release", () => {
   };
   const take = (connection: Client, id: string, wait = "") =>
     connection.query(`SELECT 1 FROM invite_codes WHERE id = $1 FOR NO KEY UPDATE ${wait}`, [id]);
+  // Returns once a statement on the code rows is stuck behind `holder`: only then do the two
+  // contend. Asked on a connection of its own, since a transaction sees pg_stat_activity frozen.
+  const blockedBehind = async (holder: Client) => {
+    const { pid } = (await holder.query("SELECT pg_backend_pid() AS pid")).rows[0];
+    const watcher = new Client({ connectionString: url });
+    await watcher.connect();
+    try {
+      const until = Date.now() + ARRIVES_WITHIN_MS;
+      while (Date.now() < until) {
+        const { rowCount } = await watcher.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE $1::int = ANY(pg_blocking_pids(pid)) AND query ILIKE '%invite_codes%'`,
+          [pid],
+        );
+        if (rowCount) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("nothing came to wait on the held row");
+    } finally {
+      await watcher.end();
+    }
+  };
 
   beforeAll(() => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
@@ -57,7 +80,7 @@ describe.runIf(url)("two codes, a redemption and the nightly release", () => {
     await client.$disconnect();
   });
 
-  it("takes the two rows of a take-over lowest id first", async () => {
+  it("takes the two rows of a take-over lowest id first", { timeout: 30_000 }, async () => {
     const email = address();
     await holdJoinPlace(email);
     const typed = await code("zz"); // After the way in's id.
@@ -66,7 +89,7 @@ describe.runIf(url)("two codes, a redemption and the nightly release", () => {
       await take(holder, (await wayIn()).id);
       const redeeming = redeemInvite(typed.code, email);
       redeeming.catch(() => undefined);
-      await pause();
+      await blockedBehind(holder);
       await take(holder, typed.id);
       await holder.query("COMMIT");
       expect(await redeeming).toBe("ok");
@@ -76,32 +99,39 @@ describe.runIf(url)("two codes, a redemption and the nightly release", () => {
     }
   });
 
-  it("releases places on two codes lowest id first", async () => {
-    // Made higher first, and the lower rewritten after: the order a scan meets them is the wrong one.
-    const high = await code("zz");
-    const low = await code("0");
-    for (const owner of [high, low]) {
-      await client.betaAccess.create({
-        data: { email: address(), inviteCodeId: owner.id, createdAt: LONG_AGO },
-      });
-      await client.inviteCode.update({ where: { id: owner.id }, data: { uses: 1 } });
-    }
-    const holder = await other();
-    try {
-      await take(holder, low.id);
-      const releasing = releaseUnclaimedInvites(UP_TO);
-      releasing.then(undefined, () => undefined);
-      await pause();
-      // Waiting on the lower row, it can't be holding the higher one.
-      await take(holder, high.id, "NOWAIT");
-      await holder.query("COMMIT");
-      expect(await releasing).toBe(2);
-    } finally {
-      await holder.query("ROLLBACK").catch(() => undefined);
-      await holder.end();
-    }
-    for (const owner of [low, high]) {
-      expect((await client.inviteCode.findUniqueOrThrow({ where: { id: owner.id } })).uses).toBe(0);
+  // Which row an unordered update would meet first is up to the database's plan, differing from one
+  // pair of ids to the next: a single pair would let that order through about half the time.
+  const PAIRS = 10;
+
+  it("releases places on two codes lowest id first", { timeout: 60_000 }, async () => {
+    for (let pair = 0; pair < PAIRS; pair++) {
+      const high = await code("zz");
+      const low = await code("0");
+      for (const owner of [high, low]) {
+        await client.betaAccess.create({
+          data: { email: address(), inviteCodeId: owner.id, createdAt: LONG_AGO },
+        });
+        await client.inviteCode.update({ where: { id: owner.id }, data: { uses: 1 } });
+      }
+      const holder = await other();
+      try {
+        await take(holder, low.id);
+        const releasing = releaseUnclaimedInvites(UP_TO);
+        releasing.then(undefined, () => undefined);
+        await blockedBehind(holder);
+        // Waiting on the lower row, it can't be holding the higher one.
+        await take(holder, high.id, "NOWAIT");
+        await holder.query("COMMIT");
+        expect(await releasing).toBe(2);
+      } finally {
+        await holder.query("ROLLBACK").catch(() => undefined);
+        await holder.end();
+      }
+      for (const owner of [low, high]) {
+        expect((await client.inviteCode.findUniqueOrThrow({ where: { id: owner.id } })).uses).toBe(
+          0,
+        );
+      }
     }
   });
 
