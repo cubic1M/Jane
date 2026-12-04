@@ -53,6 +53,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   ConnectorConsent: "entered",
   ConnectorCredential: "system",
   ConnectorAction: "record",
+  // The boxes ticked on the texting sign-up (/join), with the number agreed to be texted.
+  JoinConsent: "entered",
   Account: "source",
   Transaction: "source",
   RecurringStream: "source",

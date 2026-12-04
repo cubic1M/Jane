@@ -405,6 +405,7 @@ model User {
   cryptoHoldings       CryptoHolding[]
   robinhoodConnection  RobinhoodConnection?
   connectorConsents    ConnectorConsent[]
+  joinConsents         JoinConsent[]
   connectorCredentials ConnectorCredential[]
   connectorActions     ConnectorAction[]
   controllerRuns       ControllerRun[]
@@ -607,6 +608,30 @@ model ConnectorConsent {
 
   @@index([userId, connectorId])
   @@map("connector_consents")
+}
+
+// A box ticked on the texting sign-up (/join): the permission to contact companies, or the agreement
+// to text messages at a number. One row per box each time it's given, with exactly the words shown
+// and their version. A newer grant stamps revoked_at on the old row, so the history stays.
+model JoinConsent {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  // "contact" or "texts".
+  kind        String
+  // E.164, on a "texts" row: the number they agreed to be texted at. Personal data: never log it,
+  // put it in a URL or send it to analytics. Not proven to be theirs: nothing texts it yet.
+  phone       String?
+  shownText   String    @map("shown_text")
+  textVersion String    @map("text_version")
+  grantedAt   DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip          String?
+  userAgent   String?   @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("join_consents")
 }
 
 // A connector's credential for one person: the vault (src/lib/connectors/vault.ts). One per person
