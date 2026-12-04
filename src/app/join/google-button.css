@@ -1,0 +1,107 @@
+/* "Continue with Google" in Google's own colours and sizes (google-button.tsx). Fill, stroke and
+   words for the light and dark button, 14/20 type and 12 / 10 / 12 spacing are from the tables at
+   developers.google.com/identity/branding-guidelines (read 2026-12-03); height, corners, letter
+   spacing and the hover, press and disabled looks are from the HTML sample on that page. Don't
+   adjust them to match the rest of Jane. */
+.join-google {
+  --google-fill: #ffffff;
+  --google-stroke: #747775;
+  --google-text: #1f1f1f;
+  --google-state: #303030;
+  --google-off-fill: #ffffff61;
+  --google-off-stroke: #1f1f1f1f;
+  --google-off-state: transparent;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  overflow: hidden;
+  padding: 0 12px;
+  border: 1px solid var(--google-stroke);
+  /* Google's corners. Jane's own are square everywhere by an !important rule (globals.css). */
+  border-radius: 4px !important;
+  background: var(--google-fill);
+  color: var(--google-text);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: 0.25px;
+  white-space: nowrap;
+  transition:
+    background-color 0.218s,
+    border-color 0.218s,
+    box-shadow 0.218s;
+}
+
+/* The page's light or dark, chosen as landing.css chooses it. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-landing-mode="light"]) .join-google {
+    --google-fill: #131314;
+    --google-stroke: #8e918f;
+    --google-text: #e3e3e3;
+    --google-state: #ffffff;
+    --google-off-fill: #13131461;
+    --google-off-stroke: #8e918f1f;
+    --google-off-state: #e3e3e31f;
+  }
+}
+html[data-landing-mode="dark"] .join-google {
+  --google-fill: #131314;
+  --google-stroke: #8e918f;
+  --google-text: #e3e3e3;
+  --google-state: #ffffff;
+  --google-off-fill: #13131461;
+  --google-off-stroke: #8e918f1f;
+  --google-off-state: #e3e3e31f;
+}
+
+.join-google-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.join-google-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.join-google-state {
+  position: absolute;
+  inset: 0;
+  background: var(--google-state);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.218s;
+}
+
+.join-google:not(:disabled):hover {
+  box-shadow:
+    0 1px 2px 0 rgba(60, 64, 67, 0.3),
+    0 1px 3px 1px rgba(60, 64, 67, 0.15);
+}
+.join-google:not(:disabled):hover .join-google-state {
+  opacity: 0.08;
+}
+.join-google:not(:disabled):active .join-google-state,
+.join-google:not(:disabled):focus-visible .join-google-state {
+  opacity: 0.12;
+}
+/* The same ring as the page's other buttons. */
+.join-google:focus-visible {
+  outline: 2px solid var(--landing-hi);
+  outline-offset: 2px;
+}
+
+.join-google:disabled {
+  background: var(--google-off-fill);
+  border-color: var(--google-off-stroke);
+  cursor: default;
+}
+.join-google:disabled .join-google-state {
+  background: var(--google-off-state);
+  opacity: 1;
+}
+.join-google:disabled .join-google-content {
+  opacity: 0.38;
+}

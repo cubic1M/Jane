@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ vi.mock("@/auth", () => ({
 }));
 vi.mock("@/lib/auth-actions", () => ({ joinWithEmail: vi.fn(), joinWithGoogle: vi.fn() }));
 vi.mock("@/components/auth-error", () => ({ AuthError: () => null }));
+vi.mock("./google-font", () => ({ googleButtonFont: { className: "google-sans" } }));
 
 import { SignIn } from "./sign-in";
 import { TermsLine } from "./terms-line";
@@ -29,6 +31,50 @@ describe("signed out on /join", () => {
     expect(html()).toContain("Continue with Google");
     expect(html().match(/<button/g)).toHaveLength(2);
     google.enabled = false;
+  });
+});
+
+describe("the Google button, as Google draws it", () => {
+  const button = () => {
+    google.enabled = true;
+    const found = html().match(/<button[^>]*join-google.*?<\/button>/)?.[0] ?? "";
+    google.enabled = false;
+    return found;
+  };
+
+  it("is a submit button saying exactly Continue with Google, in Google's face", () => {
+    expect(button()).toContain('type="submit"');
+    expect(button()).toContain("google-sans");
+    expect(button().replace(/<[^>]+>/g, "")).toBe("Continue with Google");
+  });
+
+  it("draws the four-colour G itself: nothing is loaded from anywhere", () => {
+    for (const colour of ["#EA4335", "#4285F4", "#FBBC05", "#34A853"]) {
+      expect(button()).toContain(`fill="${colour}"`);
+    }
+    expect(button()).not.toMatch(/<img|href=|src=|url\(/);
+  });
+
+  it("uses Google's colours for the light and the dark button, and Google's spacing", () => {
+    const css = readFileSync(new URL("./google-button.css", import.meta.url), "utf8");
+    const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
+    for (const colour of ["#ffffff", "#747775", "#1f1f1f"]) expect(light).toContain(colour);
+    for (const colour of ["#131314", "#8e918f", "#e3e3e3"]) expect(dark).toContain(colour);
+    for (const rule of [
+      "padding: 0 12px;",
+      "gap: 10px;",
+      "font-size: 14px;",
+      "line-height: 20px;",
+      "border-radius: 4px !important;",
+    ]) {
+      expect(css).toContain(rule);
+    }
+  });
+
+  it("keeps a focus ring and a disabled look", () => {
+    const css = readFileSync(new URL("./google-button.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.join-google:focus-visible \{\s*outline: 2px solid/);
+    expect(css).toContain(".join-google:disabled");
   });
 });
 

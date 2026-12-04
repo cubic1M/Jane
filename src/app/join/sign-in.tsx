@@ -4,7 +4,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { ACTIVITY_DISCLOSURE } from "@/config/activity";
 import { joinWithEmail, joinWithGoogle } from "@/lib/auth-actions";
 import { Bracketed } from "./bracketed";
-import { BUTTON, FIELD, QUIET, SECOND_BUTTON } from "./look";
+import { GoogleButton } from "./google-button";
+import { BUTTON, FIELD, QUIET } from "./look";
 
 export type JoinParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -35,9 +36,7 @@ export function SignIn({ searchParams }: { searchParams: JoinParams }) {
       </form>
       {googleEnabled && (
         <form action={joinWithGoogle}>
-          <SubmitButton className={SECOND_BUTTON}>
-            <Bracketed>Continue with Google</Bracketed>
-          </SubmitButton>
+          <GoogleButton />
         </form>
       )}
       <p className={QUIET}>{ACTIVITY_DISCLOSURE}</p>
