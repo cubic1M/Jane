@@ -49,27 +49,28 @@ export async function recordJoinConsents(
   await track(userId, "join_consents_given", { version: JOIN_CONSENT_VERSION });
 }
 
-// Consented: both boxes stand, for today's wording. Bank linked: a real bank, not the demo one,
+// Consented: both boxes stand, for today's wording. Phone: the number that standing "texts" consent
+// names, to show its owner on /join and nowhere else. Bank linked: a real bank, not the demo one,
 // that hasn't been removed.
 export async function joinStatus(
   userId: string,
   { client = defaultClient }: Pick<Options, "client"> = {},
-): Promise<{ consented: boolean; bankLinked: boolean }> {
+): Promise<{ consented: boolean; phone: string | null; bankLinked: boolean }> {
   const db = scopedFor(userId, client);
   const [consents, items] = await Promise.all([
     db.joinConsents.findMany({
       where: { revokedAt: null, textVersion: JOIN_CONSENT_VERSION },
-      select: { kind: true, shownText: true },
+      select: { kind: true, shownText: true, phone: true },
     }),
     db.plaidItems.findMany({
       where: { status: { notIn: [...HIDDEN_ITEM_STATUSES] } },
       select: { plaidItemId: true },
     }),
   ]);
+  const standing = consents.filter((c) => c.shownText === JOIN_BOXES[c.kind as JoinBox]);
   return {
-    consented: BOXES.every((kind) =>
-      consents.some((c) => c.kind === kind && c.shownText === JOIN_BOXES[kind]),
-    ),
+    consented: BOXES.every((kind) => standing.some((c) => c.kind === kind)),
+    phone: standing.find((c) => c.kind === "texts")?.phone ?? null,
     bankLinked: items.some((item) => !isDemoItemId(item.plaidItemId)),
   };
 }

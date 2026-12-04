@@ -13,3 +13,8 @@ export function normalizeUsPhone(typed: string): string | null {
   if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
   return TEN_DIGITS.test(digits) ? `+1${digits}` : null;
 }
+
+// A stored number (+1XXXXXXXXXX) as it's written: (650) 555-0123.
+export function showUsPhone(stored: string): string {
+  return stored.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
+}

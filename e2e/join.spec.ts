@@ -297,3 +297,149 @@ test("links a Plaid Sandbox bank through the real routes", async ({ page, baseUR
   await page.reload();
   await expect(page.getByRole("heading", { name: "You're in" })).toBeVisible();
 });
+
+const standInBank = (id: string) =>
+  rows(
+    `INSERT INTO plaid_items (id, user_id, plaid_item_id, access_token_encrypted, institution_name, updated_at)
+     VALUES ($1, $2, $3, 'e2e', 'Stand-in bank', now())`,
+    [`i${id}`, id, `e2e-item-${id}`],
+  );
+
+const everyConsent = (id: string) =>
+  rows<{ phone: string | null; standing: boolean }>(
+    `SELECT phone, revoked_at IS NULL AS standing FROM join_consents
+     WHERE user_id = $1 AND kind = 'texts' ORDER BY granted_at`,
+    [id],
+  );
+
+const emailOf = async (id: string) =>
+  (await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [id]))[0]!.email;
+
+async function finishWithLinkedBank(page: Page, id: string) {
+  await standInBank(id);
+  await page.goto("/join");
+  await fillAndTick(page);
+  await page.getByRole("button", { name: "Finish sign-up" }).click();
+  await expect(page.getByRole("heading", { name: "You're in" })).toBeVisible();
+}
+
+test("a wrong number can be changed from the end screen, with both boxes ticked afresh", async ({
+  page,
+  baseURL,
+}) => {
+  const id = await signIn(page, baseURL);
+  const plaidAsked: string[] = [];
+  page.on("request", (r) => r.url().includes("/api/plaid/") && plaidAsked.push(r.url()));
+  await finishWithLinkedBank(page, id);
+
+  // Still there on the next visit, with the number and the way to change it.
+  await page.reload();
+  const main = page.getByRole("main");
+  await expect(main.getByText(PHONE_TYPED)).toBeVisible();
+  await expect(main.getByText(await emailOf(id))).toBeVisible();
+  await noSidewaysScroll(page);
+  await noSeriousViolations(page);
+
+  const change = page.getByRole("button", { name: "Change number" });
+  const phone = page.getByLabel("Mobile number (US)");
+  const finish = page.getByRole("button", { name: "Finish sign-up" });
+  const permission = page.getByRole("checkbox", { name: /permission to contact companies/ });
+  const texts = page.getByRole("checkbox", { name: /agree to get text messages/ });
+  await change.click();
+  await expect(phone).toHaveValue(PHONE_TYPED);
+  await expect(permission).not.toBeChecked();
+  await expect(texts).not.toBeChecked();
+  await expect(finish).toBeDisabled();
+  await noSidewaysScroll(page);
+  await noSeriousViolations(page);
+
+  // A number that isn't one: said beside the field, and nothing saved.
+  await phone.fill("650-555");
+  await permission.check();
+  await texts.check();
+  await expect(page.getByText("Enter a 10-digit US phone number.")).toBeVisible();
+  await expect(finish).toBeDisabled();
+  const bad = await page.request.post("/api/join/consent", {
+    data: { phone: "650-555", contact: true, texts: true },
+  });
+  expect(bad.status()).toBe(400);
+
+  // A good number with a box unticked: nothing saved either.
+  await phone.fill("(650) 555-0177");
+  await texts.uncheck();
+  await expect(finish).toBeDisabled();
+  const unticked = await page.request.post("/api/join/consent", {
+    data: { phone: "(650) 555-0177", contact: true, texts: false },
+  });
+  expect(unticked.status()).toBe(400);
+  expect(await everyConsent(id)).toEqual([{ phone: PHONE_STORED, standing: true }]);
+
+  await texts.check();
+  await finish.click();
+  await expect(main.getByText("(650) 555-0177")).toBeVisible();
+  expect(await everyConsent(id)).toEqual([
+    { phone: PHONE_STORED, standing: false },
+    { phone: "+16505550177", standing: true },
+  ]);
+  expect(await consents(id)).toHaveLength(2);
+
+  // In and out again without saving anything.
+  await change.click();
+  await phone.fill("(650) 555-0188");
+  await page.getByRole("button", { name: "Keep the old number" }).click();
+  await expect(main.getByText("(650) 555-0177")).toBeVisible();
+  expect(await everyConsent(id)).toHaveLength(2);
+  expect(plaidAsked).toEqual([]);
+
+  const kept = await rows<{ row: string }>(
+    `SELECT row_to_json(a)::text AS row FROM audit_log a WHERE actor_id = $1
+     UNION ALL SELECT row_to_json(e)::text FROM analytics_events e WHERE user_id = $1
+     UNION ALL SELECT row_to_json(v)::text FROM activity_events v WHERE user_id = $1`,
+    [id],
+  );
+  expect(kept.map((k) => k.row).join()).not.toMatch(/555[^0-9]{0,2}01(23|77|88)/);
+});
+
+test("a wrong account can be left, from the form and from the end screen", async ({
+  page,
+  baseURL,
+}) => {
+  const places = async () =>
+    (await rows<{ n: number }>(`SELECT count(*)::int AS n FROM beta_access`, []))[0]!.n;
+  const first = await signIn(page, baseURL);
+  await finishWithLinkedBank(page, first);
+
+  const leave = page.getByRole("button", { name: "Use a different email" });
+  const atEmail = async () => {
+    await expect(page).toHaveURL(/\/join$/);
+    await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+    await expect(page.getByText("Signed in as")).toHaveCount(0);
+    await expect(page.getByRole("main")).not.toContainText("555-0123");
+  };
+
+  const before = await places();
+  await leave.click();
+  await atEmail();
+  await page.reload();
+  await atEmail();
+  // Leaving ends the session and nothing else: no place is held for anyone.
+  expect(await places()).toBe(before);
+  expect((await rows(`SELECT 1 FROM sessions WHERE user_id = $1`, [first])).length).toBe(0);
+
+  // Someone else, part way: their form shows who they are and none of the first person's number.
+  const second = await signIn(page, baseURL);
+  try {
+    await page.goto("/join");
+    const main = page.getByRole("main");
+    await expect(main.getByText(await emailOf(second))).toBeVisible();
+    await expect(page.getByLabel("Mobile number (US)")).toHaveValue("");
+    await expect(main).not.toContainText("555-0123");
+    await noSidewaysScroll(page);
+    await leave.click();
+    await atEmail();
+    expect(await consents(second)).toEqual([]);
+  } finally {
+    await deleteUser(second);
+    userId = first;
+  }
+});

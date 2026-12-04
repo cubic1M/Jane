@@ -18,6 +18,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/lib/analytics-client", () => ({ sendEvent: vi.fn() }));
+vi.mock("@/lib/auth-actions", () => ({ joinWithAnotherEmail: vi.fn() }));
 
 import { sendEvent } from "@/lib/analytics-client";
 import { SHOWN_WORDING } from "@/lib/join/request";
@@ -33,10 +34,16 @@ function find(node: ReactNode, match: (e: ReactElement<Props>) => boolean): Reac
   });
 }
 
+// What the server said when the page loaded.
+let loaded: { savedPhone: string | null; finished: boolean } = {
+  savedPhone: null,
+  finished: false,
+};
+
 // The component's tree as the state now stands. phone, leftPhone, contact, texts: its first states.
 function render(bankLinked = false) {
   states.at = 0;
-  return JoinForm({ bankLinked }) as ReactElement<Props>;
+  return JoinForm({ email: "sam@example.test", bankLinked, ...loaded }) as ReactElement<Props>;
 }
 const fill = (phone: string, contact: boolean, texts: boolean) => {
   render();
@@ -62,6 +69,7 @@ describe("the sign-up form", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    loaded = { savedPhone: null, finished: false };
     states.values = [];
     states.ready = true;
     created = undefined;
@@ -172,5 +180,78 @@ describe("the sign-up form", () => {
     expect(JSON.stringify([vi.mocked(sendEvent).mock.calls, asked()])).not.toContain("0123");
     const input = find(render(true), (e) => e.type === "input" && e.props.type === "tel");
     expect(input).toHaveLength(0);
+  });
+
+  describe("from the end screen", () => {
+    const end = () => render() as ReactElement<{ phone: string; onChange: () => void }>;
+    const change = () => end().props.onChange();
+    const phoneField = () =>
+      find(render(), (e) => e.type === "input" && e.props.type === "tel")[0] as ReactElement<{
+        value: string;
+        onChange: (e: { target: { value: string } }) => void;
+      }>;
+    const tick = (index: number) =>
+      (boxes()[index]!.props.onChange as (e: object) => void)({ target: { checked: true } });
+    const buttons = () => find(render(), (e) => e.type === "button");
+
+    beforeEach(() => {
+      loaded = { savedPhone: "+16505550123", finished: true };
+    });
+
+    it("brings the form back with the number filled in and both boxes to tick again", () => {
+      expect(end().type).toBe(Done);
+      expect(end().props.phone).toBe("+16505550123");
+      change();
+      expect(render().type).not.toBe(Done);
+      expect(phoneField().props.value).toBe("(650) 555-0123");
+      expect(boxes().map((b) => b.props.checked)).toEqual([false, false]);
+      expect(button().props.disabled).toBe(true);
+    });
+
+    it("saves nothing with a box unticked", () => {
+      change();
+      tick(0);
+      expect(button().props.disabled).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("saves the new number and finishes without opening Plaid, whatever the page loaded with", async () => {
+      fetchMock.mockResolvedValueOnce(answer(true));
+      change();
+      phoneField().props.onChange({ target: { value: "650-555-0177" } });
+      tick(0);
+      tick(1);
+      await button().props.onClick();
+      expect(asked()).toEqual(["/api/join/consent"]);
+      expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+        phone: "650-555-0177",
+        contact: true,
+        texts: true,
+      });
+      expect(created).toBeUndefined();
+      expect(end().type).toBe(Done);
+      expect(end().props.phone).toBe("+16505550177");
+    });
+
+    it("goes back with the old number, asking nothing", () => {
+      change();
+      phoneField().props.onChange({ target: { value: "650-555-0177" } });
+      (buttons()[1]!.props.onClick as () => void)();
+      expect(end().type).toBe(Done);
+      expect(end().props.phone).toBe("+16505550123");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps the old number on record when the save fails", async () => {
+      fetchMock.mockResolvedValueOnce(answer(false, { error: "That didn't save." }));
+      change();
+      phoneField().props.onChange({ target: { value: "650-555-0177" } });
+      tick(0);
+      tick(1);
+      await button().props.onClick();
+      expect(render().type).not.toBe(Done);
+      (buttons()[1]!.props.onClick as () => void)();
+      expect(end().props.phone).toBe("+16505550123");
+    });
   });
 });

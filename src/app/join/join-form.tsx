@@ -5,12 +5,13 @@ import { useState, useSyncExternalStore } from "react";
 import { JOIN_BOXES } from "@/config/join";
 import { LINKING_FULL_CODE, LINKING_FULL_WORDS } from "@/config/plaid-items";
 import { sendEvent } from "@/lib/analytics-client";
-import { normalizeUsPhone } from "@/lib/join/phone";
+import { normalizeUsPhone, showUsPhone } from "@/lib/join/phone";
 import { JOIN_PHONE_WORDS, SHOWN_WORDING } from "@/lib/join/request";
 import { Bracketed } from "./bracketed";
 import { Done } from "./done";
-import { BUTTON, FIELD, QUIET } from "./look";
+import { BUTTON, FIELD, LINK, QUIET } from "./look";
 import { loadPlaid, post } from "./plaid-link";
+import { SignedInAs } from "./signed-in-as";
 import { TermsLine } from "./terms-line";
 
 const BOX = "flex items-start gap-3 text-sm";
@@ -26,19 +27,33 @@ const useReady = () =>
     () => false,
   );
 
-// The number, the two boxes and the bank link. The button waits for a valid number and both ticks,
-// and a press saves them before a link token is asked for, so consent always comes first. Someone
-// whose bank is already linked only has the consents to give.
-export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
+type Props = {
+  email: string;
+  // The number already on record, if any: this person's own.
+  savedPhone: string | null;
+  bankLinked: boolean;
+  finished: boolean;
+};
+
+// The number, the two boxes and the bank link, then the end screen. The button waits for a valid
+// number and both ticks, and a press saves them before a link token is asked for, so consent always
+// comes first. Someone whose bank is already linked only has the consents to give: that is also how
+// a number is changed from the end screen, with both boxes ticked afresh.
+export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
   const router = useRouter();
   const ready = useReady();
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(savedPhone ? showUsPhone(savedPhone) : "");
   const [leftPhone, setLeftPhone] = useState(false);
   const [contact, setContact] = useState(false);
   const [texts, setTexts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(finished);
+  // The number on record, and whether the end screen sent them back here to change it.
+  const [recorded, setRecorded] = useState(savedPhone);
+  const [changing, setChanging] = useState(false);
+  // Back from the end screen the bank is linked, whatever the page first loaded with.
+  const linked = bankLinked || changing;
 
   const validPhone = normalizeUsPhone(phone) !== null;
   const complete = validPhone && contact && texts;
@@ -47,6 +62,23 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
   function stop(words: string) {
     setError(words);
     setBusy(false);
+  }
+
+  function finish() {
+    setDone(true);
+    setChanging(false);
+    setBusy(false);
+  }
+
+  // From the end screen: the number filled in, both boxes to tick again.
+  function change() {
+    setPhone(recorded ? showUsPhone(recorded) : "");
+    setLeftPhone(false);
+    setContact(false);
+    setTexts(false);
+    setError(null);
+    setDone(false);
+    setChanging(true);
   }
 
   function linkFailed(words: string) {
@@ -65,7 +97,8 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
         wording: SHOWN_WORDING,
       });
       if (!saved.ok) throw new Told(saved.body.error ?? "That didn't save. Please try again.");
-      if (bankLinked) return setDone(true);
+      setRecorded(normalizeUsPhone(phone));
+      if (linked) return finish();
       const token = await post("/api/plaid/link-token", {});
       if (token.body.code === LINKING_FULL_CODE) return stop(LINKING_FULL_WORDS);
       if (!token.ok) throw new Told(token.body.error ?? "Couldn't start linking.");
@@ -85,7 +118,7 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
               return linkFailed(linked.body.error ?? "Linking didn't finish. Please try again.");
             }
             sendEvent("join_bank_linked");
-            setDone(true);
+            finish();
           } catch {
             linkFailed("Linking didn't finish. Check your connection and try again.");
           }
@@ -102,10 +135,15 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
     }
   }
 
-  if (done) return <Done />;
+  if (done && recorded) {
+    return <Done phone={recorded} email={email} ready={ready} onChange={change} />;
+  }
 
   return (
     <div data-join-state="form" className="flex flex-col gap-6">
+      {changing && (
+        <p className="font-semibold text-[var(--landing-hi)]">New number: tick both boxes again.</p>
+      )}
       <fieldset disabled={!ready || busy} className="flex min-w-0 flex-col gap-6">
         {/* The number: this label and input, and "phone" in what's sent, are all there is to it. */}
         <div className="flex flex-col gap-2">
@@ -169,16 +207,28 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
           aria-describedby="join-note"
           className={BUTTON}
         >
-          <Bracketed>
-            {busy ? "Opening…" : bankLinked ? "Finish sign-up" : "Link your bank"}
-          </Bracketed>
+          <Bracketed>{busy ? "Opening…" : linked ? "Finish sign-up" : "Link your bank"}</Bracketed>
         </button>
         <p id="join-note" className={QUIET}>
           {!complete && "Add your number and tick both boxes first. "}
-          {bankLinked
+          {linked
             ? "Your bank is already linked."
             : "Read-only, through Plaid: you sign in to your bank in Plaid's window."}
         </p>
+        {changing && (
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setDone(true);
+              setChanging(false);
+            }}
+            disabled={busy}
+            className={`${LINK} min-h-11 self-start text-sm`}
+          >
+            Keep the old number
+          </button>
+        )}
         {error && (
           <p
             role="alert"
@@ -188,6 +238,8 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
           </p>
         )}
       </div>
+
+      <SignedInAs email={email} />
     </div>
   );
 }

@@ -56,8 +56,11 @@ async function signInOrShowError(
   from?: typeof JOIN_PATH,
 ) {
   await leaveTrial();
+  // From /join, Google asks which account: someone back from "Use a different email" would
+  // otherwise be handed the same one without a word.
+  const ask = from && provider === "google" ? [{ prompt: "select_account" }] : [];
   try {
-    await signIn(provider, { ...options, redirectTo: from ?? HOME_PATH });
+    await signIn(provider, { ...options, redirectTo: from ?? HOME_PATH }, ...ask);
   } catch (error) {
     if (error instanceof AuthError) {
       redirect(`${from ?? "/login"}?error=${encodeURIComponent(error.type)}`);
@@ -208,14 +211,26 @@ export async function joinTheWaitlist(formData: FormData): Promise<void> {
   redirect("/signup?waitlist=joined");
 }
 
-export async function signOutToHome(): Promise<void> {
+async function endSession(): Promise<void> {
   const userId = (await auth())?.user?.id;
   // Before the session goes, while we still know whose it was. Sample people aren't logged.
   if (userId && !isTrialUser(userId)) {
     await logAudit({ type: "user", id: userId }, "user_signed_out", { type: "user", id: userId });
   }
   if (userId) await endTemporaryTry(userId);
-  // Then back here by path: Auth.js's own redirect takes its address from the request's headers.
+  // Callers redirect by path: Auth.js's own redirect takes its address from the request's headers.
   await signOut({ redirect: false });
+}
+
+export async function signOutToHome(): Promise<void> {
+  await endSession();
   redirect("/");
+}
+
+// The sign-up page's "Use a different email" (/join): out, and back to its email field. It holds no
+// place and sets no ticket, so whatever is typed next passes the same gate as anyone's.
+export async function joinWithAnotherEmail(): Promise<void> {
+  if (!joinPageOn()) notFound();
+  await endSession();
+  redirect(JOIN_PATH);
 }

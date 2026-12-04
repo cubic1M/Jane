@@ -91,13 +91,34 @@ describe.runIf(url)("the sign-up page's consents", () => {
     expect(standing).toHaveLength(2);
     expect(standing.find((r) => r.kind === "texts")?.phone).toBe("+16505550177");
     expect(await client.joinConsent.count({ where: { userId: id } })).toBe(4);
+    const ended = await client.joinConsent.findMany({
+      where: { userId: id, revokedAt: { not: null } },
+    });
+    expect(ended.map((r) => r.phone).sort()).toEqual([PHONE, null].sort());
+    expect((await joinStatus(id, { client })).phone).toBe("+16505550177");
+  });
+
+  it("gives the number back to its owner only, and only while the consent stands", async () => {
+    const [owner, other] = [await person(), await person()];
+    await recordJoinConsents(owner, PHONE, FROM, { client });
+    expect((await joinStatus(owner, { client })).phone).toBe(PHONE);
+    expect((await joinStatus(other, { client })).phone).toBeNull();
+    await client.joinConsent.updateMany({
+      where: { userId: owner },
+      data: { revokedAt: new Date() },
+    });
+    expect((await joinStatus(owner, { client })).phone).toBeNull();
   });
 
   it("is one person's own: another's yes changes nothing of theirs", async () => {
     const [mine, theirs] = [await person(), await person()];
     await recordJoinConsents(theirs, PHONE, FROM, { client });
     await bank(theirs, `real-${theirs}`);
-    expect(await joinStatus(mine, { client })).toEqual({ consented: false, bankLinked: false });
+    expect(await joinStatus(mine, { client })).toEqual({
+      consented: false,
+      phone: null,
+      bankLinked: false,
+    });
     await recordJoinConsents(mine, PHONE, FROM, { client });
     expect(await client.joinConsent.count({ where: { userId: theirs, revokedAt: null } })).toBe(2);
   });

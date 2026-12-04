@@ -1,4 +1,3 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined), after: vi.fn() }));
@@ -18,16 +17,17 @@ vi.mock("./join-form", () => ({ JoinForm: () => null }));
 import { TERMS_VERSION } from "@/config/legal";
 import { joinStatus } from "@/lib/join/consent";
 import { getSessionState } from "@/lib/session";
-import { Done } from "./done";
 import { JoinForm } from "./join-form";
 import JoinSignUpPage from "./page";
 import { SignIn } from "./sign-in";
 import { Step } from "./step";
 
 const searchParams = Promise.resolve({});
+const PHONE = "+16505550123";
+const OWN = { email: "sam@example.test" };
 const session = (over: object = {}, mfaPending = false) =>
   vi.mocked(getSessionState).mockResolvedValue({
-    user: { id: "u1", termsVersion: TERMS_VERSION, ...over },
+    user: { id: "u1", email: "sam@example.test", termsVersion: TERMS_VERSION, ...over },
     mfaPending,
   } as never);
 const production = () => {
@@ -36,7 +36,7 @@ const production = () => {
 };
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(joinStatus).mockResolvedValue({ consented: false, bankLinked: false });
+  vi.mocked(joinStatus).mockResolvedValue({ consented: false, phone: null, bankLinked: false });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -70,10 +70,10 @@ describe("/join", () => {
 
   it("isn't done without today's Terms: the form records them again", async () => {
     session({ termsVersion: "2020-01-01" });
-    vi.mocked(joinStatus).mockResolvedValue({ consented: true, bankLinked: true });
+    vi.mocked(joinStatus).mockResolvedValue({ consented: true, phone: PHONE, bankLinked: true });
     const step = await Step({ searchParams });
     expect(step.type).toBe(JoinForm);
-    expect(step.props).toEqual({ bankLinked: true });
+    expect(step.props).toEqual({ ...OWN, savedPhone: PHONE, bankLinked: true, finished: false });
   });
 
   it.each([
@@ -82,17 +82,19 @@ describe("/join", () => {
     [true, false],
   ])("shows the form while consented=%s and bank=%s", async (consented, bankLinked) => {
     session();
-    vi.mocked(joinStatus).mockResolvedValue({ consented, bankLinked });
+    const phone = consented ? PHONE : null;
+    vi.mocked(joinStatus).mockResolvedValue({ consented, phone, bankLinked });
     const step = await Step({ searchParams });
     expect(step.type).toBe(JoinForm);
-    expect(step.props).toEqual({ bankLinked });
+    expect(step.props).toEqual({ ...OWN, savedPhone: phone, bankLinked, finished: false });
   });
 
-  it("is done with both consents and a bank, and reads only that person", async () => {
+  it("is done with both consents and a bank, with that person's own number and no one else's", async () => {
     session();
-    vi.mocked(joinStatus).mockResolvedValue({ consented: true, bankLinked: true });
-    expect((await Step({ searchParams })).type).toBe(Done);
+    vi.mocked(joinStatus).mockResolvedValue({ consented: true, phone: PHONE, bankLinked: true });
+    const step = await Step({ searchParams });
+    expect(step.props).toEqual({ ...OWN, savedPhone: PHONE, bankLinked: true, finished: true });
+    expect(joinStatus).toHaveBeenCalledTimes(1);
     expect(joinStatus).toHaveBeenCalledWith("u1");
-    expect(renderToStaticMarkup(<Done />)).toContain("Jane is reading your accounts");
   });
 });

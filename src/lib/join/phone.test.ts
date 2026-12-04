@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeUsPhone } from "./phone";
+import { normalizeUsPhone, showUsPhone } from "./phone";
 
 describe("a US phone number as typed", () => {
   it.each([
@@ -31,5 +31,12 @@ describe("a US phone number as typed", () => {
     ["6".repeat(40), "far too long"],
   ])("refuses %j (%s)", (typed) => {
     expect(normalizeUsPhone(typed)).toBeNull();
+  });
+});
+
+describe("a stored number, as it's written", () => {
+  it("reads as typed in the US, and back to the same number", () => {
+    expect(showUsPhone("+16505550123")).toBe("(650) 555-0123");
+    expect(normalizeUsPhone(showUsPhone("+16505550123"))).toBe("+16505550123");
   });
 });
