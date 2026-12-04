@@ -35,6 +35,8 @@ const OUTSIDE = [
   "/login/check-email",
   "/login/continue",
   "/signup",
+  // The one-page sign-up (src/config/join.ts): signed out or mid sign-up, with no app header.
+  "/join",
   "/privacy",
   "/terms",
   "/terms/accept",
