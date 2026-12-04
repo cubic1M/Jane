@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { ACTIVITY_DISCLOSURE } from "@/config/activity";
+import { JOIN_BOXES } from "@/config/join";
 import { COMPANY_NAME, contactEmail } from "@/config/legal";
 import { ROBINHOOD_NAME, robinhoodOffered } from "@/config/robinhood";
 import { STATEMENT_TRIAL_CHAT_ANSWERS, TRIAL_DELETED_WITHIN_HOURS } from "@/config/statement-trial";
 import { TRIAL_HOURS } from "@/config/trial";
+import { SIGN_IN_LINK_HOURS } from "@/lib/email";
+import { JOIN_TICKET_MINUTES } from "@/lib/join/ticket";
 import { retentionPolicy } from "@/lib/retention";
 
 export const metadata = { title: `Privacy Policy | ${COMPANY_NAME}` };
@@ -37,7 +40,14 @@ export default function PrivacyPage() {
 
       <h2>What we collect</h2>
       <ul>
-        <li>Your email address and, if you sign in with Google, your name.</li>
+        <li>
+          Your email address and, if your account is first made with Google, your name and the
+          address of your Google profile picture.
+        </li>
+        <li>
+          If you join on our sign-up page, when it&apos;s offered: your mobile number and the two
+          boxes you tick there (see &quot;Your mobile number and text messages&quot;).
+        </li>
         <li>
           From the banks you link, through Plaid and read-only: account names and types, the last
           four digits of account numbers, balances and transactions. If your bank shares them, also
@@ -71,8 +81,9 @@ export default function PrivacyPage() {
           the demo bank are never recorded.
         </li>
         <li>
-          During the closed beta: the invite code you signed up with. If you join the waitlist, your
-          email address; we send it nothing until a founder invites you.
+          During the closed beta: the invite code you signed up with, or that you came in through
+          the sign-up page. If you join the waitlist, your email address; we send it nothing until a
+          founder invites you.
         </li>
         <li>If you turn on notifications: the address your browser gives us to send them to.</li>
         <li>
@@ -105,6 +116,43 @@ export default function PrivacyPage() {
           To run the beta and improve Jane: the founders look at counts and trends, and during the
           beta at how each person moves through the app, to find what&apos;s confusing.
         </li>
+      </ul>
+
+      <h2>Your mobile number and text messages</h2>
+      <ul>
+        <li>
+          The sign-up page, when it&apos;s offered, asks for a US mobile number and two ticked
+          boxes. The number is stored with the permission for texts only, so that Jane can text you
+          there once it sends texts.
+        </li>
+        <li>
+          Jane doesn&apos;t send text messages yet. When it does, it will text only a person who
+          ticked the texts box, at the number they gave. Message frequency will vary, message and
+          data rates may apply, and you&apos;ll be able to reply STOP to stop them, or HELP for
+          help.
+        </li>
+        <li>
+          Your mobile number and your consent to texts are not sold, or shared with others for their
+          marketing. Jane never asks for a password, a login code or a PIN by text.
+        </li>
+        <li>
+          The two boxes say:
+          <ul>
+            <li>“{JOIN_BOXES.contact}”</li>
+            <li>“{JOIN_BOXES.texts}”</li>
+          </ul>
+        </li>
+        <li>
+          Each time you save them we keep, for each box, the words you saw, their version, the time,
+          and the IP address and browser it came from. A new save replaces the one before. The older
+          record is marked as ended and kept, with its number.
+        </li>
+        <li>
+          You can change your number on the sign-up page: press &quot;Change number&quot; and tick
+          both boxes again. There&apos;s no button yet to withdraw a permission. To withdraw one,
+          write to us at {contactEmail()}, or delete your account.
+        </li>
+        <li>All of this is in Download my data, and is deleted when you delete your account.</li>
       </ul>
 
       <h2>What Jane remembers about you</h2>
@@ -203,7 +251,11 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Google</strong>, if you choose to sign in with Google: it tells us your email
-          address and that it has checked it, and knows you signed in to Jane.
+          address and that it has checked it, your name, the address of your profile picture and an
+          id for your Google account, and it knows you signed in to Jane. We keep that id with your
+          account and, when the account is first made this way, your email address, name and picture
+          address. We don&apos;t keep the access tokens Google sends, and we never see your Google
+          password.
         </li>
         <li>
           <strong>Sentry</strong>, when we have it switched on, receives server errors: the kind of
@@ -218,18 +270,10 @@ export default function PrivacyPage() {
           and payments (Stripe) if you choose to pay.
         </li>
         <li>
-          <strong>Market prices</strong> for the practice and paper accounts come from Alpaca or
-          Yahoo Finance. We ask them for prices of funds by ticker only, never anything about you.
+          <strong>Alpaca</strong>, when we have it switched on, gives us market prices for the
+          investments pages. We ask by ticker symbol and dates, with nothing that says who you are.
         </li>
       </ul>
-
-      <h2>Practice and paper accounts</h2>
-      <p>
-        Jane&apos;s practice portfolio and paper account use simulated money only: no real orders,
-        no broker and no real account. For now they&apos;re offered only with sample data (the demo
-        bank or Try Jane). What they hold, their simulated trades and their value each day are kept
-        with your account and deleted with it.
-      </p>
 
       <h2>How we protect it</h2>
       <ul>
@@ -256,8 +300,12 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li>
-          Your account data (transactions, balances, chats, answers, documents, and practice and
-          paper accounts) stays until you delete it, or delete your account.
+          Your account data (transactions, balances, chats, answers and documents) stays until you
+          delete it, or delete your account.
+        </li>
+        <li>
+          Your mobile number and the record of the boxes you ticked on the sign-up page, earlier
+          ones included, stay until you delete your account.
         </li>
         <li>Disconnecting a bank deletes the transactions we read from it.</li>
         {robinhood && (
@@ -338,15 +386,15 @@ export default function PrivacyPage() {
         In Settings, &quot;Delete all my data&quot; does it in one step. Jane first disconnects
         every bank at Plaid{robinhood && " and deletes its Robinhood access"}, then deletes your
         account and everything in it: transactions, balances, chats, answers, documents,
-        notifications, and practice and paper accounts. If Plaid can&apos;t be reached, nothing is
-        deleted and you can try again. Afterwards you see a page confirming your data is deleted. A
-        record that the deletion happened, with ids, the time and the IP address and browser it came
-        from, stays in our security log for the period listed above, along with the record of which
-        banks you linked and your sign-ins, two-factor changes and downloads, with the time, IP
-        address, browser and rough location of each. Companies that work for us (listed above) keep
-        what they already received for their own retention periods, and PostHog&apos;s product
-        analytics stay under your id, with no name or email, after your account is gone. You can
-        download a copy of your data in Settings first.
+        notifications, and your mobile number and sign-up permissions. If Plaid can&apos;t be
+        reached, nothing is deleted and you can try again. Afterwards you see a page confirming your
+        data is deleted. A record that the deletion happened, with ids, the time and the IP address
+        and browser it came from, stays in our security log for the period listed above, along with
+        the record of which banks you linked and your sign-ins, two-factor changes and downloads,
+        with the time, IP address, browser and rough location of each. Companies that work for us
+        (listed above) keep what they already received for their own retention periods, and
+        PostHog&apos;s product analytics stay under your id, with no name or email, after your
+        account is gone. You can download a copy of your data in Settings first.
       </p>
 
       <h2>Cookies and your browser</h2>
@@ -355,6 +403,12 @@ export default function PrivacyPage() {
         <li>
           While you sign up, two short cookies (15 minutes) remember your invite code and that you
           agreed to these terms.
+        </li>
+        <li>
+          The sign-up page, when it&apos;s offered, has two of its own. If you use its Google
+          button, one ({JOIN_TICKET_MINUTES} minutes) records that the sign-in started there. If you
+          ask it for a link by email, one ({SIGN_IN_LINK_HOURS} hour) holds the address you typed,
+          so the next page can show it to you.
         </li>
         <li>
           A random id cookie (kept for a year) lets us count visits, including before you have an

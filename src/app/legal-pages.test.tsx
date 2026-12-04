@@ -1,11 +1,16 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACTIVITY_DISCLOSURE } from "@/config/activity";
 import { REAL_ACCOUNT_ADVICE } from "@/config/advice";
 import { CONCIERGE_ACTIONS } from "@/config/concierge";
+import { JOIN_BOXES, JOIN_PAGE } from "@/config/join";
+import { RETENTION_PERIODS } from "@/config/retention";
 import { STATEMENT_TRIAL_CHAT_ANSWERS, TRIAL_DELETED_WITHIN_HOURS } from "@/config/statement-trial";
 import { TRIAL_HOURS } from "@/config/trial";
+import { SIGN_IN_LINK_HOURS } from "@/lib/email";
+import { JOIN_TICKET_MINUTES } from "@/lib/join/ticket";
 import { retentionPolicy } from "@/lib/retention";
 import PrivacyPage from "./privacy/page";
 import TermsPage from "./terms/page";
@@ -23,6 +28,15 @@ const text = (page: () => React.ReactElement) =>
     .replace(/\s+/g, " ");
 
 afterEach(() => vi.unstubAllEnvs());
+
+const source = (file: string) => readFileSync(file, "utf8");
+// Every source file under src, tests and the generated database client left out.
+const sources = (dir = "src"): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "generated" ? [] : sources(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\./.test(entry.name) ? [path] : [];
+  });
 
 describe("the legal pages", () => {
   it("say a try's totals and what's said during one stay, tied to no one", () => {
@@ -107,11 +121,156 @@ describe("the legal pages", () => {
     expect(terms).toMatch(/For your real accounts, Jane and our team don't contact companies/);
   });
 
-  it("say the paper account is simulated money, sample data only", () => {
-    for (const page of [text(TermsPage), text(PrivacyPage)]) {
-      expect(page).toMatch(/simulated money only/);
-      expect(page).toMatch(/only with sample data/);
+  it("say nothing of the practice and paper accounts, which are gone from the app", () => {
+    for (const gone of ["src/lib/paper", "src/lib/practice", "src/app/paper", "src/app/practice"]) {
+      expect(existsSync(gone), gone).toBe(false);
     }
+    for (const page of [text(TermsPage), text(PrivacyPage)]) {
+      expect(page).not.toMatch(/practice portfolio|paper account|Yahoo/i);
+    }
+    // Market prices, where there are any: Alpaca, asked by ticker and dates.
+    expect(source("src/lib/market/index.ts")).toMatch(/AlpacaMarketData/);
+    expect(source("src/lib/market/alpaca.ts")).toMatch(/symbols=\$\{encodeURIComponent/);
+    expect(text(PrivacyPage)).toMatch(/We ask by ticker symbol and dates/);
+  });
+
+  // The sign-up page for the texting loop (/join, src/config/join.ts).
+  describe("the sign-up page", () => {
+    it("say an account needs an invite unless made there, while it's off for real people", () => {
+      expect(JOIN_PAGE.production).toBe(false);
+      expect(source("src/lib/auth-gate.ts")).toMatch(
+        /account\?\.provider === "google" && joinPageOn\(\)/,
+      );
+      expect(source("src/lib/invites.ts")).toMatch(/if \(!joinPageOn\(\)\) return;/);
+      const terms = text(TermsPage);
+      expect(terms).toMatch(/when it's offered, people who join on its sign-up page/);
+      expect(terms).toMatch(
+        /Creating an account needs an invite code, unless you join on that page/,
+      );
+      expect(text(PrivacyPage)).toMatch(/or that you came in through the sign-up page/);
+    });
+
+    it("quote the two boxes word for word", () => {
+      const privacy = text(PrivacyPage);
+      const terms = text(TermsPage);
+      for (const words of Object.values(JOIN_BOXES)) {
+        expect(privacy).toContain(words);
+        expect(terms).toContain(words);
+      }
+    });
+
+    it("say what is stored of the number and the boxes, how it's replaced and how long it stays", () => {
+      const privacy = text(PrivacyPage);
+      const save = source("src/lib/join/consent.ts");
+      expect(save).toMatch(/phone: kind === "texts" \? phone : null/);
+      expect(privacy).toMatch(/stored with the permission for texts only/);
+      for (const kept of ["shownText", "textVersion", "grantedAt", "ip: from", "userAgent: from"]) {
+        expect(save).toContain(kept);
+      }
+      expect(privacy).toMatch(
+        /the words you saw, their version, the time, and the IP address and browser/,
+      );
+      // Replaced, not deleted: the older row is stamped and stays.
+      expect(save).toMatch(/data: \{ revokedAt: at \}/);
+      expect(save).not.toMatch(/joinConsent\.delete/);
+      expect(privacy).toMatch(/The older record is marked as ended and kept, with its number/);
+      // Nothing but deleting the account removes it: no cleanup does, and the row goes with the user.
+      expect(source("src/lib/retention.ts")).not.toMatch(/joinConsent|join_consents/);
+      const schema = source("prisma/schema.prisma");
+      const model = schema.slice(schema.indexOf("model JoinConsent {")).split("\n}")[0];
+      expect(model).toMatch(/onDelete: Cascade/);
+      expect(privacy).toMatch(/earlier ones included, stay until you delete your account/);
+      // In the download: every table of the person's the export doesn't write out by hand.
+      // src/lib/join/leaves-with-account.integration.test.ts shows both against a real database.
+      expect(source("src/lib/db-scoped.ts")).toMatch(/joinConsents: scoped\.joinConsent/);
+      expect(source("src/lib/data-export-rest.ts")).not.toContain('"joinConsents"');
+      expect(privacy).toMatch(/in Download my data, and is deleted when you delete your account/);
+    });
+
+    it("say how to change the number, and that no button withdraws a box", () => {
+      expect(source("src/app/join/done.tsx")).toContain("Change number");
+      // One route saves them, and nothing in it ends a consent without a new one.
+      const route = source("src/app/api/join/consent/route.ts");
+      expect(route).not.toMatch(/export (async function|const) (DELETE|PATCH|PUT)\b/);
+      vi.stubEnv("SUPPORT_EMAIL", "help@jane.example");
+      const privacy = text(PrivacyPage);
+      expect(privacy).toMatch(/press "Change number" and tick both boxes again/);
+      expect(privacy).toMatch(
+        /no button yet to withdraw a permission\. To withdraw one, write to us at help@jane\.example/,
+      );
+      expect(text(TermsPage)).toMatch(/Privacy Policy says how to withdraw the permission/);
+    });
+
+    it("say Jane sends no texts yet, because nothing in it can", () => {
+      // The day something reads a stored number besides the page itself, or a texting library
+      // arrives, this fails: the pages must then stop saying "yet".
+      const readers = sources().filter((file) =>
+        /joinConsents?\b|join_consents/.test(source(file)),
+      );
+      expect(readers.sort()).toEqual(["src/lib/db-scoped.ts", "src/lib/join/consent.ts"]);
+      const { dependencies } = JSON.parse(source("package.json"));
+      expect(
+        Object.keys(dependencies).filter((name) =>
+          /twilio|vonage|messagebird|telnyx|sinch|plivo|client-sns|pinpoint/.test(name),
+        ),
+      ).toEqual([]);
+      for (const page of [text(TermsPage), text(PrivacyPage)]) {
+        expect(page).toMatch(/Jane doesn't send text messages yet/);
+        expect(page).toMatch(/When it does, it will text only a person who ticked the texts box/);
+        expect(page).toMatch(/reply STOP to stop them, or HELP for help/);
+        expect(page).toMatch(/not sold, or shared with others for their marketing/);
+        expect(page).toMatch(/never asks for a password, a login code or a PIN by text/);
+        expect(page).toMatch(/essage frequency (varies|will vary)/);
+        expect(page).toMatch(/essage and data rates may apply/);
+      }
+    });
+
+    it("say the permission to contact companies is not used for real accounts yet", () => {
+      expect(CONCIERGE_ACTIONS.realAccounts).toBe(false);
+      expect(JOIN_BOXES.contact).toMatch(/only after I say yes to each one/);
+      const terms = text(TermsPage);
+      expect(terms).toMatch(/Today Jane doesn't contact companies for your real accounts/);
+      expect(terms).toMatch(/once Jane offers that, which it doesn't yet/);
+      expect(terms).toMatch(/only after you say yes to that exact action, each time/);
+      expect(terms).toMatch(/isn't a promise of any result or saving/);
+      expect(terms).not.toMatch(/guarantee/i);
+    });
+
+    it("name its two cookies and how long they last", () => {
+      expect(JOIN_TICKET_MINUTES).toBe(15);
+      expect(SIGN_IN_LINK_HOURS).toBe(1);
+      const actions = source("src/lib/auth-actions.ts");
+      expect(actions).toMatch(/set\(JOIN_COOKIE, ticket/);
+      expect(actions).toMatch(/maxAge: JOIN_TICKET_MINUTES \* 60/);
+      expect(actions).toMatch(/set\(JOIN_SENT_COOKIE, email\.trim\(\)/);
+      expect(actions).toMatch(/maxAge: SIGN_IN_LINK_HOURS \* 60 \* 60/);
+      const privacy = text(PrivacyPage);
+      expect(privacy).toMatch(/one \(15 minutes\) records that the sign-in started there/);
+      expect(privacy).toMatch(/one \(1 hour\) holds the address you typed/);
+    });
+
+    it("say an address typed there and never signed in with is given up", () => {
+      expect(RETENTION_PERIODS.unclaimedInvites.policy).toMatch(/typed on the sign-up page/);
+      expect(text(PrivacyPage)).toContain(
+        `${RETENTION_PERIODS.unclaimedInvites.policy}: kept for ${RETENTION_PERIODS.unclaimedInvites.days} days.`,
+      );
+    });
+  });
+
+  it("say what Google tells us and what is kept of it", () => {
+    // The adapter keeps who the account is at Google, and drops the tokens.
+    const adapter = source("src/lib/auth-adapter.ts");
+    expect(adapter).toMatch(/data: \{ email, emailVerified, name, image \}/);
+    expect(adapter).toMatch(/OAuth tokens are deliberately dropped/);
+    const schema = source("prisma/schema.prisma");
+    const model = schema.slice(schema.indexOf("model AuthAccount {")).split("\n}")[0];
+    expect(model).toMatch(/providerAccountId/);
+    expect(model).not.toMatch(/token/i);
+    const privacy = text(PrivacyPage);
+    expect(privacy).toMatch(
+      /your name, the address of your profile picture and an id for your Google/,
+    );
+    expect(privacy).toMatch(/We don't keep the access tokens Google sends/);
   });
 
   it("list the retention periods from the code, and trials deleted after TRIAL_HOURS", () => {
