@@ -443,3 +443,60 @@ test("a wrong account can be left, from the form and from the end screen", async
     userId = first;
   }
 });
+
+test("a mistyped email leads back to /join, with what was typed there to put right", async ({
+  page,
+}) => {
+  const typo = newEmail().replace("example.test", "exmaple.test");
+  const right = typo.replace("exmaple", "example");
+  const part = () => Math.floor(Math.random() * 250);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.89.${part()}.${part()}` });
+  const held = (email: string) => async () =>
+    (await rows(`SELECT 1 FROM beta_access WHERE email = $1`, [email])).length;
+  // Where Auth.js sends someone once a link is asked for. This run has nowhere to send email to.
+  const checkEmail = "/login/check-email?provider=resend&type=email";
+  const main = page.getByRole("main");
+  // The address as the browser holds it: there once the action has answered, which is later than
+  // the place it saves first.
+  const kept = async () =>
+    decodeURIComponent(
+      (await page.context().cookies()).find((c) => c.name === "fc_join_sent")?.value ?? "",
+    );
+  try {
+    await page.goto("/join");
+    await page.getByLabel("Email").fill(typo);
+    await page.getByRole("button", { name: "Email me a link" }).click();
+    await expect.poll(kept).toBe(typo);
+    expect(await held(typo)()).toBe(1);
+    await page.goto(checkEmail);
+    await expect(main.getByText(typo)).toBeVisible();
+    await expect(main.getByRole("link", { name: "sign up with an invite" })).toHaveCount(0);
+    await noSeriousViolations(page);
+    await main.getByRole("link", { name: "Use a different email" }).click();
+    await expect(page).toHaveURL("/join?again=1");
+    await expect(page.getByLabel("Email")).toHaveValue(typo);
+    expect(page.url()).not.toContain("exmaple");
+
+    await page.getByLabel("Email").fill(right);
+    await page.getByRole("button", { name: "Email me a link" }).click();
+    await expect.poll(kept).toBe(right);
+    expect(await held(right)()).toBe(1);
+    await page.goto(checkEmail);
+    await expect(main.getByText(right)).toBeVisible();
+
+    // /login asks for its own link: its "check your email" is as it always was.
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(right);
+    await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+    await expect.poll(kept).toBe("");
+    await page.goto(checkEmail);
+    await expect(main.getByText(right)).toHaveCount(0);
+    await expect(main.getByRole("link", { name: "Use a different email" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+  } finally {
+    await forget(typo);
+    await forget(right);
+  }
+});

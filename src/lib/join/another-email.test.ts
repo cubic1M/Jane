@@ -54,7 +54,10 @@ describe("a different email on /join", () => {
   it("opens no way in: no place held, no ticket set, nobody signed in", async () => {
     await expect(joinWithAnotherEmail()).rejects.toThrow("redirect:/join");
     expect(holdJoinPlace).not.toHaveBeenCalled();
-    expect(cookieSet).not.toHaveBeenCalled();
+    // The only cookie touched is the remembered address, emptied.
+    expect(cookieSet.mock.calls.map(([name, value]) => [name, value])).toEqual([
+      ["fc_join_sent", ""],
+    ]);
     expect(signIn).not.toHaveBeenCalled();
   });
 

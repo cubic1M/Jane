@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSessionState: vi.fn() }));
 vi.mock("@/lib/join/consent", () => ({ joinStatus: vi.fn() }));
+vi.mock("@/lib/join/sent", () => ({ joinSentTo: vi.fn(async () => "sam@gmial.test") }));
 vi.mock("./sign-in", () => ({ SignIn: () => null }));
 vi.mock("./join-form", () => ({ JoinForm: () => null }));
 
@@ -56,6 +57,13 @@ describe("/join", () => {
     session({ id: "trial_abc" });
     expect((await Step({ searchParams })).type).toBe(SignIn);
     expect(joinStatus).not.toHaveBeenCalled();
+  });
+
+  it("fills in the typed address only on the way back from check your email", async () => {
+    vi.mocked(getSessionState).mockResolvedValue(null);
+    expect((await Step({ searchParams })).props.typed).toBeNull();
+    const again = Promise.resolve({ again: "1" });
+    expect((await Step({ searchParams: again })).props.typed).toBe("sam@gmial.test");
   });
 
   it("asks for the two-factor code, and comes back", async () => {

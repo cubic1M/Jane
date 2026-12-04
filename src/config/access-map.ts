@@ -185,7 +185,7 @@ export const ACCESS_MAP: Record<string, Access> = {
     "Where a sign-in link lands: shows the address in the link, and reads nothing.",
   ),
   "src/app/(auth)/login/check-email/page.tsx": public_(
-    "Says to check your email; shows nothing of anyone's.",
+    "Says to check your email; shows nothing of anyone's but the address this browser typed on /join.",
   ),
   "src/app/(auth)/login/page.tsx": public_("The sign-in form."),
   "src/app/(auth)/signup/page.tsx": public_(

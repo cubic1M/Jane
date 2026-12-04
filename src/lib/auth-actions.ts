@@ -19,7 +19,9 @@ import {
   redeemInvite,
   type CodeCheck,
 } from "@/lib/invites";
+import { JOIN_SENT_COOKIE } from "@/lib/join/sent";
 import { JOIN_COOKIE, JOIN_TICKET_MINUTES, joinTicket } from "@/lib/join/ticket";
+import { SIGN_IN_LINK_HOURS } from "@/lib/email";
 import { hit, ipKey } from "@/lib/rate-limit";
 import { TERMS_COOKIE } from "@/lib/terms";
 import { HOME_PATH } from "@/lib/session";
@@ -123,6 +125,11 @@ async function requireConsent(formData: FormData): Promise<void> {
   (await cookies()).set(TERMS_COOKIE, TERMS_VERSION, SHORT_COOKIE);
 }
 
+// "Check your email" goes back to being /login's once a link is asked for anywhere else.
+async function forgetJoinAddress(): Promise<void> {
+  if (joinPageOn()) (await cookies()).set(JOIN_SENT_COOKIE, "", { ...SHORT_COOKIE, maxAge: 0 });
+}
+
 const inviteFrom = (formData: FormData) => {
   const value = formData.get("invite");
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -134,6 +141,7 @@ export async function signInWithEmail(formData: FormData): Promise<void> {
     redirect("/login?error=InvalidEmail");
   }
   await limitSignIn();
+  await forgetJoinAddress();
   await requireConsent(formData);
   // From /signup: redeem the invite for this email before sending the link.
   const invite = inviteFrom(formData);
@@ -182,6 +190,11 @@ export async function joinWithEmail(formData: FormData): Promise<void> {
   }
   await limitSignIn(JOIN_PATH);
   await holdJoinPlace(email);
+  // For "check your email": what they typed, and the way back here (src/lib/join/sent.ts).
+  (await cookies()).set(JOIN_SENT_COOKIE, email.trim(), {
+    ...SHORT_COOKIE,
+    maxAge: SIGN_IN_LINK_HOURS * 60 * 60,
+  });
   await signInOrShowError("resend", { email: email.trim() }, JOIN_PATH);
 }
 
@@ -232,5 +245,6 @@ export async function signOutToHome(): Promise<void> {
 export async function joinWithAnotherEmail(): Promise<void> {
   if (!joinPageOn()) notFound();
   await endSession();
+  await forgetJoinAddress();
   redirect(JOIN_PATH);
 }
