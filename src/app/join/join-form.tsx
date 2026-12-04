@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { JOIN_BOXES } from "@/config/join";
 import { LINKING_FULL_CODE, LINKING_FULL_WORDS } from "@/config/plaid-items";
 import { sendEvent } from "@/lib/analytics-client";
@@ -123,8 +123,9 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
             linkFailed("Linking didn't finish. Check your connection and try again.");
           }
         },
+        // Closed by the person: nothing to say. An error (a stale token among them) is said.
         onExit: (exitError) => {
-          if (exitError) sendEvent("link_failed");
+          if (exitError) return linkFailed("Linking didn't finish. Please try again.");
           setBusy(false);
         },
       }).open();
@@ -133,6 +134,13 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
         e instanceof Told ? e.message : "That didn't work. Check your connection and try again.";
       stop(words);
     }
+  }
+
+  // The button, or Enter in the number field: nothing goes unless the button would be on.
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready || !complete || busy) return;
+    return press();
   }
 
   if (done && recorded) {
@@ -144,100 +152,104 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
       {changing && (
         <p className="font-semibold text-[var(--landing-hi)]">New number: tick both boxes again.</p>
       )}
-      <fieldset disabled={!ready || busy} className="flex min-w-0 flex-col gap-6">
-        {/* The number: this label and input, and "phone" in what's sent, are all there is to it. */}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="join-phone" className="text-sm font-medium text-[var(--landing-hi)]">
-            Mobile number (US)
+      {/* "post": were the page's script ever missing, the number still couldn't land in an address. */}
+      <form method="post" onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <fieldset disabled={!ready || busy} className="flex min-w-0 flex-col gap-6">
+          {/* The number: this label and input, and "phone" in what's sent, are all there is to it. */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="join-phone" className="text-sm font-medium text-[var(--landing-hi)]">
+              Mobile number (US)
+            </label>
+            <input
+              id="join-phone"
+              name="phone"
+              data-private
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="(650) 555-0123"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={() => setLeftPhone(true)}
+              aria-invalid={badPhone || undefined}
+              aria-describedby="join-phone-hint"
+              className={FIELD}
+            />
+            {/* Always one line, so nothing below moves under a finger as the field is left. */}
+            <p
+              id="join-phone-hint"
+              className={badPhone ? "text-sm font-semibold text-[var(--landing-hi)]" : QUIET}
+            >
+              {badPhone ? JOIN_PHONE_WORDS : "Where Jane texts you."}
+            </p>
+          </div>
+
+          <label className={BOX}>
+            <input
+              type="checkbox"
+              name="contact"
+              checked={contact}
+              onChange={(e) => setContact(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
+            />
+            <span>{JOIN_BOXES.contact}</span>
           </label>
-          <input
-            id="join-phone"
-            name="phone"
-            data-private
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="(650) 555-0123"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            onBlur={() => setLeftPhone(true)}
-            aria-invalid={badPhone || undefined}
-            aria-describedby="join-phone-hint"
-            className={FIELD}
-          />
-          {/* Always one line, so nothing below moves under a finger as the field is left. */}
-          <p
-            id="join-phone-hint"
-            className={badPhone ? "text-sm font-semibold text-[var(--landing-hi)]" : QUIET}
-          >
-            {badPhone ? JOIN_PHONE_WORDS : "Where Jane texts you."}
-          </p>
-        </div>
 
-        <label className={BOX}>
-          <input
-            type="checkbox"
-            name="contact"
-            checked={contact}
-            onChange={(e) => setContact(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
-          />
-          <span>{JOIN_BOXES.contact}</span>
-        </label>
+          <label className={BOX}>
+            <input
+              type="checkbox"
+              name="texts"
+              checked={texts}
+              onChange={(e) => setTexts(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
+            />
+            <span>{JOIN_BOXES.texts}</span>
+          </label>
 
-        <label className={BOX}>
-          <input
-            type="checkbox"
-            name="texts"
-            checked={texts}
-            onChange={(e) => setTexts(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
-          />
-          <span>{JOIN_BOXES.texts}</span>
-        </label>
+          <TermsLine />
+        </fieldset>
 
-        <TermsLine />
-      </fieldset>
-
-      <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={press}
-          disabled={!ready || !complete || busy}
-          aria-describedby="join-note"
-          className={BUTTON}
-        >
-          <Bracketed>{busy ? "Opening…" : linked ? "Finish sign-up" : "Link your bank"}</Bracketed>
-        </button>
-        <p id="join-note" className={QUIET}>
-          {!complete && "Add your number and tick both boxes first. "}
-          {linked
-            ? "Your bank is already linked."
-            : "Read-only, through Plaid: you sign in to your bank in Plaid's window."}
-        </p>
-        {changing && (
+        <div className="flex flex-col gap-3">
           <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setDone(true);
-              setChanging(false);
-            }}
-            disabled={busy}
-            className={`${LINK} min-h-11 self-start text-sm`}
+            type="submit"
+            disabled={!ready || !complete || busy}
+            aria-describedby="join-note"
+            className={BUTTON}
           >
-            Keep the old number
+            <Bracketed>
+              {busy ? "Opening…" : linked ? "Finish sign-up" : "Link your bank"}
+            </Bracketed>
           </button>
-        )}
-        {error && (
-          <p
-            role="alert"
-            className="border-2 border-[var(--landing-hi)] px-3 py-2 text-sm font-semibold text-[var(--landing-hi)]"
-          >
-            {error}
+          <p id="join-note" className={QUIET}>
+            {!complete && "Add your number and tick both boxes first. "}
+            {linked
+              ? "Your bank is already linked."
+              : "Read-only, through Plaid: you sign in to your bank in Plaid's window."}
           </p>
-        )}
-      </div>
+          {changing && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setDone(true);
+                setChanging(false);
+              }}
+              disabled={busy}
+              className={`${LINK} min-h-11 self-start text-sm`}
+            >
+              Keep the old number
+            </button>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="border-2 border-[var(--landing-hi)] px-3 py-2 text-sm font-semibold text-[var(--landing-hi)]"
+            >
+              {error}
+            </p>
+          )}
+        </div>
+      </form>
 
       <SignedInAs email={email} />
     </div>

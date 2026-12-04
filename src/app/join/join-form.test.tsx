@@ -52,9 +52,13 @@ const fill = (phone: string, contact: boolean, texts: boolean) => {
 const button = (bankLinked = false) =>
   find(render(bankLinked), (e) => e.type === "button")[0] as ReactElement<{
     disabled: boolean;
-    onClick: () => Promise<void>;
   }>;
 const boxes = () => find(render(), (e) => e.type === "input" && e.props.type === "checkbox");
+// The form sent, as the button or Enter sends it.
+const send = (bankLinked = false) => {
+  const [form] = find(render(bankLinked), (e) => e.type === "form");
+  return (form!.props.onSubmit as (e: object) => unknown)({ preventDefault: () => undefined });
+};
 
 type Created = {
   onSuccess: (token: string, meta: object) => Promise<void>;
@@ -119,7 +123,7 @@ describe("the sign-up form", () => {
       .mockResolvedValueOnce(answer(true, { linkToken: "link-1" }))
       .mockResolvedValueOnce(answer(true, { itemId: "i1" }));
     fill("650-555-0123", true, true);
-    await button().props.onClick();
+    await send();
     expect(asked()).toEqual(["/api/join/consent", "/api/plaid/link-token"]);
     expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({
       phone: "650-555-0123",
@@ -136,7 +140,7 @@ describe("the sign-up form", () => {
   it("opens no bank link when the consents weren't saved", async () => {
     fetchMock.mockResolvedValueOnce(answer(false, { error: "Tick both boxes first." }));
     fill("650-555-0123", true, true);
-    await button().props.onClick();
+    await send();
     expect(asked()).toEqual(["/api/join/consent"]);
     expect(created).toBeUndefined();
     const alert = find(render(), (e) => e.props.role === "alert")[0]!;
@@ -146,7 +150,7 @@ describe("the sign-up form", () => {
   it("opens no bank link when the save can't be reached", async () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     fill("650-555-0123", true, true);
-    await button().props.onClick();
+    await send();
     expect(asked()).toEqual(["/api/join/consent"]);
     expect(button().props.disabled).toBe(false);
   });
@@ -157,7 +161,7 @@ describe("the sign-up form", () => {
       .mockResolvedValueOnce(answer(true, { linkToken: "link-1" }))
       .mockResolvedValueOnce(answer(false, { error: "Linking didn't finish. Please try again." }));
     fill("650-555-0123", true, true);
-    await button().props.onClick();
+    await send();
     await created!.onSuccess("public-1", {});
     expect(sendEvent).toHaveBeenCalledWith("link_failed");
     expect(sendEvent).not.toHaveBeenCalledWith("join_bank_linked");
@@ -168,7 +172,7 @@ describe("the sign-up form", () => {
   it("only saves the consents for someone whose bank is already linked", async () => {
     fetchMock.mockResolvedValueOnce(answer(true));
     fill("650-555-0123", true, true);
-    await button(true).props.onClick();
+    await send(true);
     expect(asked()).toEqual(["/api/join/consent"]);
     expect(render(true).type).toBe(Done);
   });
@@ -176,10 +180,64 @@ describe("the sign-up form", () => {
   it("never puts the number in an analytics event or an address", async () => {
     fetchMock.mockResolvedValueOnce(answer(true));
     fill("650-555-0123", true, true);
-    await button(true).props.onClick();
+    await send(true);
     expect(JSON.stringify([vi.mocked(sendEvent).mock.calls, asked()])).not.toContain("0123");
     const input = find(render(true), (e) => e.type === "input" && e.props.type === "tel");
     expect(input).toHaveLength(0);
+  });
+
+  const open = async () => {
+    fetchMock
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce(answer(true, { linkToken: "link-1" }));
+    fill("650-555-0123", true, true);
+    await send();
+  };
+
+  it("says what to do when Plaid's window closes with an error, and frees the button", async () => {
+    await open();
+    created!.onExit({ error_code: "INVALID_LINK_TOKEN" });
+    const alert = find(render(), (e) => e.props.role === "alert")[0]!;
+    expect(alert.props.children).toBe("Linking didn't finish. Please try again.");
+    expect(sendEvent).toHaveBeenCalledWith("link_failed");
+    expect(button().props.disabled).toBe(false);
+  });
+
+  it("says nothing when the person simply closes Plaid's window", async () => {
+    await open();
+    created!.onExit(null);
+    expect(find(render(), (e) => e.props.role === "alert")).toHaveLength(0);
+    expect(sendEvent).not.toHaveBeenCalledWith("link_failed");
+    expect(button().props.disabled).toBe(false);
+  });
+
+  describe("Enter in the number field", () => {
+    const enter = async () => {
+      const [form] = find(render(), (e) => e.type === "form");
+      expect(form, "the fields and the button are one form").toBeDefined();
+      expect(find(form!, (e) => e.type === "input" && e.props.type === "tel")).toHaveLength(1);
+      const preventDefault = vi.fn();
+      await (form!.props.onSubmit as (e: object) => unknown)({ preventDefault });
+      expect(preventDefault).toHaveBeenCalled();
+    };
+
+    it("does what the button does", async () => {
+      fetchMock.mockResolvedValueOnce(answer(true));
+      fill("650-555-0123", true, true);
+      expect(button().props).toMatchObject({ type: "submit" });
+      await enter();
+      expect(asked()[0]).toBe("/api/join/consent");
+    });
+
+    it("asks nothing until the number is good and both boxes are ticked", async () => {
+      fill("650-555-0123", true, false);
+      await enter();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("can never put the number in an address, even before the script has run", () => {
+      expect(find(render(), (e) => e.type === "form")[0]?.props.method).toBe("post");
+    });
   });
 
   describe("from the end screen", () => {
@@ -221,7 +279,7 @@ describe("the sign-up form", () => {
       phoneField().props.onChange({ target: { value: "650-555-0177" } });
       tick(0);
       tick(1);
-      await button().props.onClick();
+      await send();
       expect(asked()).toEqual(["/api/join/consent"]);
       expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
         phone: "650-555-0177",
@@ -248,7 +306,7 @@ describe("the sign-up form", () => {
       phoneField().props.onChange({ target: { value: "650-555-0177" } });
       tick(0);
       tick(1);
-      await button().props.onClick();
+      await send();
       expect(render().type).not.toBe(Done);
       (buttons()[1]!.props.onClick as () => void)();
       expect(end().props.phone).toBe("+16505550123");

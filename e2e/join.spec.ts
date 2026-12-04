@@ -375,7 +375,8 @@ test("a wrong number can be changed from the end screen, with both boxes ticked 
   expect(await everyConsent(id)).toEqual([{ phone: PHONE_STORED, standing: true }]);
 
   await texts.check();
-  await finish.click();
+  // Enter in the number field sends it too.
+  await phone.press("Enter");
   await expect(main.getByText("(650) 555-0177")).toBeVisible();
   expect(await everyConsent(id)).toEqual([
     { phone: PHONE_STORED, standing: false },
