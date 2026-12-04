@@ -114,10 +114,14 @@ describe.runIf(url)("invite codes against a real database", () => {
     const c = await code(1);
     const id = (await client.inviteCode.findUniqueOrThrow({ where: { code: c } })).id;
     expect(await redeemInvite(c, email("audit"), { client })).toBe("ok");
-    expect(logAudit).toHaveBeenCalledWith(expect.anything(), "invite_redeemed", {
-      type: "invite_code",
-      id,
-    });
+    // Written inside the redemption's own transaction.
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      "invite_redeemed",
+      { type: "invite_code", id },
+      {},
+      { tx: expect.anything() },
+    );
     expect(track).toHaveBeenCalledWith(null, "invite_redeemed", { invite_id: id });
   });
 

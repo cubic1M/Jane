@@ -53,7 +53,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
   // The number on record, and whether the end screen sent them back here to change it.
   const [recorded, setRecorded] = useState(savedPhone);
   const [changing, setChanging] = useState(false);
-  // A change that failed, with no word from the server on which number it holds.
+  // A change that failed with no way to say which number the server holds.
   const [unsure, setUnsure] = useState(false);
   // Back from the end screen the bank is linked, whatever the page first loaded with.
   const linked = bankLinked || changing;
@@ -67,18 +67,18 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
     setBusy(false);
   }
 
-  // A save that didn't answer well may still have happened: the answer lost, or a fault after the
-  // write. Changing a number, the page asks what is stored before it shows any number as saved.
-  async function saveFailed(words: string) {
-    if (!changing) return stop(words);
+  // The server refuses with a 4xx before it writes anything. Anything else (no answer, a 5xx) may
+  // have saved, or may yet. Changing a number, the page then shows a number as saved only if it is
+  // the one just sent and the server says it holds it: otherwise nobody can say which will be held.
+  async function saveFailed(words: string, status: number | null) {
+    if (!changing || (status !== null && status >= 400 && status < 500)) return stop(words);
     const stored = await savedState().catch(() => null);
-    if (!stored?.finished || !stored.phone) {
-      setUnsure(true);
-      return stop(`${words} Reload the page to see what's saved.`);
+    if (stored?.finished && stored.phone === normalizeUsPhone(phone)) {
+      setRecorded(stored.phone);
+      return finish();
     }
-    setRecorded(stored.phone);
-    if (stored.phone === normalizeUsPhone(phone)) return finish();
-    stop(words);
+    setUnsure(true);
+    stop(`${words} Reload the page to see what's saved.`);
   }
 
   function finish() {
@@ -118,6 +118,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
       if (!saved?.ok) {
         return await saveFailed(
           saved ? (saved.body.error ?? "That didn't save. Please try again.") : NO_ANSWER,
+          saved?.status ?? null,
         );
       }
       setRecorded(normalizeUsPhone(phone));

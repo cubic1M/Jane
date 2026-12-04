@@ -7,9 +7,19 @@ import { PrismaClient } from "@/generated/prisma/client";
 
 const url = process.env.TEST_DATABASE_URL;
 
-const { jar } = vi.hoisted(() => {
+const { jar, auditDown } = vi.hoisted(() => {
   if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  return { jar: new Map<string, string>() };
+  return { jar: new Map<string, string>(), auditDown: { now: false } };
+});
+
+// The real audit log, with a switch that makes it fail.
+vi.mock("@/lib/audit", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/audit")>();
+  return {
+    ...real,
+    logAudit: (...args: Parameters<typeof real.logAudit>) =>
+      auditDown.now ? Promise.reject(new Error("the audit log is down")) : real.logAudit(...args),
+  };
 });
 
 vi.mock("next/headers", () => ({
@@ -90,7 +100,10 @@ describe.runIf(url)("a place /join holds", () => {
     vi.stubEnv("BETA_INVITE_ONLY", "true");
     vi.stubEnv("AUTH_SECRET", "test-secret");
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    auditDown.now = false;
+    vi.unstubAllEnvs();
+  });
   afterAll(async () => {
     await client.betaAccess.deleteMany({ where: { email: { in: emails } } });
     await client.inviteCode.deleteMany({ where: { id: { in: codes } } });
@@ -183,6 +196,58 @@ describe.runIf(url)("a place /join holds", () => {
       expect(await uses(typed.id)).toBe(1);
     });
 
+    // The second send reads the place before the first has written it, and the code after.
+    it("lets an address's own last use through when it is sent twice", async () => {
+      const email = address();
+      await holdJoinPlace(email);
+      const last = await invite(1);
+      let first = false;
+      const between = client.$extends({
+        query: {
+          inviteCode: {
+            async findUnique({ args, query }) {
+              if (!first) {
+                first = true;
+                expect(await redeemInvite(last.code, email, { client })).toBe("ok");
+              }
+              return query(args);
+            },
+          },
+        },
+      }) as unknown as PrismaClient;
+      expect(await redeemInvite(last.code, email, { client: between })).toBe("ok");
+      expect(await uses(last.id)).toBe(1);
+      // Anyone else finds it used up, as before.
+      expect(await redeemInvite(last.code, address())).toBe("used_up");
+    });
+
+    it("gives the way in its use back when a real invite takes the place over", async () => {
+      const email = address();
+      await holdJoinPlace(email);
+      const typed = await invite();
+      // Seen at this client: the way in's total is every test file's, running alongside.
+      const returned: unknown[] = [];
+      const watching = client.$extends({
+        query: {
+          inviteCode: {
+            updateMany({ args, query }) {
+              returned.push(args);
+              return query(args);
+            },
+          },
+        },
+      }) as unknown as PrismaClient;
+      expect(await redeemInvite(typed.code, email, { client: watching })).toBe("ok");
+      expect(returned).toEqual([
+        { where: { code: JOIN_PLACE_CODE, uses: { gt: 0 } }, data: { uses: { decrement: 1 } } },
+      ]);
+      // Not for an address that held nothing.
+      returned.length = 0;
+      const other = await invite();
+      await redeemInvite(other.code, address(), { client: watching });
+      expect(returned).toEqual([]);
+    });
+
     it("ends with the real invite when both arrive together", async () => {
       for (let trial = 0; trial < TRIALS; trial++) {
         const email = address();
@@ -210,6 +275,21 @@ describe.runIf(url)("a place /join holds", () => {
       "the use count": () => client.$extends({ query: { inviteCode: { update: down } } }),
       "the audit entry": () => client.$extends({ query: { auditLog: { create: down } } }),
     };
+
+    it("spends nothing and moves nothing when a redemption can't be written down", async () => {
+      const email = address();
+      await holdJoinPlace(email);
+      const typed = await invite();
+      auditDown.now = true;
+      await expect(redeemInvite(typed.code, email)).rejects.toThrow("is down");
+      expect(await uses(typed.id)).toBe(0);
+      expect((await place(email))?.inviteCode.code).toBe(JOIN_PLACE_CODE);
+      auditDown.now = false;
+      expect(await redeemInvite(typed.code, email)).toBe("ok");
+      expect(
+        await client.auditLog.count({ where: { event: "invite_redeemed", targetId: typed.id } }),
+      ).toBe(1);
+    });
 
     it.each(["the use count", "the audit entry"] as const)(
       "leaves no place when %s can't be written",

@@ -68,7 +68,11 @@ type Created = {
 describe("the sign-up form", () => {
   let created: Created | undefined;
   let fetchMock: ReturnType<typeof vi.fn>;
-  const answer = (ok: boolean, body: object = {}) => ({ ok, json: async () => body });
+  const answer = (ok: boolean, body: object = {}, status = ok ? 200 : 500) => ({
+    ok,
+    status,
+    json: async () => body,
+  });
   const asked = () => fetchMock.mock.calls.map(([url]) => url);
 
   beforeEach(() => {
@@ -300,14 +304,17 @@ describe("the sign-up form", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    // Changing the number, with the save answered by `post` and, after it, what the server says is
-    // stored (null: it can't be asked).
+    // Changing the number, with the save refused (a 4xx: nothing written), broken (a 5xx) or lost,
+    // and, if the page asks, what the server says is stored (null: it can't be asked).
     const changeAndSend = async (
-      post: "refused" | "lost",
+      post: "refused" | "broken" | "lost",
       stored: { phone: string; finished: boolean } | null,
     ) => {
       if (post === "lost") fetchMock.mockRejectedValueOnce(new Error("offline"));
-      else fetchMock.mockResolvedValueOnce(answer(false, { error: "That didn't save." }));
+      else {
+        const status = post === "refused" ? 429 : 500;
+        fetchMock.mockResolvedValueOnce(answer(false, { error: "That didn't save." }, status));
+      }
       if (stored) fetchMock.mockResolvedValueOnce(answer(true, stored));
       else fetchMock.mockRejectedValueOnce(new Error("offline"));
       change();
@@ -319,16 +326,18 @@ describe("the sign-up form", () => {
     const keep = () => buttons()[1];
     const alert = () => find(render(), (e) => e.props.role === "alert")[0]?.props.children;
 
-    it("keeps the old number on record when the save fails and the server still has it", async () => {
-      await changeAndSend("refused", { phone: "+16505550123", finished: true });
+    it("keeps the old number on record when the server refused the save", async () => {
+      await changeAndSend("refused", null);
+      // Refused before anything was written: nothing to ask.
+      expect(asked()).toEqual(["/api/join/consent"]);
       expect(render().type).not.toBe(Done);
       expect(alert()).toBe("That didn't save.");
       (keep()!.props.onClick as () => void)();
       expect(end().props.phone).toBe("+16505550123");
     });
 
-    it.each(["refused", "lost"] as const)(
-      "shows the new number when the answer was %s but it was saved",
+    it.each(["broken", "lost"] as const)(
+      "shows the new number when the save was %s but the server holds it",
       async (post) => {
         await changeAndSend(post, { phone: "+16505550177", finished: true });
         expect(asked()).toEqual(["/api/join/consent", "/api/join/consent"]);
@@ -337,11 +346,20 @@ describe("the sign-up form", () => {
       },
     );
 
-    it("keeps whatever the server holds, if it is neither", async () => {
-      await changeAndSend("refused", { phone: "+16505550188", finished: true });
-      (keep()!.props.onClick as () => void)();
-      expect(end().props.phone).toBe("+16505550188");
-    });
+    // It may yet be written: a read made now can't say which number will be held.
+    it.each([
+      ["lost", "+16505550123"],
+      ["broken", "+16505550123"],
+      ["lost", "+16505550188"],
+    ] as const)(
+      "offers no old number when the save was %s and the server holds %s",
+      async (post, phone) => {
+        await changeAndSend(post, { phone, finished: true });
+        expect(render().type).not.toBe(Done);
+        expect(keep()).toBeUndefined();
+        expect(alert()).toContain("Reload the page to see what's saved.");
+      },
+    );
 
     it("offers no old number when it can't ask what is stored", async () => {
       await changeAndSend("lost", null);

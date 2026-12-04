@@ -120,6 +120,14 @@ export async function redeemInvite(
   }
   // Any other code is checked as for anyone, so a made-up one can't test who is on the list.
   const check = await checkCode(input, { client, now, email: address });
+  // Used up by this address's own send arriving just before (a double send): their code, as above.
+  if (check === "used_up" && code) {
+    const theirs = await systemDb(WHY, client).betaAccess.findFirst({
+      where: { email: address, inviteCode: { code } },
+      select: { id: true },
+    });
+    if (theirs) return "ok";
+  }
   if (check !== "ok" || (access && !fromJoin)) return check;
   let inviteId: string | undefined;
   type Redeemed = "ok" | "listed" | "used_up" | "revoked";
@@ -153,6 +161,11 @@ export async function redeemInvite(
         return (now?.revokedAt ? "revoked" : "used_up") as Redeemed;
       }
       if (place) {
+        // The way in gets back the use this address held: the place is the real invite's now.
+        await tx.inviteCode.updateMany({
+          where: { code: JOIN_PLACE_CODE, uses: { gt: 0 } },
+          data: { uses: { decrement: 1 } },
+        });
         await tx.betaAccess.update({
           where: { email: address },
           data: { inviteCodeId: invite.id, createdAt: now },
@@ -160,15 +173,20 @@ export async function redeemInvite(
       } else {
         await tx.betaAccess.create({ data: { email: address, inviteCodeId: invite.id } });
       }
+      // No account yet, so no user id: the code's id, never the email. Written here, so the use,
+      // the place and its record are saved together or not at all.
+      await logAudit(
+        SYSTEM_ACTOR,
+        "invite_redeemed",
+        { type: "invite_code", id: invite.id },
+        {},
+        { tx },
+      );
       return "ok" as Redeemed;
     },
     client,
   );
-  if (result === "ok") {
-    // No account yet, so no user id: the code's id, never the email.
-    await logAudit(SYSTEM_ACTOR, "invite_redeemed", { type: "invite_code", id: inviteId! });
-    await track(null, "invite_redeemed", { invite_id: inviteId! });
-  }
+  if (result === "ok") await track(null, "invite_redeemed", { invite_id: inviteId! });
   return result === "listed" ? "ok" : result;
 }
 

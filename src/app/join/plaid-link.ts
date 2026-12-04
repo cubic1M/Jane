@@ -34,6 +34,7 @@ export async function post(url: string, body: unknown) {
   });
   return {
     ok: response.ok,
+    status: response.status,
     body: (await response.json().catch(() => ({}))) as Partial<Record<string, string>>,
   };
 }
