@@ -169,6 +169,8 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
         janeMessages: typeof inTransaction.janeMessage;
         // A consent replaced by its successor (src/lib/connectors/consent.ts).
         connectorConsents: typeof inTransaction.connectorConsent;
+        // A box ticked again on the texting sign-up replaces the earlier row.
+        joinConsents: typeof inTransaction.joinConsent;
         askConversations: typeof inTransaction.askConversation;
         // A confirmed prior return and the one it replaces (src/lib/prior-return).
         priorReturns: typeof inTransaction.priorReturn;
@@ -201,6 +203,7 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
           janePreferences: tx.janePreference,
           janeMessages: tx.janeMessage,
           connectorConsents: tx.connectorConsent,
+          joinConsents: tx.joinConsent,
           askConversations: tx.askConversation,
           priorReturns: tx.priorReturn,
           robinhoodConnections: tx.robinhoodConnection,
@@ -233,6 +236,8 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     connectorConsents: scoped.connectorConsent,
     connectorCredentials: scoped.connectorCredential,
     connectorActions: scoped.connectorAction,
+    // The boxes ticked on the texting sign-up (/join).
+    joinConsents: scoped.joinConsent,
     accounts: scoped.account,
     transactions: scoped.transaction,
     recurringStreams: scoped.recurringStream,
