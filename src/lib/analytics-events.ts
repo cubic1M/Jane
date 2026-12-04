@@ -18,6 +18,9 @@ const CLIENT_EVENTS = [
   // Taxes (spec step 118).
   "taxes_viewed",
   "investments_viewed",
+  // The sign-up page for the texting loop (/join): seen, and a bank linked from it.
+  "join_viewed",
+  "join_bank_linked",
 ] as const;
 
 export type ClientEventName = (typeof CLIENT_EVENTS)[number];

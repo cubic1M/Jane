@@ -8,13 +8,20 @@ bumping `TERMS_VERSION`, which asks every user to accept once on their next visi
 
 ## What the drafts say, and where it comes from in the code
 
-Rewritten 2026-10-26 from the code as it is today (`TERMS_VERSION` 2026-10-26, so everyone accepts
-once more). `src/app/legal-pages.test.tsx` checks each claim below against the code it names, so
+Rewritten 2026-10-26 from the code as it is today. Updated 2026-12-04 for the sign-up page
+(`/join`) and the removal of the practice and paper accounts (`TERMS_VERSION` 2026-12-04, so
+everyone accepts once more). `src/app/legal-pages.test.tsx` checks each claim below against the code it names, so
 a change in one breaks the test until the pages say it too.
 
 | Claim | Source |
 | --- | --- |
-| Sign-up needs an invite (closed beta); Try Jane only "when it's offered" | `BETA_INVITE_ONLY` (`src/lib/launch-check.ts`), `src/lib/auth-gate.ts`; `trialEnabled()` in `src/lib/trial.ts` (production only with `TRY_JANE=1`) |
+| Sign-up needs an invite (closed beta), unless made on the sign-up page "when it's offered"; Try Jane only "when it's offered" | `BETA_INVITE_ONLY` (`src/lib/launch-check.ts`), `src/lib/auth-gate.ts`; `joinPageOn()` and `JOIN_PAGE.production = false` (`src/config/join.ts`), `holdJoinPlace` (`src/lib/invites.ts`); `trialEnabled()` in `src/lib/trial.ts` (production only with `TRY_JANE=1`) |
+| The sign-up page's mobile number: stored on the texts consent only; changed on that page; replaced records kept with their number; kept until the account is deleted; in Download my data; not sent to anyone | `src/lib/join/consent.ts`, `src/app/join/done.tsx`, `JoinConsent` in `prisma/schema.prisma` (`onDelete: Cascade`), `src/lib/data-export-rest.ts`; `src/lib/join/leaves-with-account.integration.test.ts` |
+| The two permissions, quoted; words, version, time, IP address and browser recorded; no button withdraws one (write to us, or delete the account) | `JOIN_BOXES`, `JOIN_CONSENT_VERSION` (`src/config/join.ts`), `src/lib/join/consent.ts`, `src/app/api/join/consent/route.ts` |
+| Jane sends no text messages yet; the conditions texts will come with | No code reads a stored number but the sign-up page's own (`src/lib/join/consent.ts`), and no texting library is installed; the conditions are `JOIN_BOXES.texts` and these pages |
+| The permission to contact companies isn't used for real accounts yet; when it is, only after a yes to that exact action | `CONCIERGE_ACTIONS.realAccounts = false` (`src/config/concierge.ts`), `JOIN_BOXES.contact` |
+| Google sign-in: it tells Jane the email, that it's verified, name, picture address and account id; tokens are not kept | `src/lib/auth-adapter.ts` (`createUser`, `linkAccount`), `AuthAccount` in `prisma/schema.prisma`, `src/lib/auth-gate.ts` (`email_verified`) |
+| Market prices, when switched on, come from Alpaca, asked by ticker and date | `src/lib/market/index.ts`, `src/lib/market/alpaca.ts` |
 | Bank access is read-only through Plaid; Jane never moves money | Plaid Transactions, with Liabilities and Investments optional (`src/lib/plaid/link.ts`); no Auth, Transfer or Payment Initiation product |
 | Real accounts: you make changes yourself; Jane and the team don't contact companies | `CONCIERGE_ACTIONS.realAccounts = false` (`src/config/concierge.ts`), `src/lib/concierge-mode.ts` |
 | When `ROBINHOOD_LINK=1`: Robinhood is read-only by Jane's own list of tools; account numbers thrown away; tokens encrypted; deleted on disconnect, inactivity and account deletion | `src/lib/robinhood/mcp-client.ts`, `src/lib/robinhood/parse.ts`, `src/lib/robinhood/secrets.ts`, `src/lib/robinhood/connection.ts`, `docs/setup/robinhood.md` |
@@ -31,7 +38,7 @@ a change in one breaks the test until the pages say it too.
 | Beta activity log: pages, buttons, which fields were filled and their length, never typed values; real beta users only (not admins, trials, the demo bank); 180 days; disclosed on /signup | `src/lib/activity/`, `src/config/activity.ts` (`ACTIVITY_DISCLOSURE`), `src/app/api/activity/route.ts` |
 | Resend sends sign-in links and the emails people opt into | `src/lib/email.ts` |
 | Browser push carries notifications when turned on | `src/lib/push.ts` (`VAPID_*`) |
-| Cookies: the sign-in cookie; `fc_invite` and `fc_terms` (15 minutes); `fc_aid` (a random id, a year); browser storage for display choices | Auth.js; `src/lib/auth-actions.ts`; `src/app/api/events/route.ts`; `src/components/side-chat/store.ts`, `src/lib/ask-jane.ts`, `src/app/landing-mode-switch.tsx` |
+| Cookies: the sign-in cookie; `fc_invite` and `fc_terms` (15 minutes); the sign-up page's `fc_join` (15 minutes) and `fc_join_sent` (the typed address, 1 hour); `fc_aid` (a random id, a year); browser storage for display choices | Auth.js; `src/lib/auth-actions.ts`; `src/lib/join/ticket.ts`, `src/lib/join/sent.ts`; `src/app/api/events/route.ts`; `src/components/side-chat/store.ts`, `src/lib/ask-jane.ts`, `src/app/landing-mode-switch.tsx` |
 | Contact address | `contactEmail()` (`src/config/legal.ts`): `SUPPORT_EMAIL`, else the first `ADMIN_EMAILS` address, else a "[contact email to be added]" placeholder |
 
 ## Claims a lawyer must check
@@ -42,22 +49,26 @@ a change in one breaks the test until the pages say it too.
    placeholder. Is an email enough, or is a postal address or privacy contact required?
 3. **"Jane never moves money" and "read-only".** True of the Plaid products asked for; confirm
    the wording against Plaid's own terms and its production checklist disclosures.
-4. **"Jane and our team don't contact companies for you" (real accounts).** True while
-   `CONCIERGE_ACTIONS.realAccounts` is false; the demo and trial flow still has a simulated agent.
-   The Terms will need agency or authorisation wording before concierge comes back for real
-   accounts.
+4. **"Jane and our team don't contact companies for you" (real accounts), and the
+   authorisation wording.** True while `CONCIERGE_ACTIONS.realAccounts` is false; the demo and
+   trial flow still has a simulated agent. "Acting for you" in the Terms and the permission ticked
+   on the sign-up page (`JOIN_BOXES.contact`) are drafts: is that enough authority to contact a
+   company for someone (agency or power of attorney, limits, how it is shown to the company), and
+   is a yes to each action, as promised, enough?
 5. **"No financial advice for your real accounts" / "general information".** Is that enough for a
    service that explains people's own money with AI? Do the labelled demo recommendations on
    sample data raise investment-adviser questions?
 6. **Practice and paper accounts (removed).** The practice portfolio, the paper account and
-   their strategy replays were removed from the app (lean cut, 2026-11-30). The Terms and
-   Privacy pages still describe them: they need rewording, and there is nothing to disclaim.
+   their strategy replays were removed from the app (lean cut, 2026-11-30), and from the Terms and
+   Privacy pages on 2026-12-04. Their old tables are still in the database (they were offered only
+   with sample data).
 7. **Anthropic.** The list of what Claude receives, and the absolute "never receives …". Should
    the policy describe Anthropic's API retention and no-training terms, and is consent needed
    beyond accepting the policy?
 8. **"We don't sell your data" and "not for advertising".** Check against CCPA/CPRA's definitions
    of sale and sharing, including PostHog analytics.
-9. **Cookies.** The list (sign-in, two 15-minute sign-up cookies, a year-long random visit id)
+9. **Cookies.** The list (sign-in, two 15-minute sign-up cookies, the sign-up page's two, a
+   year-long random visit id)
    and "no advertising cookies or tracking pixels". Does the visit id need a notice or consent in
    any state we serve?
 10. **Retention.** Account data is kept until the person deletes it; banks are disconnected after
@@ -74,6 +85,17 @@ a change in one breaks the test until the pages say it too.
     as written? Is an arbitration clause or class-action waiver advisable?
 15. **GLBA and state privacy laws.** Does reading bank data through Plaid make us a financial
     institution needing a GLBA notice? Which state laws apply to an invite-only beta?
+
+16. **Text-message consent and carrier rules.** Is `JOIN_BOXES.texts`, with the conditions on
+    both pages, enough consent for automated texts (TCPA and state law)? What do US carriers
+    require before the first text (10DLC or toll-free registration, the opt-in as shown,
+    frequency, STOP and HELP handling, the no-sharing sentence)? One box covers account texts and
+    "things I ask it to do"; the page also records the Terms with the same two ticks.
+17. **Keeping phone numbers.** The number, and every earlier one a person replaced, is kept with
+    the consent record until the account is deleted. Nothing checks that a number is the
+    person's own. There is no button to withdraw a consent. Is that acceptable, how long must or
+    may consent records be kept, and does deletion on request conflict with keeping proof of
+    consent?
 
 ## Open questions for the lawyer
 

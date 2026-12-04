@@ -1,11 +1,12 @@
 import { randomInt } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { joinPageOn } from "@/config/join";
 import { SHARE_INVITES_TOTAL } from "@/config/share";
 import { isAdminEmail } from "@/lib/admin-emails";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { systemDb, systemTransaction } from "@/lib/system-db";
+import { systemDb, systemTransaction, type SystemTx } from "@/lib/system-db";
 
 const WHY = "Invite codes are checked before sign-up, and aren't anyone's own";
 
@@ -25,6 +26,17 @@ export function invitesRequired(): boolean {
 }
 
 export { isAdminEmail };
+
+// The sign-up page's own place on the beta list (/join, src/config/join.ts): no invite, and good
+// only while that page is on. Its "code" is one nobody can type (normalizeCode refuses it), so no
+// form or cookie can spend it; a founder turning it off at /admin/invites closes the way.
+export const JOIN_PLACE_CODE = "JOIN-PAGE";
+const JOIN_PLACE_USES = 1_000_000;
+
+// One address's place is written by one writer at a time: /join and /signup, or a double press, can
+// arrive together.
+const lockPlace = (tx: SystemTx, address: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`beta-place:${address}`}, 0))`;
 
 export function generateCode(): string {
   const chars = Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]);
@@ -90,6 +102,8 @@ export async function redeemInvite(
     where: { email: address },
     select: { inviteCode: { select: { code: true, revokedAt: true, expiresAt: true } } },
   });
+  // A place held by /join isn't an invite: a real code takes it over.
+  const fromJoin = access?.inviteCode?.code === JOIN_PLACE_CODE;
   const code = normalizeCode(input);
   // Already on the list: their own code still works, even used up. Asking again starts its days
   // again (runRetention), so the link just sent isn't refused for a place given up meanwhile.
@@ -106,18 +120,50 @@ export async function redeemInvite(
   }
   // Any other code is checked as for anyone, so a made-up one can't test who is on the list.
   const check = await checkCode(input, { client, now, email: address });
-  if (check !== "ok" || access) return check;
+  // Used up by this address's own send arriving just before (a double send): their code, as above.
+  if (check === "used_up" && code) {
+    const theirs = await systemDb(WHY, client).betaAccess.findFirst({
+      where: { email: address, inviteCode: { code } },
+      select: { id: true },
+    });
+    if (theirs) return "ok";
+  }
+  if (check !== "ok" || (access && !fromJoin)) return check;
   let inviteId: string | undefined;
-  type Redeemed = "ok" | "used_up" | "revoked";
+  type Redeemed = "ok" | "listed" | "used_up" | "revoked";
   const why = "Invite codes are checked before sign-up, and aren't anyone's own";
   const result = await systemTransaction(
     why,
     async (tx) => {
+      await lockPlace(tx, address);
+      // The row next, before any count: the nightly release (retention) holds a place and then gives
+      // its use back, and taking them in the other order here could leave each waiting on the other.
+      await tx.$executeRaw`SELECT 1 FROM beta_access WHERE email = ${address} FOR UPDATE`;
+      // Read again, now that nobody else can write it.
+      const place = await tx.betaAccess.findUnique({
+        where: { email: address },
+        select: { inviteCode: { select: { code: true } } },
+      });
+      // A real invite got here first: that is the place, and nothing more is spent.
+      if (place && place.inviteCode?.code !== JOIN_PLACE_CODE) return "listed" as Redeemed;
+      // So has an account that exists: it is in already, and no invite is spent on it.
+      if (
+        place &&
+        (await tx.user.findUnique({ where: { email: address }, select: { id: true } }))
+      ) {
+        return "listed" as Redeemed;
+      }
       const invite = await tx.inviteCode.findUniqueOrThrow({
         where: { code: code as string },
         select: { id: true },
       });
       inviteId = invite.id;
+      // Taking over a /join place writes two codes' rows: both are locked first, in id order, as the
+      // nightly release locks the ones it gives uses back to (src/lib/retention.ts).
+      if (place) {
+        await tx.$executeRaw`SELECT 1 FROM invite_codes
+          WHERE code IN (${code as string}, ${JOIN_PLACE_CODE}) ORDER BY id FOR NO KEY UPDATE`;
+      }
       // Only takes a use if one is left and the code is still on, even with two people
       // redeeming at once or a code taken back after the check above.
       const taken = await tx.$executeRaw`
@@ -130,17 +176,34 @@ export async function redeemInvite(
         });
         return (now?.revokedAt ? "revoked" : "used_up") as Redeemed;
       }
-      await tx.betaAccess.create({ data: { email: address, inviteCodeId: invite.id } });
+      if (place) {
+        // The way in gets back the use this address held: the place is the real invite's now.
+        await tx.inviteCode.updateMany({
+          where: { code: JOIN_PLACE_CODE, uses: { gt: 0 } },
+          data: { uses: { decrement: 1 } },
+        });
+        await tx.betaAccess.update({
+          where: { email: address },
+          data: { inviteCodeId: invite.id, createdAt: now },
+        });
+      } else {
+        await tx.betaAccess.create({ data: { email: address, inviteCodeId: invite.id } });
+      }
+      // No account yet, so no user id: the code's id, never the email. Written here, so the use,
+      // the place and its record are saved together or not at all.
+      await logAudit(
+        SYSTEM_ACTOR,
+        "invite_redeemed",
+        { type: "invite_code", id: invite.id },
+        {},
+        { tx },
+      );
       return "ok" as Redeemed;
     },
     client,
   );
-  if (result === "ok") {
-    // No account yet, so no user id: the code's id, never the email.
-    await logAudit(SYSTEM_ACTOR, "invite_redeemed", { type: "invite_code", id: inviteId! });
-    await track(null, "invite_redeemed", { invite_id: inviteId! });
-  }
-  return result;
+  if (result === "ok") await track(null, "invite_redeemed", { invite_id: inviteId! });
+  return result === "listed" ? "ok" : result;
 }
 
 // Whether this email may create an account now.
@@ -151,10 +214,81 @@ export async function mayCreateAccount(email: string, { client = defaultClient }
     systemDb(WHY, client).user.findUnique({ where: { email: address }, select: { id: true } }),
     systemDb(WHY, client).betaAccess.findUnique({
       where: { email: address },
-      select: { id: true },
+      select: { id: true, inviteCode: { select: { code: true, revokedAt: true } } },
     }),
   ]);
-  return Boolean(user || access);
+  if (user) return true;
+  if (!access) return false;
+  // A place from /join counts only while that page is on and its way in isn't turned off.
+  if (access.inviteCode?.code !== JOIN_PLACE_CODE) return true;
+  return joinPageOn() && !access.inviteCode.revokedAt;
+}
+
+// Whether all this address has is the place /join holds: no account, and no invite of its own.
+export async function holdsOnlyJoinPlace(email: string, { client = defaultClient }: Options = {}) {
+  const address = lower(email);
+  const [user, access] = await Promise.all([
+    systemDb(WHY, client).user.findUnique({ where: { email: address }, select: { id: true } }),
+    systemDb(WHY, client).betaAccess.findUnique({
+      where: { email: address },
+      select: { inviteCode: { select: { code: true } } },
+    }),
+  ]);
+  return !user && access?.inviteCode?.code === JOIN_PLACE_CODE;
+}
+
+// Puts an address that started signing up on /join on the beta list. Does nothing while the page
+// is off. Called only for the page's own two buttons (joinWithEmail, and allowSignIn for its
+// Google one). Like an invite's, the place is given up if nobody signs in with it (runRetention).
+export async function holdJoinPlace(
+  email: string,
+  { client = defaultClient, now = new Date() }: Options = {},
+): Promise<void> {
+  if (!joinPageOn()) return;
+  const address = lower(email);
+  const db = systemDb(WHY, client);
+  if (await db.user.findUnique({ where: { email: address }, select: { id: true } })) return;
+  const way = await db.inviteCode.upsert({
+    where: { code: JOIN_PLACE_CODE },
+    create: {
+      code: JOIN_PLACE_CODE,
+      maxUses: JOIN_PLACE_USES,
+      note: "Sign-ups started on /join, without an invite",
+    },
+    update: {},
+    select: { id: true, revokedAt: true },
+  });
+  if (way.revokedAt) return;
+  // The place, its use and the audit entry go in together: a failure leaves none of them, and the
+  // next try does all three.
+  await systemTransaction(
+    WHY,
+    async (tx) => {
+      await lockPlace(tx, address);
+      const { count } = await tx.betaAccess.createMany({
+        data: [{ email: address, inviteCodeId: way.id, createdAt: now }],
+        skipDuplicates: true,
+      });
+      if (count === 0) {
+        // Already holding a place here: asking again starts its days again. A real invite's is left.
+        await tx.betaAccess.updateMany({
+          where: { email: address, inviteCodeId: way.id },
+          data: { createdAt: now },
+        });
+        return;
+      }
+      await tx.inviteCode.update({ where: { id: way.id }, data: { uses: { increment: 1 } } });
+      // As for a redeemed invite: the code's id, never the email.
+      await logAudit(
+        SYSTEM_ACTOR,
+        "invite_redeemed",
+        { type: "invite_code", id: way.id },
+        {},
+        { tx },
+      );
+    },
+    client,
+  );
 }
 
 export async function createInviteCode(

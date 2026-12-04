@@ -55,6 +55,8 @@ export const RATE_LIMITS = {
   signInEmailPastDay: { limit: 1, windowSeconds: 60 * 60 },
   // Plaid link tokens and token exchanges, per user.
   plaid: { limit: 20, windowSeconds: 10 * 60 },
+  // The texting sign-up's number and boxes (/join), per user.
+  join: { limit: 10, windowSeconds: 10 * 60 },
   // Gifts through a share link (spec step 213), per IP.
   gift: { limit: 10, windowSeconds: 10 * 60 },
   // Yes, no and undo on decision cards, per user.

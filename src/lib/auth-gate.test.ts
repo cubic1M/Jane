@@ -11,6 +11,7 @@ vi.mock("@/lib/admin-gate", () => ({
 vi.mock("@/lib/user-sessions", () => ({ emailOfSession: vi.fn() }));
 vi.mock("@/lib/invites", () => ({
   mayCreateAccount: vi.fn(),
+  holdsOnlyJoinPlace: vi.fn(async () => false),
   redeemInvite: vi.fn(),
   isAdminEmail: vi.fn(),
 }));

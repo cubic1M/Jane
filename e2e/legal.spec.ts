@@ -27,9 +27,7 @@ for (const [path, heading] of [
 
 // What the pages say matches what Jane does today (the unit test, src/app/legal-pages.test.tsx,
 // checks each claim against the code): the parts a person most needs, as they read them.
-test("the Terms say read-only, no money moved, no advice, simulated paper money", async ({
-  page,
-}) => {
+test("the Terms say read-only, no money moved, no advice, and no texts yet", async ({ page }) => {
   await page.goto("/terms");
   const main = page.getByRole("main");
   await expect(main.getByText(/^Version \d{4}-\d{2}-\d{2}$/)).toBeVisible();
@@ -40,8 +38,10 @@ test("the Terms say read-only, no money moved, no advice, simulated paper money"
   await expect(
     main.getByRole("heading", { name: "No financial advice for your real accounts" }),
   ).toBeVisible();
-  await expect(main.getByRole("heading", { name: "Practice and paper accounts" })).toBeVisible();
-  await expect(main.getByText(/use simulated money only/)).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Acting for you" })).toBeVisible();
+  await expect(main.getByText(/only after you say yes to that exact action/)).toBeVisible();
+  await expect(main.getByRole("heading", { name: "Text messages" })).toBeVisible();
+  await expect(main.getByText("Jane doesn't send text messages yet.")).toBeVisible();
   await expect(main.getByText(/Questions, or to report a problem: .+@|to be added/)).toBeVisible();
 });
 
@@ -54,7 +54,7 @@ test("the Privacy Policy says what is shared, kept, deleted, and which cookies",
     "In short",
     "What we collect",
     "Who else sees it",
-    "Practice and paper accounts",
+    "Your mobile number and text messages",
     "How long we keep it",
     "Deleting your data",
     "Cookies and your browser",
@@ -72,6 +72,7 @@ test("the Privacy Policy says what is shared, kept, deleted, and which cookies",
     main.getByText(/It never receives your password, your bank sign-in or your Plaid connection/),
   ).toBeVisible();
   await expect(main.getByText(/A random id cookie \(kept for a year\)/)).toBeVisible();
+  await expect(main.getByText(/Jane doesn't send text messages yet/)).toBeVisible();
   await expect(main.getByText(/deleted after \d+ hours/)).toBeVisible();
   await expect(main.getByText(/she\b|\bher\b/i)).toHaveCount(0);
 });

@@ -76,6 +76,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/api/import/status/route.ts": public_(
     "On every page, signed out too: {run: null} without a session, a person's own run with one.",
   ),
+  "src/app/api/join/consent/route.ts": "signed-in",
   "src/app/api/membership/checkout/route.ts": "signed-in",
   "src/app/api/membership/dismiss/route.ts": "signed-in",
   "src/app/api/membership/reserve/route.ts": "signed-in",
@@ -184,7 +185,7 @@ export const ACCESS_MAP: Record<string, Access> = {
     "Where a sign-in link lands: shows the address in the link, and reads nothing.",
   ),
   "src/app/(auth)/login/check-email/page.tsx": public_(
-    "Says to check your email; shows nothing of anyone's.",
+    "Says to check your email; shows nothing of anyone's but the address this browser typed on /join.",
   ),
   "src/app/(auth)/login/page.tsx": public_("The sign-in form."),
   "src/app/(auth)/signup/page.tsx": public_(
@@ -249,6 +250,9 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/jane/page.tsx": "signed-in",
   "src/app/join/[code]/page.tsx": public_(
     "A share link's landing page: what Jane is, with no details of who shared it.",
+  ),
+  "src/app/join/page.tsx": public_(
+    "The texting sign-up: the sign-in form signed out, a person's own sign-up step signed in. A 404 in production.",
   ),
   "src/app/loans/cards/page.tsx": "signed-in",
   "src/app/loans/interest/page.tsx": "signed-in",

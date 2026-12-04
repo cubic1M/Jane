@@ -1,4 +1,5 @@
 import { LegalPage } from "@/components/legal-page";
+import { JOIN_BOXES } from "@/config/join";
 import { COMPANY_NAME, contactEmail } from "@/config/legal";
 import { robinhoodOffered } from "@/config/robinhood";
 import { TRIAL_DELETED_WITHIN_HOURS } from "@/config/statement-trial";
@@ -20,8 +21,9 @@ export default function TermsPage() {
       <h2>A closed beta</h2>
       <ul>
         <li>
-          Jane is in a private beta for the founders and the people they invite. Creating an account
-          needs an invite code.
+          Jane is in a private beta, for the founders, the people they invite and, when it&apos;s
+          offered, people who join on its sign-up page. Creating an account needs an invite code,
+          unless you join on that page.
         </li>
         <li>
           Jane is provided &quot;as is&quot;. Features may change or stop, the service may be down,
@@ -62,6 +64,43 @@ export default function TermsPage() {
         <li>We never ask for or keep your passwords for your bank or any other service.</li>
       </ul>
 
+      <h2>Acting for you</h2>
+      <ul>
+        <li>
+          Today Jane doesn&apos;t contact companies for your real accounts. You make any change
+          yourself.
+        </li>
+        <li>
+          If you join on the sign-up page, one of the boxes you tick there is a permission. It says:
+          “{JOIN_BOXES.contact}”
+        </li>
+        <li>
+          That permission lets Jane contact a company for you once Jane offers that, which it
+          doesn&apos;t yet. Even then, it will do so only after you say yes to that exact action,
+          each time.
+        </li>
+        <li>A yes isn&apos;t a promise of any result or saving. A company may say no.</li>
+        <li>The Privacy Policy says how to withdraw the permission.</li>
+      </ul>
+
+      <h2>Text messages</h2>
+      <ul>
+        <li>Jane doesn&apos;t send text messages yet.</li>
+        <li>
+          When it does, it will text only a person who ticked the texts box on the sign-up page, at
+          the number they gave. That box says: “{JOIN_BOXES.texts}”
+        </li>
+        <li>
+          Texts will come on these conditions: message frequency varies; message and data rates may
+          apply; reply STOP to stop them, or HELP for help.
+        </li>
+        <li>
+          Your mobile number and your consent to texts are not sold, or shared with others for their
+          marketing.
+        </li>
+        <li>Jane never asks for a password, a login code or a PIN by text.</li>
+      </ul>
+
       <h2>No financial advice for your real accounts</h2>
       <ul>
         <li>
@@ -78,20 +117,6 @@ export default function TermsPage() {
           labelled &quot;Demo advice: sample data, not financial advice&quot;. They&apos;re made for
           the sample person and are not advice to you.
         </li>
-      </ul>
-
-      <h2>Practice and paper accounts</h2>
-      <ul>
-        <li>
-          Jane&apos;s practice portfolio and paper account use simulated money only. No real order
-          is ever placed, there is no broker, and no real account is opened or changed.
-        </li>
-        <li>
-          The paper account runs the strategy you pick on real market prices. Its trade alerts, and
-          the strategies&apos; past results, are a replay and a simulation, not a forecast: real
-          results would be different.
-        </li>
-        <li>For now, both are offered only with sample data (the demo bank or Try Jane).</li>
       </ul>
 
       <h2>Answers written by AI</h2>

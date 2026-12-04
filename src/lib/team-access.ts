@@ -199,6 +199,8 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
   invite_code_emailed: notOnePerson,
   invite_redeemed: notOnePerson,
   terms_accepted: own,
+  // The person's own tick on the texting sign-up (/join).
+  join_consent_given: own,
   data_exported: own,
   admin_drafted_message: onAction(() => "Drafted a message for it"),
   merchant_saved: notOnePerson,

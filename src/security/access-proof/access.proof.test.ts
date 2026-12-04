@@ -72,7 +72,7 @@ vi.mock("next/headers", () => {
 });
 vi.mock("next/font/google", () => {
   const font = () => ({ className: "", variable: "", style: {} });
-  return { Playfair_Display: font, Geist: font, Geist_Mono: font };
+  return { Playfair_Display: font, Geist: font, Geist_Mono: font, Google_Sans: font };
 });
 vi.mock("next/cache", () => ({
   revalidatePath: () => undefined,

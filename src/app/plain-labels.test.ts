@@ -10,6 +10,10 @@ import { Blinded, ShowValue } from "@/components/hub/blinded";
 // "ASK JANE" is "Ask Jane". Every page and component but the landing page, which keeps its own
 // look (src/app/page.tsx and what only it uses).
 const LANDING = [
+  // The texting sign-up takes the landing page's terminal look (founder, 2026-12-03: "follow the
+  // current style, like terminal style"): these two draw its brackets.
+  "src/app/join/page.tsx",
+  "src/app/join/bracketed.tsx",
   "src/app/page.tsx",
   "src/app/landing-mode-switch.tsx",
   "src/components/get-started-button.tsx",

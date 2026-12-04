@@ -2,8 +2,9 @@
 
 import { AuthError } from "next-auth";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth, googleEnabled, signIn, signOut } from "@/auth";
+import { JOIN_PATH, joinPageOn } from "@/config/join";
 import { TERMS_VERSION } from "@/config/legal";
 import { log } from "@/lib/log";
 import { recordFailedSignIn } from "@/lib/auth-events";
@@ -12,11 +13,15 @@ import { logAudit } from "@/lib/audit";
 import { track } from "@/lib/analytics";
 import {
   checkCode,
+  holdJoinPlace,
   joinWaitlist,
   normalizeCode,
   redeemInvite,
   type CodeCheck,
 } from "@/lib/invites";
+import { JOIN_SENT_COOKIE } from "@/lib/join/sent";
+import { JOIN_COOKIE, JOIN_TICKET_MINUTES, joinTicket } from "@/lib/join/ticket";
+import { SIGN_IN_LINK_HOURS } from "@/lib/email";
 import { hit, ipKey } from "@/lib/rate-limit";
 import { TERMS_COOKIE } from "@/lib/terms";
 import { HOME_PATH } from "@/lib/session";
@@ -45,13 +50,23 @@ async function leaveTrial(): Promise<void> {
   if (isTrialUser(userId)) await signOut({ redirect: false });
 }
 
-// signIn() finishes by throwing a redirect, so only Auth.js errors are caught here.
-async function signInOrShowError(provider: string, options: Record<string, string>) {
+// signIn() finishes by throwing a redirect, so only Auth.js errors are caught here. `from`: the
+// sign-up page (/join), which is where it lands and where an error shows.
+async function signInOrShowError(
+  provider: string,
+  options: Record<string, string>,
+  from?: typeof JOIN_PATH,
+) {
   await leaveTrial();
+  // From /join, Google asks which account: someone back from "Use a different email" would
+  // otherwise be handed the same one without a word.
+  const ask = from && provider === "google" ? [{ prompt: "select_account" }] : [];
   try {
-    await signIn(provider, { ...options, redirectTo: HOME_PATH });
+    await signIn(provider, { ...options, redirectTo: from ?? HOME_PATH }, ...ask);
   } catch (error) {
-    if (error instanceof AuthError) redirect(`/login?error=${encodeURIComponent(error.type)}`);
+    if (error instanceof AuthError) {
+      redirect(`${from ?? "/login"}?error=${encodeURIComponent(error.type)}`);
+    }
     throw error;
   }
 }
@@ -59,10 +74,10 @@ async function signInOrShowError(provider: string, options: Record<string, strin
 // Per IP. Never per address: anyone can ask for anyone's link, so that counter let a stranger keep
 // a person off their own sign-in form. sendSignInEmail (src/lib/sign-in-email.ts) is what keeps an
 // inbox from being flooded, and it never stops the form.
-async function limitSignIn(): Promise<void> {
+async function limitSignIn(from?: typeof JOIN_PATH): Promise<void> {
   if (!(await hit("auth", ipKey(await headers()))).ok) {
     await recordFailedSignIn("rate_limited");
-    redirect("/login?error=TooManyRequests");
+    redirect(`${from ?? "/login"}?error=TooManyRequests`);
   }
 }
 
@@ -110,6 +125,11 @@ async function requireConsent(formData: FormData): Promise<void> {
   (await cookies()).set(TERMS_COOKIE, TERMS_VERSION, SHORT_COOKIE);
 }
 
+// "Check your email" goes back to being /login's once a link is asked for anywhere else.
+async function forgetJoinAddress(): Promise<void> {
+  if (joinPageOn()) (await cookies()).set(JOIN_SENT_COOKIE, "", { ...SHORT_COOKIE, maxAge: 0 });
+}
+
 const inviteFrom = (formData: FormData) => {
   const value = formData.get("invite");
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -121,6 +141,7 @@ export async function signInWithEmail(formData: FormData): Promise<void> {
     redirect("/login?error=InvalidEmail");
   }
   await limitSignIn();
+  await forgetJoinAddress();
   await requireConsent(formData);
   // From /signup: redeem the invite for this email before sending the link.
   const invite = inviteFrom(formData);
@@ -140,6 +161,8 @@ export async function signInWithGoogle(formData?: FormData): Promise<void> {
   // post goes back to sign in by email rather than to an unknown provider.
   if (!googleEnabled) redirect("/login");
   await limitSignIn();
+  // A ticket left by the sign-up page's Google button doesn't carry over to this one.
+  if (joinPageOn()) (await cookies()).set(JOIN_COOKIE, "", { ...SHORT_COOKIE, maxAge: 0 });
   // From /signup: Google tells us the email only afterwards, so keep the checked code in a
   // short-lived cookie for the signIn callback to redeem.
   if (formData) await requireConsent(formData);
@@ -156,6 +179,41 @@ export async function signInWithGoogle(formData?: FormData): Promise<void> {
   await signInOrShowError("google", {});
 }
 
+// The sign-up page's own two ways in (/join, src/config/join.ts): no invite and no Terms box (the
+// page records the Terms with its two consents). They are the only way to an account without an
+// invite, and while the page is off they answer not found. The same limits on sign-in emails apply.
+export async function joinWithEmail(formData: FormData): Promise<void> {
+  if (!joinPageOn()) notFound();
+  const email = formData.get("email");
+  if (typeof email !== "string" || !email.includes("@") || email.length > 254) {
+    redirect(`${JOIN_PATH}?error=InvalidEmail`);
+  }
+  await limitSignIn(JOIN_PATH);
+  await holdJoinPlace(email);
+  // For "check your email": what they typed, and the way back here (src/lib/join/sent.ts).
+  (await cookies()).set(JOIN_SENT_COOKIE, email.trim(), {
+    ...SHORT_COOKIE,
+    maxAge: SIGN_IN_LINK_HOURS * 60 * 60,
+  });
+  await signInOrShowError("resend", { email: email.trim() }, JOIN_PATH);
+}
+
+export async function joinWithGoogle(): Promise<void> {
+  if (!joinPageOn()) notFound();
+  if (!googleEnabled) redirect(JOIN_PATH);
+  await limitSignIn(JOIN_PATH);
+  // This button asks for no invite: one left by /signup isn't spent through it.
+  (await cookies()).set(INVITE_COOKIE, "", { ...SHORT_COOKIE, maxAge: 0 });
+  const ticket = joinTicket();
+  if (ticket) {
+    (await cookies()).set(JOIN_COOKIE, ticket, {
+      ...SHORT_COOKIE,
+      maxAge: JOIN_TICKET_MINUTES * 60,
+    });
+  }
+  await signInOrShowError("google", {}, JOIN_PATH);
+}
+
 // The closed beta's waitlist, from /signup without an invite: the email is stored and
 // nothing is sent.
 export async function joinTheWaitlist(formData: FormData): Promise<void> {
@@ -168,14 +226,27 @@ export async function joinTheWaitlist(formData: FormData): Promise<void> {
   redirect("/signup?waitlist=joined");
 }
 
-export async function signOutToHome(): Promise<void> {
+async function endSession(): Promise<void> {
   const userId = (await auth())?.user?.id;
   // Before the session goes, while we still know whose it was. Sample people aren't logged.
   if (userId && !isTrialUser(userId)) {
     await logAudit({ type: "user", id: userId }, "user_signed_out", { type: "user", id: userId });
   }
   if (userId) await endTemporaryTry(userId);
-  // Then back here by path: Auth.js's own redirect takes its address from the request's headers.
+  // Callers redirect by path: Auth.js's own redirect takes its address from the request's headers.
   await signOut({ redirect: false });
+}
+
+export async function signOutToHome(): Promise<void> {
+  await endSession();
   redirect("/");
+}
+
+// The sign-up page's "Use a different email" (/join): out, and back to its email field. It holds no
+// place and sets no ticket, so whatever is typed next passes the same gate as anyone's.
+export async function joinWithAnotherEmail(): Promise<void> {
+  if (!joinPageOn()) notFound();
+  await endSession();
+  await forgetJoinAddress();
+  redirect(JOIN_PATH);
 }
