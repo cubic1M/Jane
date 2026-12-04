@@ -6,10 +6,15 @@ import { JOIN_BOXES } from "@/config/join";
 import { LINKING_FULL_CODE, LINKING_FULL_WORDS } from "@/config/plaid-items";
 import { sendEvent } from "@/lib/analytics-client";
 import { normalizeUsPhone, showUsPhone } from "@/lib/join/phone";
-import { JOIN_PHONE_WORDS, SHOWN_WORDING } from "@/lib/join/request";
+import {
+  JOIN_BOXES_MISSING,
+  JOIN_PHONE_MISSING,
+  JOIN_PHONE_WORDS,
+  SHOWN_WORDING,
+} from "@/lib/join/request";
 import { Bracketed } from "./bracketed";
 import { Done } from "./done";
-import { BUTTON, FIELD, LINK, QUIET } from "./look";
+import { BUTTON, FIELD, FIELD_ERROR, LINK, QUIET } from "./look";
 import { loadPlaid, post, savedState } from "./plaid-link";
 import { SignedInAs } from "./signed-in-as";
 import { TermsLine } from "./terms-line";
@@ -36,10 +41,11 @@ type Props = {
   finished: boolean;
 };
 
-// The number, the two boxes and the bank link, then the end screen. The button waits for a valid
-// number and both ticks, and a press saves them before a link token is asked for, so consent always
-// comes first. Someone whose bank is already linked only has the consents to give: that is also how
-// a number is changed from the end screen, with both boxes ticked afresh.
+// The number, the two boxes and the bank link, then the end screen. Nothing is sent without a valid
+// number and both ticks: a press says under each field what is missing. A full press saves them
+// before a link token is asked for, so consent always comes first. Someone whose bank is already
+// linked only has the consents to give: that is also how a number is changed from the end screen,
+// with both boxes ticked afresh.
 export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
   const router = useRouter();
   const ready = useReady();
@@ -55,12 +61,23 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
   const [changing, setChanging] = useState(false);
   // A change that failed with no way to say which number the server holds.
   const [unsure, setUnsure] = useState(false);
+  // The form was sent with something missing: from then on each such field says so until put right.
+  const [asked, setAsked] = useState(false);
   // Back from the end screen the bank is linked, whatever the page first loaded with.
   const linked = bankLinked || changing;
 
   const validPhone = normalizeUsPhone(phone) !== null;
   const complete = validPhone && contact && texts;
-  const badPhone = leftPhone && phone.trim() !== "" && !validPhone;
+  const noPhone = phone.trim() === "";
+  const phoneProblem =
+    validPhone || !(asked || (leftPhone && !noPhone))
+      ? null
+      : noPhone
+        ? JOIN_PHONE_MISSING
+        : JOIN_PHONE_WORDS;
+  const boxesProblem = asked && !(contact && texts) ? JOIN_BOXES_MISSING : null;
+  const boxState = (ticked: boolean) =>
+    boxesProblem && !ticked ? { "aria-invalid": true, "aria-describedby": "join-boxes-error" } : {};
 
   function stop(words: string) {
     setError(words);
@@ -96,6 +113,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
     setTexts(false);
     setError(null);
     setUnsure(false);
+    setAsked(false);
     setDone(false);
     setChanging(true);
   }
@@ -159,11 +177,15 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
     }
   }
 
-  // The button, or Enter in the number field: nothing goes unless the button would be on.
-  function submit(event: FormEvent) {
+  // The button, or Enter in the number field. With something missing, nothing is sent: the cursor
+  // goes to the first field that needs it.
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || !complete || busy) return;
-    return press();
+    if (!ready || busy) return;
+    if (complete) return press();
+    setAsked(true);
+    const first = !validPhone ? "phone" : !contact ? "contact" : "texts";
+    (event.currentTarget.elements.namedItem(first) as HTMLElement).focus();
   }
 
   if (done && recorded) {
@@ -194,16 +216,17 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               onBlur={() => setLeftPhone(true)}
-              aria-invalid={badPhone || undefined}
+              aria-invalid={phoneProblem ? true : undefined}
               aria-describedby="join-phone-hint"
               className={FIELD}
             />
             {/* Always one line, so nothing below moves under a finger as the field is left. */}
             <p
               id="join-phone-hint"
-              className={badPhone ? "text-sm font-semibold text-[var(--landing-hi)]" : QUIET}
+              aria-live="polite"
+              className={phoneProblem ? FIELD_ERROR : QUIET}
             >
-              {badPhone ? JOIN_PHONE_WORDS : "Where Jane texts you."}
+              {phoneProblem ?? "Where Jane texts you."}
             </p>
           </div>
 
@@ -213,6 +236,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
               name="contact"
               checked={contact}
               onChange={(e) => setContact(e.target.checked)}
+              {...boxState(contact)}
               className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
             />
             <span>{JOIN_BOXES.contact}</span>
@@ -224,10 +248,17 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
               name="texts"
               checked={texts}
               onChange={(e) => setTexts(e.target.checked)}
+              {...boxState(texts)}
               className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
             />
             <span>{JOIN_BOXES.texts}</span>
           </label>
+
+          {boxesProblem && (
+            <p id="join-boxes-error" role="alert" className={`${FIELD_ERROR} -mt-4`}>
+              {boxesProblem}
+            </p>
+          )}
 
           <TermsLine />
         </fieldset>
@@ -235,7 +266,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
         <div className="flex flex-col gap-3">
           <button
             type="submit"
-            disabled={!ready || !complete || busy}
+            disabled={!ready || busy}
             aria-describedby="join-note"
             className={BUTTON}
           >
@@ -244,7 +275,7 @@ export function JoinForm({ email, savedPhone, bankLinked, finished }: Props) {
             </Bracketed>
           </button>
           <p id="join-note" className={QUIET}>
-            {!complete && "Add your number and tick both boxes first. "}
+            {!complete && !asked && "Add your number and tick both boxes first. "}
             {linked
               ? "Your bank is already linked."
               : "Read-only, through Plaid: you sign in to your bank in Plaid's window."}

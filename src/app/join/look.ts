@@ -10,6 +10,9 @@ export const SECOND_BUTTON =
 export const FIELD =
   "h-12 border border-[var(--landing-dot)] bg-transparent px-4 text-base text-[var(--landing-hi)] focus-visible:outline-2 focus-visible:outline-[var(--landing-hi)]";
 
+// What's wrong with a field, said under it.
+export const FIELD_ERROR = "text-sm font-semibold text-[var(--landing-hi)]";
+
 export const LINK =
   "font-medium text-[var(--landing-hi)] underline underline-offset-2 hover:no-underline";
 

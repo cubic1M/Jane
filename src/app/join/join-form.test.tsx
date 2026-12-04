@@ -55,10 +55,18 @@ const button = (bankLinked = false) =>
   }>;
 const boxes = () => find(render(), (e) => e.type === "input" && e.props.type === "checkbox");
 // The form sent, as the button or Enter sends it.
+const focused: string[] = [];
+const submitted = (preventDefault: () => void = () => undefined) => ({
+  preventDefault,
+  currentTarget: {
+    elements: { namedItem: (name: string) => ({ focus: () => focused.push(name) }) },
+  },
+});
 const send = (bankLinked = false) => {
   const [form] = find(render(bankLinked), (e) => e.type === "form");
-  return (form!.props.onSubmit as (e: object) => unknown)({ preventDefault: () => undefined });
+  return (form!.props.onSubmit as (e: object) => unknown)(submitted());
 };
+const field = (id: string) => find(render(), (e) => e.props.id === id)[0];
 
 type Created = {
   onSuccess: (token: string, meta: object) => Promise<void>;
@@ -79,6 +87,7 @@ describe("the sign-up form", () => {
     vi.clearAllMocks();
     loaded = { savedPhone: null, finished: false };
     states.values = [];
+    focused.length = 0;
     states.ready = true;
     created = undefined;
     vi.stubGlobal("window", {
@@ -94,9 +103,12 @@ describe("the sign-up form", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("starts with both boxes unticked and the button off", () => {
+  it("starts with both boxes unticked and nothing said against them", () => {
     expect(boxes().map((b) => b.props.checked)).toEqual([false, false]);
-    expect(button().props.disabled).toBe(true);
+    expect(boxes().map((b) => b.props["aria-invalid"])).toEqual([undefined, undefined]);
+    expect(field("join-boxes-error")).toBeUndefined();
+    expect(field("join-phone-hint")!.props.children).toBe("Where Jane texts you.");
+    expect(button().props.disabled).toBe(false);
   });
 
   it.each([
@@ -105,14 +117,44 @@ describe("the sign-up form", () => {
     ["650-555-0123", false, true],
     ["650-555-0123", true, false],
     ["650-555-0123", false, false],
-  ])("keeps the button off with number %j and boxes %s, %s", (phone, contact, texts) => {
+  ])("sends nothing with number %j and boxes %s, %s", async (phone, contact, texts) => {
     fill(phone, contact, texts);
-    expect(button().props.disabled).toBe(true);
+    await send();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("turns the button on with a valid number and both ticks", () => {
-    fill("650-555-0123", true, true);
-    expect(button().props.disabled).toBe(false);
+  it.each([
+    ["", false, false, "Type your mobile number.", "Tick both boxes to continue.", "phone"],
+    ["555-0123", true, true, "Enter a 10-digit US phone number.", undefined, "phone"],
+    ["650-555-0123", false, true, undefined, "Tick both boxes to continue.", "contact"],
+    ["650-555-0123", true, false, undefined, "Tick both boxes to continue.", "texts"],
+  ])(
+    "says under the fields what is missing from %j, %s, %s and goes to the first",
+    async (phone, contact, texts, phoneWords, boxWords, first) => {
+      fill(phone, contact, texts);
+      await send();
+      expect(field("join-phone-hint")!.props.children).toBe(phoneWords ?? "Where Jane texts you.");
+      expect(field("join-boxes-error")?.props.children).toBe(boxWords);
+      const tel = find(render(), (e) => e.props.type === "tel")[0]!;
+      expect(tel.props["aria-invalid"]).toBe(phoneWords ? true : undefined);
+      expect(boxes().map((b) => b.props["aria-invalid"])).toEqual(
+        [contact, texts].map((ticked) => (boxWords && !ticked ? true : undefined)),
+      );
+      expect(boxes().map((b) => b.props["aria-describedby"])).toEqual(
+        [contact, texts].map((ticked) => (boxWords && !ticked ? "join-boxes-error" : undefined)),
+      );
+      expect(focused).toEqual([first]);
+    },
+  );
+
+  it("drops each message once its field is put right", async () => {
+    fill("", false, false);
+    await send();
+    states.values[0] = "650-555-0123";
+    expect(field("join-phone-hint")!.props.children).toBe("Where Jane texts you.");
+    expect(field("join-boxes-error")).toBeDefined();
+    states.values.splice(2, 2, true, true);
+    expect(field("join-boxes-error")).toBeUndefined();
   });
 
   it("stays off until the page's script has run", () => {
@@ -223,7 +265,7 @@ describe("the sign-up form", () => {
       expect(form, "the fields and the button are one form").toBeDefined();
       expect(find(form!, (e) => e.type === "input" && e.props.type === "tel")).toHaveLength(1);
       const preventDefault = vi.fn();
-      await (form!.props.onSubmit as (e: object) => unknown)({ preventDefault });
+      await (form!.props.onSubmit as (e: object) => unknown)(submitted(preventDefault));
       expect(preventDefault).toHaveBeenCalled();
     };
 
@@ -269,14 +311,19 @@ describe("the sign-up form", () => {
       expect(render().type).not.toBe(Done);
       expect(phoneField().props.value).toBe("(650) 555-0123");
       expect(boxes().map((b) => b.props.checked)).toEqual([false, false]);
-      expect(button().props.disabled).toBe(true);
+      expect(field("join-boxes-error")).toBeUndefined();
     });
 
-    it("saves nothing with a box unticked", () => {
+    it("saves nothing with a box unticked, says so, and forgets it next time", async () => {
       change();
       tick(0);
-      expect(button().props.disabled).toBe(true);
+      await send();
       expect(fetchMock).not.toHaveBeenCalled();
+      expect(field("join-boxes-error")!.props.children).toBe("Tick both boxes to continue.");
+      expect(focused).toEqual(["texts"]);
+      (buttons()[1]!.props.onClick as () => void)();
+      change();
+      expect(field("join-boxes-error")).toBeUndefined();
     });
 
     it("saves the new number and finishes without opening Plaid, whatever the page loaded with", async () => {

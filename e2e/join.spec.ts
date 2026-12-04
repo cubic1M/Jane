@@ -161,7 +161,7 @@ test("an address that didn't start here still needs an invite", async ({ page })
   }
 });
 
-test("the bank button waits for a number and both boxes, and consent is saved before the link", async ({
+test("nothing goes without a number and both boxes, and consent is saved before the link", async ({
   page,
   baseURL,
 }) => {
@@ -190,7 +190,6 @@ test("the bank button waits for a number and both boxes, and consent is saved be
   await expect(phone).toBeEnabled();
   await expect(permission).not.toBeChecked();
   await expect(texts).not.toBeChecked();
-  await expect(bank).toBeDisabled();
   const main = page.getByRole("main");
   await expect(main.getByText("By ticking both boxes you also agree to the")).toBeVisible();
   await expect(main.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
@@ -209,14 +208,17 @@ test("the bank button waits for a number and both boxes, and consent is saved be
   await permission.check();
   await texts.check();
   await expect(page.getByText("Enter a 10-digit US phone number.")).toBeVisible();
-  await expect(bank).toBeDisabled();
+  await bank.click();
+  await expect(phone).toBeFocused();
   await phone.fill(PHONE_TYPED);
-  await expect(bank).toBeEnabled();
   await texts.uncheck();
-  await expect(bank).toBeDisabled();
+  await bank.click();
+  await expect(texts).toBeFocused();
   await permission.uncheck();
   await texts.check();
-  await expect(bank).toBeDisabled();
+  await bank.click();
+  await expect(permission).toBeFocused();
+  expect(atTokenRequest).toEqual([]);
 
   // The server asks the same of anyone who skips the page.
   const skipped = await page.request.post("/api/join/consent", {
@@ -349,7 +351,6 @@ test("a wrong number can be changed from the end screen, with both boxes ticked 
   await expect(phone).toHaveValue(PHONE_TYPED);
   await expect(permission).not.toBeChecked();
   await expect(texts).not.toBeChecked();
-  await expect(finish).toBeDisabled();
   await noSidewaysScroll(page);
   await noSeriousViolations(page);
 
@@ -358,7 +359,8 @@ test("a wrong number can be changed from the end screen, with both boxes ticked 
   await permission.check();
   await texts.check();
   await expect(page.getByText("Enter a 10-digit US phone number.")).toBeVisible();
-  await expect(finish).toBeDisabled();
+  await finish.click();
+  await expect(phone).toBeFocused();
   const bad = await page.request.post("/api/join/consent", {
     data: { phone: "650-555", contact: true, texts: true },
   });
@@ -367,7 +369,8 @@ test("a wrong number can be changed from the end screen, with both boxes ticked 
   // A good number with a box unticked: nothing saved either.
   await phone.fill("(650) 555-0177");
   await texts.uncheck();
-  await expect(finish).toBeDisabled();
+  await finish.click();
+  await expect(texts).toBeFocused();
   const unticked = await page.request.post("/api/join/consent", {
     data: { phone: "(650) 555-0177", contact: true, texts: false },
   });
@@ -528,4 +531,126 @@ test("a mistyped email leads back to /join, with what was typed there to put rig
     await forget(typo);
     await forget(right);
   }
+});
+
+// The browser's own "Please fill out this field" bubble is replaced by the page's words. Every form
+// with something to fill in carries noValidate, so no bubble can appear.
+const formsWithFields = (page: Page) =>
+  page
+    .getByRole("main")
+    .locator('form:has(input:not([type="hidden"]))')
+    .evaluateAll((forms) => forms.map((f) => (f as HTMLFormElement).noValidate));
+
+// The message the field points at: there, saying this, and drawn below the field.
+async function saysUnder(page: Page, field: ReturnType<Page["getByLabel"]>, words: string) {
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription(words);
+  const message = page.getByRole("main").getByText(words, { exact: true });
+  await expect(message).toBeVisible();
+  expect((await message.boundingBox())!.y).toBeGreaterThanOrEqual(
+    (await field.boundingBox())!.y + (await field.boundingBox())!.height,
+  );
+}
+
+test("an empty or wrong email is answered under the field, in the page's own words", async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && posts.push(r.url()));
+  await page.goto("/join");
+  const email = page.getByRole("textbox", { name: "Email" });
+  const send = page.getByRole("button", { name: "Email me a link" });
+  // The form streams in after the page.
+  await expect(send).toBeEnabled();
+  expect(await formsWithFields(page)).toEqual([true]);
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+
+  await send.click();
+  await saysUnder(page, email, "Type your email.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Type your email.");
+  await expect(email).toBeFocused();
+  await noSidewaysScroll(page);
+  await noSeriousViolations(page);
+
+  await email.fill("sam at example");
+  await email.press("Enter");
+  await saysUnder(page, email, "Enter a valid email address.");
+  await expect(page.getByText("Type your email.")).toHaveCount(0);
+
+  // Put right: the message goes.
+  await email.fill("sam@example.test");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+  expect(posts.filter((url) => url.includes("/join"))).toEqual([]);
+  await expect(page).toHaveURL("/join");
+});
+
+test("an empty number and unticked boxes are each answered under their field", async ({
+  page,
+  baseURL,
+}) => {
+  const id = await signIn(page, baseURL);
+  const posts: string[] = [];
+  page.on("request", (r) => /api\/(join\/consent|plaid)/.test(r.url()) && posts.push(r.url()));
+  await page.goto("/join");
+  const bank = page.getByRole("button", { name: "Link your bank" });
+  const phone = page.getByLabel("Mobile number (US)");
+  const permission = page.getByRole("checkbox", { name: /permission to contact companies/ });
+  const texts = page.getByRole("checkbox", { name: /agree to get text messages/ });
+  await expect(phone).toBeEnabled();
+  expect(await formsWithFields(page)).toEqual([true]);
+
+  await bank.click();
+  await saysUnder(page, phone, "Type your mobile number.");
+  await saysUnder(page, texts, "Tick both boxes to continue.");
+  await expect(permission).toHaveAttribute("aria-invalid", "true");
+  await expect(permission).toHaveAccessibleDescription("Tick both boxes to continue.");
+  await expect(phone).toBeFocused();
+  await noSidewaysScroll(page);
+  await noSeriousViolations(page);
+
+  // Each message goes as its own field is put right.
+  await phone.fill(PHONE_TYPED);
+  await expect(page.getByText("Type your mobile number.")).toHaveCount(0);
+  await expect(phone).not.toHaveAttribute("aria-invalid", "true");
+  await expect(phone).toHaveAccessibleDescription("Where Jane texts you.");
+  // Enter sends it, and the first thing still missing is where the cursor goes.
+  await phone.press("Enter");
+  await expect(permission).toBeFocused();
+  await permission.check();
+  await expect(permission).not.toHaveAttribute("aria-invalid", "true");
+  await bank.click();
+  await expect(texts).toBeFocused();
+  await expect(texts).toHaveAttribute("aria-invalid", "true");
+  await texts.check();
+  await expect(page.getByText("Tick both boxes to continue.")).toHaveCount(0);
+  await expect(texts).not.toHaveAttribute("aria-invalid", "true");
+  expect(posts).toEqual([]);
+  expect(await consents(id)).toEqual([]);
+});
+
+test("changing the number with the form empty is answered under the fields too", async ({
+  page,
+  baseURL,
+}) => {
+  const id = await signIn(page, baseURL);
+  await finishWithLinkedBank(page, id);
+  await page.getByRole("button", { name: "Change number" }).click();
+  const phone = page.getByLabel("Mobile number (US)");
+  const texts = page.getByRole("checkbox", { name: /agree to get text messages/ });
+  await expect(phone).toBeEnabled();
+  expect(await formsWithFields(page)).toEqual([true]);
+
+  await phone.fill("");
+  await phone.press("Enter");
+  await saysUnder(page, phone, "Type your mobile number.");
+  await saysUnder(page, texts, "Tick both boxes to continue.");
+  await expect(phone).toBeFocused();
+  expect(await everyConsent(id)).toEqual([{ phone: PHONE_STORED, standing: true }]);
+
+  // Back out and in again: nothing is held against a fresh form.
+  await page.getByRole("button", { name: "Keep the old number" }).click();
+  await page.getByRole("button", { name: "Change number" }).click();
+  await expect(page.getByText("Tick both boxes to continue.")).toHaveCount(0);
+  await expect(phone).not.toHaveAttribute("aria-invalid", "true");
 });

@@ -20,6 +20,11 @@ export const joinFinished = (
   termsVersion: string | null | undefined,
 ) => status.consented && status.bankLinked && termsVersion === TERMS_VERSION;
 
+// Said by the page under a field left empty: it shows no bubble of the browser's.
+export const JOIN_EMAIL_MISSING = "Type your email.";
+export const JOIN_PHONE_MISSING = "Type your mobile number.";
+export const JOIN_BOXES_MISSING = "Tick both boxes to continue.";
+
 export const JOIN_PHONE_WORDS = "Enter a 10-digit US phone number.";
 export const JOIN_BOXES_WORDS = "Tick both boxes first.";
 export const JOIN_CHANGED_WORDS = "The wording changed. Reload the page and read it again.";
