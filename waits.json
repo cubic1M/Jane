@@ -1,18 +1,10 @@
 [
  {
-  "on": 2236,
-  "lane": "lane:connectors",
-  "task": "claude/plan-action-everywhere",
+  "on": 2528,
+  "lane": "lane:signup",
+  "task": "claude/signup-page-195123",
   "when": "merged",
-  "since": "2026-11-24T03:48:06.609Z",
-  "expires": "2026-11-27T03:48:06.609Z"
- },
- {
-  "on": 2245,
-  "lane": "lane:connectors",
-  "task": "claude/plan-action-review-fixes",
-  "when": "merged",
-  "since": "2026-11-24T04:45:13.880Z",
-  "expires": "2026-11-27T04:45:13.880Z"
+  "since": "2026-12-04T07:16:09.108Z",
+  "expires": "2026-12-11T07:16:09.108Z"
  }
 ]
