@@ -2,9 +2,10 @@ import { SubmitButton } from "@/components/submit-button";
 import { googleButtonFont } from "./google-font";
 import "./google-button.css";
 
-// "Continue with Google" as Google's Sign in with Google rules draw it: the one thing on /join that
-// isn't in the terminal style (founder, 2026-12-03). The G is the SVG in the HTML sample on
-// developers.google.com/identity/branding-guidelines, copied as written: never redraw or recolour it.
+// "Continue with Google" as Google's Sign in with Google rules draw it, in the page's own box. Its
+// colours, face and G are the one thing on /join that isn't terminal style (founder, 2026-12-03).
+// The G is the SVG in the HTML sample on developers.google.com/identity/branding-guidelines, copied
+// as written: never redraw or recolour it.
 export function GoogleButton() {
   return (
     <SubmitButton className={`join-google relative ${googleButtonFont.className}`}>

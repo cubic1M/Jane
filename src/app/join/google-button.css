@@ -1,8 +1,10 @@
-/* "Continue with Google" in Google's own colours and sizes (google-button.tsx). Fill, stroke and
+/* "Continue with Google" in Google's own colours and type (google-button.tsx). Fill, stroke and
    words for the light and dark button, 14/20 type and 12 / 10 / 12 spacing are from the tables at
-   developers.google.com/identity/branding-guidelines (read 2026-12-03); height, corners, letter
-   spacing and the hover, press and disabled looks are from the HTML sample on that page. Don't
-   adjust them to match the rest of Jane. */
+   developers.google.com/identity/branding-guidelines (read 2026-12-03); letter spacing and the
+   hover, press and disabled looks are from the HTML sample on that page. Don't adjust those or the
+   20px G. The box is the page's own, the same as "Email me a link" beside it (founder, 2026-12-03):
+   48px high and square, like everything in Jane. Google lets the button be scaled and states no
+   corner radius. */
 .join-google {
   --google-fill: #ffffff;
   --google-stroke: #747775;
@@ -13,12 +15,10 @@
   --google-off-state: transparent;
   box-sizing: border-box;
   width: 100%;
-  height: 40px;
+  height: 48px;
   overflow: hidden;
   padding: 0 12px;
   border: 1px solid var(--google-stroke);
-  /* Google's corners. Jane's own are square everywhere by an !important rule (globals.css). */
-  border-radius: 4px !important;
   background: var(--google-fill);
   color: var(--google-text);
   cursor: pointer;

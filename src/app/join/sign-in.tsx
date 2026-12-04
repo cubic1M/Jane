@@ -15,30 +15,34 @@ export function SignIn({ searchParams }: { searchParams: JoinParams }) {
   return (
     <div data-join-state="signed-out" className="flex flex-col gap-6">
       <AuthError searchParams={searchParams} />
-      <form action={joinWithEmail} className="flex flex-col gap-3">
-        <label htmlFor="join-email" className="text-sm font-medium text-[var(--landing-hi)]">
-          Email
-        </label>
-        <input
-          id="join-email"
-          name="email"
-          data-private
-          type="email"
-          required
-          maxLength={254}
-          autoComplete="email"
-          placeholder="you@example.com"
-          className={FIELD}
-        />
-        <SubmitButton className={BUTTON}>
-          <Bracketed>Email me a link</Bracketed>
-        </SubmitButton>
-      </form>
-      {googleEnabled && (
-        <form action={joinWithGoogle}>
-          <GoogleButton />
+      {/* One group: the two buttons are the same box, as far apart as the field and the first. */}
+      <div className="flex flex-col gap-3">
+        <form action={joinWithEmail} className="flex flex-col gap-3">
+          <label htmlFor="join-email" className="text-sm font-medium text-[var(--landing-hi)]">
+            Email
+          </label>
+          <input
+            id="join-email"
+            name="email"
+            data-private
+            type="email"
+            required
+            maxLength={254}
+            autoComplete="email"
+            placeholder="you@example.com"
+            className={FIELD}
+          />
+          {/* The border is unseen: it is there so both boxes are built alike. */}
+          <SubmitButton className={`${BUTTON} border border-transparent`}>
+            <Bracketed>Email me a link</Bracketed>
+          </SubmitButton>
         </form>
-      )}
+        {googleEnabled && (
+          <form action={joinWithGoogle}>
+            <GoogleButton />
+          </form>
+        )}
+      </div>
       <p className={QUIET}>{ACTIVITY_DISCLOSURE}</p>
     </div>
   );

@@ -65,10 +65,12 @@ describe("the Google button, as Google draws it", () => {
       "gap: 10px;",
       "font-size: 14px;",
       "line-height: 20px;",
-      "border-radius: 4px !important;",
+      "height: 48px;",
     ]) {
       expect(css).toContain(rule);
     }
+    // Square, like the button above it: no corner shape of its own.
+    expect(css).not.toContain("border-radius:");
   });
 
   it("keeps a focus ring and a disabled look", () => {
