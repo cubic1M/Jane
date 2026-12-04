@@ -76,6 +76,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/api/import/status/route.ts": public_(
     "On every page, signed out too: {run: null} without a session, a person's own run with one.",
   ),
+  "src/app/api/join/consent/route.ts": "signed-in",
   "src/app/api/membership/checkout/route.ts": "signed-in",
   "src/app/api/membership/dismiss/route.ts": "signed-in",
   "src/app/api/membership/reserve/route.ts": "signed-in",
@@ -139,6 +140,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/investments/short-term/actions.ts": "signed-in",
   "src/app/investments/sudden-money/actions.ts": "signed-in",
   "src/app/investments/values/actions.ts": "signed-in",
+  "src/app/join/actions.ts": "signed-in",
   "src/app/loans/actions.ts": "signed-in",
   "src/app/loans/cards/actions.ts": "signed-in",
   "src/app/loans/interest/actions.ts": "signed-in",
@@ -249,6 +251,9 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/jane/page.tsx": "signed-in",
   "src/app/join/[code]/page.tsx": public_(
     "A share link's landing page: what Jane is, with no details of who shared it.",
+  ),
+  "src/app/join/page.tsx": public_(
+    "The texting sign-up: the sign-in form signed out, a person's own sign-up step signed in. A 404 in production.",
   ),
   "src/app/loans/cards/page.tsx": "signed-in",
   "src/app/loans/interest/page.tsx": "signed-in",

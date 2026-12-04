@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { JOIN_BOXES, JOIN_CONSENT_VERSION } from "@/config/join";
+import { readJoinRequest, SHOWN_WORDING } from "./request";
+
+const good = { phone: "(650) 555-0123", contact: true, texts: true, wording: SHOWN_WORDING };
+
+describe("what is asked before the bank link", () => {
+  it("takes a valid number with both boxes ticked", () => {
+    expect(readJoinRequest(good)).toEqual({ ok: true, phone: "+16505550123" });
+  });
+
+  it.each([
+    ["the permission box", { contact: false }],
+    ["the texts box", { texts: false }],
+    ["both boxes", { contact: false, texts: false }],
+    ["a box sent as words", { contact: "true" }],
+    ["a box left out", { texts: undefined }],
+  ])("refuses without %s", (_, change) => {
+    expect(readJoinRequest({ ...good, ...change })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it.each([undefined, "", "555-0123", 6505550123])("refuses the number %j", (phone) => {
+    expect(readJoinRequest({ ...good, phone })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it.each([null, "text", 4, []])("refuses a body that is %j", (body) => {
+    expect(readJoinRequest(body)).toMatchObject({ ok: false });
+  });
+
+  it("refuses a yes to words that have since changed", () => {
+    const old = SHOWN_WORDING.replace(JOIN_BOXES.contact, "I give Jane permission.");
+    expect(readJoinRequest({ ...good, wording: old })).toMatchObject({ ok: false, status: 409 });
+    expect(readJoinRequest({ ...good, wording: undefined })).toMatchObject({ status: 409 });
+  });
+
+  it("holds the version and both wordings", () => {
+    for (const part of [JOIN_CONSENT_VERSION, JOIN_BOXES.contact, JOIN_BOXES.texts]) {
+      expect(SHOWN_WORDING).toContain(part);
+    }
+  });
+});

@@ -168,6 +168,9 @@ export type AuditEvent =
   | "invite_code_emailed"
   | "invite_redeemed"
   | "terms_accepted"
+  // A box ticked on the texting sign-up (/join): which box and the wording's version, never the
+  // phone number.
+  | "join_consent_given"
   | "data_exported"
   | "admin_drafted_message"
   | "merchant_saved"

@@ -1,0 +1,30 @@
+import { JOIN_BOXES, JOIN_CONSENT_VERSION } from "@/config/join";
+import { normalizeUsPhone } from "./phone";
+
+// What the sign-up form sends before the bank link, and what the server asks of it. Safe in the
+// browser: the form sends back the wording it showed, so nobody is recorded as agreeing to words
+// that changed while their page was open.
+
+export const SHOWN_WORDING = [JOIN_CONSENT_VERSION, JOIN_BOXES.contact, JOIN_BOXES.texts].join(
+  "\n",
+);
+
+export const JOIN_PHONE_WORDS = "Enter a 10-digit US phone number.";
+export const JOIN_BOXES_WORDS = "Tick both boxes first.";
+export const JOIN_CHANGED_WORDS = "The wording changed. Reload the page and read it again.";
+
+export type JoinRequest =
+  { ok: true; phone: string } | { ok: false; status: 400 | 409; error: string };
+
+export function readJoinRequest(body: unknown): JoinRequest {
+  const { phone, contact, texts, wording } = (
+    body && typeof body === "object" ? body : {}
+  ) as Record<string, unknown>;
+  const number = typeof phone === "string" ? normalizeUsPhone(phone) : null;
+  if (!number) return { ok: false, status: 400, error: JOIN_PHONE_WORDS };
+  if (contact !== true || texts !== true) {
+    return { ok: false, status: 400, error: JOIN_BOXES_WORDS };
+  }
+  if (wording !== SHOWN_WORDING) return { ok: false, status: 409, error: JOIN_CHANGED_WORDS };
+  return { ok: true, phone: number };
+}
