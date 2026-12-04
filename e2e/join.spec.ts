@@ -3,11 +3,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { Configuration, PlaidApi, PlaidEnvironments, Products } from "plaid";
+import { TERMS_VERSION } from "../src/config/legal";
 import { E2E_AUTH_SECRET, E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
 import { signInWith } from "./session";
 
-// The one-page sign-up for the texting loop (/join): sign in and come back, a number, two boxes,
-// then the bank link. Plaid's own window is stood in for; its public token is a real Plaid Sandbox
+// The one-page sign-up for the texting loop (/join): an email (no invite), a number, two boxes that
+// also accept the Terms, then the bank link. Plaid's own window is stood in for; its public token is a real Plaid Sandbox
 // one when PLAID_CLIENT_ID and PLAID_SECRET are given (CI has none).
 
 test.skip(!E2E_DATABASE_URL, "needs E2E_DATABASE_URL pointing at a scratch database");
@@ -42,8 +43,16 @@ const consents = (id: string) =>
     [id],
   );
 
-async function signIn(page: Page, baseURL: string | undefined, termsVersion?: null) {
-  const user = await signedInUser("user", termsVersion === null ? { termsVersion } : {});
+const terms = async (id: string) =>
+  (
+    await rows<{ terms_version: string | null }>(`SELECT terms_version FROM users WHERE id = $1`, [
+      id,
+    ])
+  )[0]?.terms_version;
+
+// Someone as /join leaves them: signed in, the Terms not yet accepted.
+async function signIn(page: Page, baseURL: string | undefined) {
+  const user = await signedInUser("user", { termsVersion: null });
   userId = user.userId;
   await signInWith(page.context(), user.sessionToken, baseURL);
   return user.userId;
@@ -66,6 +75,8 @@ async function noSidewaysScroll(page: Page) {
 }
 
 async function noSeriousViolations(page: Page) {
+  // The page fades in as it arrives (src/app/template.tsx): measured mid-fade, any grey fails.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(
     found.violations
@@ -80,26 +91,9 @@ async function fillAndTick(page: Page) {
   await page.getByRole("checkbox", { name: /agree to get text messages/ }).check();
 }
 
-test("signed out, it offers the existing sign-up and sign-in", async ({ page }) => {
-  await page.goto("/join");
-  await expect(page.getByRole("heading", { level: 1, name: "Join Jane" })).toBeVisible();
-  await expect(page.getByLabel("Email")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Email me a sign-up link" })).toBeVisible();
-  await expect(page.locator('input[name="next"]')).toHaveValue("/join");
-  await expect(page.getByRole("button", { name: "Link your bank" })).toHaveCount(0);
-  await noSidewaysScroll(page);
-  await noSeriousViolations(page);
-
-  await page.getByRole("link", { name: "Sign in" }).click();
-  await expect(page).toHaveURL("/join?sign-in=1");
-  await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
-});
-
-test("a sign-in link asked for here comes back here", async ({ page }) => {
-  const user = await signedInUser("user");
-  userId = user.userId;
-  const email = `${user.userId}@example.test`;
-  const token = `join-${user.userId}`;
+// A sign-in link as Auth.js would have emailed it, opened and confirmed.
+async function openLink(page: Page, email: string) {
+  const token = `join-${crypto.randomUUID()}`;
   await rows(
     `INSERT INTO verification_tokens (identifier, token, expires)
      VALUES ($1, $2, now() + interval '1 hour')`,
@@ -108,17 +102,63 @@ test("a sign-in link asked for here comes back here", async ({ page }) => {
   const query = new URLSearchParams({ callbackUrl: "/join", token, email });
   await page.goto(`/api/auth/callback/resend?${query}`);
   await page.getByRole("button", { name: "Open Jane" }).click();
-  await expect(page).toHaveURL("/join");
-  await expect(page.getByRole("button", { name: "Link your bank" })).toBeVisible();
+}
+
+const newEmail = () => `join-new-${crypto.randomUUID()}@example.test`;
+const forget = async (email: string) => {
+  await rows(`DELETE FROM users WHERE email = $1`, [email]);
+  await rows(`DELETE FROM beta_access WHERE email = $1`, [email]);
+};
+
+test("signed out, it asks for an email and nothing else", async ({ page }) => {
+  await page.goto("/join");
+  await expect(page.getByRole("heading", { level: 1, name: "Join Jane" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Email me a link" })).toBeVisible();
+  await expect(page.getByRole("main").locator('input:not([type="hidden"])')).toHaveCount(1);
+  await expect(page.getByRole("main").getByText(/invite|private beta/i)).toHaveCount(0);
+  await noSidewaysScroll(page);
+  await noSeriousViolations(page);
+
+  // /signup keeps asking for both.
+  await page.goto("/signup");
+  await expect(page.getByLabel("Invite code")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Terms/ })).toBeVisible();
 });
 
-test("someone not on the Terms accepts them here first", async ({ page, baseURL }) => {
-  await signIn(page, baseURL, null);
-  await page.goto("/join");
-  await expect(page.getByLabel("Mobile number (US)")).toHaveCount(0);
-  await page.getByRole("checkbox", { name: "I agree to the Terms and Privacy Policy." }).check();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByLabel("Mobile number (US)")).toBeVisible();
+test("a new person gets in with only an email, and comes back to the form", async ({ page }) => {
+  const email = newEmail();
+  // An address of its own: the sign-in limit is per IP, and reruns on one database would reach it.
+  const part = () => Math.floor(Math.random() * 250);
+  await page.setExtraHTTPHeaders({ "x-forwarded-for": `10.88.${part()}.${part()}` });
+  try {
+    await page.goto("/join");
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Email me a link" }).click();
+    // Held before the email goes out (which has nowhere to go in this run).
+    await expect
+      .poll(async () => (await rows(`SELECT 1 FROM beta_access WHERE email = $1`, [email])).length)
+      .toBe(1);
+    await openLink(page, email);
+    await expect(page).toHaveURL("/join");
+    await expect(page.getByLabel("Mobile number (US)")).toBeVisible();
+    expect(await rows(`SELECT terms_version FROM users WHERE email = $1`, [email])).toEqual([
+      { terms_version: null },
+    ]);
+  } finally {
+    await forget(email);
+  }
+});
+
+test("an address that didn't start here still needs an invite", async ({ page }) => {
+  const email = newEmail();
+  try {
+    await openLink(page, email);
+    await expect(page).toHaveURL(/\/signup\?error=InviteRequired/);
+    expect(await rows(`SELECT 1 FROM users WHERE email = $1`, [email])).toEqual([]);
+  } finally {
+    await forget(email);
+  }
 });
 
 test("the bank button waits for a number and both boxes, and consent is saved before the link", async ({
@@ -126,10 +166,10 @@ test("the bank button waits for a number and both boxes, and consent is saved be
   baseURL,
 }) => {
   const id = await signIn(page, baseURL);
-  const atTokenRequest: number[] = [];
+  const atTokenRequest: unknown[] = [];
   await plaidWindow(page, "public-sandbox-stand-in");
   await page.route("**/api/plaid/link-token", async (route) => {
-    atTokenRequest.push((await consents(id)).length);
+    atTokenRequest.push({ consents: (await consents(id)).length, terms: await terms(id) });
     await route.fulfill({ json: { linkToken: "link-sandbox-stand-in" } });
   });
   // No Plaid keys needed: the bank the real exchange would save, saved here.
@@ -151,6 +191,13 @@ test("the bank button waits for a number and both boxes, and consent is saved be
   await expect(permission).not.toBeChecked();
   await expect(texts).not.toBeChecked();
   await expect(bank).toBeDisabled();
+  const main = page.getByRole("main");
+  await expect(main.getByText("By ticking both boxes you also agree to the")).toBeVisible();
+  await expect(main.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  // The bank routes refuse until the Terms are recorded.
+  const early = await page.request.post("/api/plaid/link-token", { data: {} });
+  expect(early.status()).toBe(403);
   // Beside a long sentence a box once shrank to a dot.
   for (const box of [permission, texts]) {
     expect((await box.boundingBox())!.width).toBeGreaterThanOrEqual(20);
@@ -181,7 +228,7 @@ test("the bank button waits for a number and both boxes, and consent is saved be
   await permission.check();
   await bank.click();
   await expect(page.getByRole("heading", { name: "You're in" })).toBeVisible();
-  expect(atTokenRequest).toEqual([2]);
+  expect(atTokenRequest).toEqual([{ consents: 2, terms: TERMS_VERSION }]);
   expect(await consents(id)).toMatchObject([
     { kind: "contact", phone: null },
     { kind: "texts", phone: PHONE_STORED },

@@ -1,13 +1,18 @@
-import { JOIN_BOXES, JOIN_CONSENT_VERSION } from "@/config/join";
+import { JOIN_BOXES, JOIN_CONSENT_VERSION, JOIN_TERMS_LINE } from "@/config/join";
+import { TERMS_VERSION } from "@/config/legal";
 import { normalizeUsPhone } from "./phone";
 
 // What the sign-up form sends before the bank link, and what the server asks of it. Safe in the
 // browser: the form sends back the wording it showed, so nobody is recorded as agreeing to words
 // that changed while their page was open.
 
-export const SHOWN_WORDING = [JOIN_CONSENT_VERSION, JOIN_BOXES.contact, JOIN_BOXES.texts].join(
-  "\n",
-);
+export const SHOWN_WORDING = [
+  JOIN_CONSENT_VERSION,
+  TERMS_VERSION,
+  JOIN_BOXES.contact,
+  JOIN_BOXES.texts,
+  JOIN_TERMS_LINE,
+].join("\n");
 
 export const JOIN_PHONE_WORDS = "Enter a 10-digit US phone number.";
 export const JOIN_BOXES_WORDS = "Tick both boxes first.";

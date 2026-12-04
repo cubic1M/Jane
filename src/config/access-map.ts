@@ -140,7 +140,6 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/investments/short-term/actions.ts": "signed-in",
   "src/app/investments/sudden-money/actions.ts": "signed-in",
   "src/app/investments/values/actions.ts": "signed-in",
-  "src/app/join/actions.ts": "signed-in",
   "src/app/loans/actions.ts": "signed-in",
   "src/app/loans/cards/actions.ts": "signed-in",
   "src/app/loans/interest/actions.ts": "signed-in",

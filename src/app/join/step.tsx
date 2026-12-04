@@ -7,7 +7,6 @@ import { isTrialUser } from "@/lib/trial-ids";
 import { Done } from "./done";
 import { JoinForm } from "./join-form";
 import { SignIn, type JoinParams } from "./sign-in";
-import { Terms } from "./terms";
 
 // Which part of the sign-up the person is at.
 export async function Step({ searchParams }: { searchParams: JoinParams }) {
@@ -15,8 +14,8 @@ export async function Step({ searchParams }: { searchParams: JoinParams }) {
   // A sample person (Try Jane) signs up like anyone signed out; signing in replaces their session.
   if (!state?.user || isTrialUser(state.user.id)) return <SignIn searchParams={searchParams} />;
   if (state.mfaPending) redirect(`/mfa?next=${JOIN_PATH}`);
-  if (state.user.termsVersion !== TERMS_VERSION) return <Terms searchParams={searchParams} />;
   const { consented, bankLinked } = await joinStatus(state.user.id);
-  if (consented && bankLinked) return <Done />;
-  return <JoinForm bankLinked={bankLinked} />;
+  // Without today's Terms the form shows again: saving the boxes records them.
+  const done = consented && bankLinked && state.user.termsVersion === TERMS_VERSION;
+  return done ? <Done /> : <JoinForm bankLinked={bankLinked} />;
 }

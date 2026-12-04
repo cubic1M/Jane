@@ -10,24 +10,19 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${path}`);
   }),
 }));
-vi.mock("@/lib/session", () => ({ getSessionState: vi.fn(), getCurrentUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSessionState: vi.fn() }));
 vi.mock("@/lib/join/consent", () => ({ joinStatus: vi.fn() }));
-vi.mock("@/lib/terms", () => ({ acceptTerms: vi.fn() }));
 vi.mock("./sign-in", () => ({ SignIn: () => null }));
-vi.mock("./terms", () => ({ Terms: () => null }));
 vi.mock("./join-form", () => ({ JoinForm: () => null }));
 
 import { TERMS_VERSION } from "@/config/legal";
 import { joinStatus } from "@/lib/join/consent";
-import { getCurrentUser, getSessionState } from "@/lib/session";
-import { acceptTerms } from "@/lib/terms";
-import { acceptTermsToJoin } from "./actions";
+import { getSessionState } from "@/lib/session";
 import { Done } from "./done";
 import { JoinForm } from "./join-form";
 import JoinSignUpPage from "./page";
 import { SignIn } from "./sign-in";
 import { Step } from "./step";
-import { Terms } from "./terms";
 
 const searchParams = Promise.resolve({});
 const session = (over: object = {}, mfaPending = false) =>
@@ -39,12 +34,6 @@ const production = () => {
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("AUTH_URL", "https://jane-dusky.vercel.app");
 };
-const agreed = () => {
-  const form = new FormData();
-  form.set("consent", "on");
-  return form;
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(joinStatus).mockResolvedValue({ consented: false, bankLinked: false });
@@ -74,10 +63,17 @@ describe("/join", () => {
     await expect(Step({ searchParams })).rejects.toThrow("redirect:/mfa?next=/join");
   });
 
-  it("asks for the Terms before the form", async () => {
+  it("has no Terms step: a new person gets the form straight away", async () => {
     session({ termsVersion: null });
-    expect((await Step({ searchParams })).type).toBe(Terms);
-    expect(joinStatus).not.toHaveBeenCalled();
+    expect((await Step({ searchParams })).type).toBe(JoinForm);
+  });
+
+  it("isn't done without today's Terms: the form records them again", async () => {
+    session({ termsVersion: "2020-01-01" });
+    vi.mocked(joinStatus).mockResolvedValue({ consented: true, bankLinked: true });
+    const step = await Step({ searchParams });
+    expect(step.type).toBe(JoinForm);
+    expect(step.props).toEqual({ bankLinked: true });
   });
 
   it.each([
@@ -98,31 +94,5 @@ describe("/join", () => {
     expect((await Step({ searchParams })).type).toBe(Done);
     expect(joinStatus).toHaveBeenCalledWith("u1");
     expect(renderToStaticMarkup(<Done />)).toContain("Jane is reading your accounts");
-  });
-});
-
-describe("accepting the Terms on /join", () => {
-  beforeEach(() => {
-    vi.mocked(getCurrentUser).mockResolvedValue({ id: "u1" } as never);
-  });
-
-  it("records the yes as /terms/accept does, and comes back", async () => {
-    await expect(acceptTermsToJoin(agreed())).rejects.toThrow("redirect:/join");
-    expect(acceptTerms).toHaveBeenCalledWith("u1", { via: "prompt" });
-  });
-
-  it("needs the box ticked", async () => {
-    await expect(acceptTermsToJoin(new FormData())).rejects.toThrow("error=ConsentRequired");
-    expect(acceptTerms).not.toHaveBeenCalled();
-  });
-
-  it("records nothing signed out, for a sample person, or in production", async () => {
-    vi.mocked(getCurrentUser).mockResolvedValue(null);
-    await expect(acceptTermsToJoin(agreed())).rejects.toThrow("redirect:/login");
-    vi.mocked(getCurrentUser).mockResolvedValue({ id: "trial_abc" } as never);
-    await expect(acceptTermsToJoin(agreed())).rejects.toThrow("redirect:/join");
-    production();
-    await expect(acceptTermsToJoin(agreed())).rejects.toThrow("not-found");
-    expect(acceptTerms).not.toHaveBeenCalled();
   });
 });

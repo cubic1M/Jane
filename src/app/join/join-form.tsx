@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { JOIN_BOXES } from "@/config/join";
@@ -10,11 +9,9 @@ import { normalizeUsPhone } from "@/lib/join/phone";
 import { JOIN_PHONE_WORDS, SHOWN_WORDING } from "@/lib/join/request";
 import { Bracketed } from "./bracketed";
 import { Done } from "./done";
-import { BUTTON, LINK, QUIET } from "./look";
+import { BUTTON, FIELD, QUIET } from "./look";
 import { loadPlaid, post } from "./plaid-link";
-
-const FIELD =
-  "h-12 border border-[var(--landing-dot)] bg-transparent px-4 text-base text-[var(--landing-hi)] focus-visible:outline-2 focus-visible:outline-[var(--landing-hi)]";
+import { TermsLine } from "./terms-line";
 
 const BOX = "flex items-start gap-3 text-sm";
 
@@ -150,28 +147,18 @@ export function JoinForm({ bankLinked }: { bankLinked: boolean }) {
           <span>{JOIN_BOXES.contact}</span>
         </label>
 
-        <div className="flex flex-col gap-2">
-          <label className={BOX}>
-            <input
-              type="checkbox"
-              name="texts"
-              checked={texts}
-              onChange={(e) => setTexts(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
-            />
-            <span>{JOIN_BOXES.texts}</span>
-          </label>
-          {/* In a new tab, so reading them doesn't empty the form. */}
-          <p className="pl-8 text-sm">
-            <Link href="/terms" target="_blank" className={LINK}>
-              Terms
-            </Link>{" "}
-            ·{" "}
-            <Link href="/privacy" target="_blank" className={LINK}>
-              Privacy Policy
-            </Link>
-          </p>
-        </div>
+        <label className={BOX}>
+          <input
+            type="checkbox"
+            name="texts"
+            checked={texts}
+            onChange={(e) => setTexts(e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--landing-hi)]"
+          />
+          <span>{JOIN_BOXES.texts}</span>
+        </label>
+
+        <TermsLine />
       </fieldset>
 
       <div className="flex flex-col gap-3">

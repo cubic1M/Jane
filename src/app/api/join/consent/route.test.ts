@@ -6,12 +6,14 @@ vi.mock("@/lib/rate-limit", () => ({
   clientIp: () => "203.0.113.9",
 }));
 vi.mock("@/lib/join/consent", () => ({ recordJoinConsents: vi.fn() }));
+vi.mock("@/lib/terms", () => ({ acceptTerms: vi.fn() }));
 
 import { TERMS_VERSION } from "@/config/legal";
 import { recordJoinConsents } from "@/lib/join/consent";
 import { SHOWN_WORDING } from "@/lib/join/request";
 import { limitOrNull } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
+import { acceptTerms } from "@/lib/terms";
 import { POST } from "./route";
 
 const good = { phone: "(650) 555-0123", contact: true, texts: true, wording: SHOWN_WORDING };
@@ -69,10 +71,25 @@ describe("POST /api/join/consent", () => {
     expect(recordJoinConsents).not.toHaveBeenCalled();
   });
 
-  it("asks for the Terms first", async () => {
+  it("records the Terms the page showed, after the boxes and before it answers", async () => {
     signedIn({ termsVersion: null });
-    expect((await post()).status).toBe(403);
-    expect(recordJoinConsents).not.toHaveBeenCalled();
+    const order: string[] = [];
+    vi.mocked(recordJoinConsents).mockImplementationOnce(async () => void order.push("boxes"));
+    vi.mocked(acceptTerms).mockImplementationOnce(async () => void order.push("terms"));
+    expect((await post()).status).toBe(201);
+    expect(order).toEqual(["boxes", "terms"]);
+    expect(acceptTerms).toHaveBeenCalledWith("u1", { via: "join" });
+  });
+
+  it("keeps the earlier record for someone already on today's Terms", async () => {
+    expect((await post()).status).toBe(201);
+    expect(acceptTerms).not.toHaveBeenCalled();
+  });
+
+  it("fails, so no bank link starts, when the Terms can't be recorded", async () => {
+    signedIn({ termsVersion: null });
+    vi.mocked(acceptTerms).mockRejectedValueOnce(new Error("down"));
+    await expect(post()).rejects.toThrow("down");
   });
 
   it("is limited per person", async () => {
@@ -89,8 +106,10 @@ describe("POST /api/join/consent", () => {
     ["old wording", { ...good, wording: "old" }, 409],
     ["no JSON", "{", 400],
   ])("saves nothing with %s", async (_, body, status) => {
+    signedIn({ termsVersion: null });
     expect((await post(body)).status).toBe(status);
     expect(recordJoinConsents).not.toHaveBeenCalled();
+    expect(acceptTerms).not.toHaveBeenCalled();
   });
 
   it("writes nothing to the log, and never answers with the number", async () => {

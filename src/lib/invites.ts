@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { joinPageOn } from "@/config/join";
 import { SHARE_INVITES_TOTAL } from "@/config/share";
 import { isAdminEmail } from "@/lib/admin-emails";
 import { track } from "@/lib/analytics";
@@ -25,6 +26,12 @@ export function invitesRequired(): boolean {
 }
 
 export { isAdminEmail };
+
+// The sign-up page's own place on the beta list (/join, src/config/join.ts): no invite, and good
+// only while that page is on. Its "code" is one nobody can type (normalizeCode refuses it), so no
+// form or cookie can spend it; a founder turning it off at /admin/invites closes the way.
+export const JOIN_PLACE_CODE = "JOIN-PAGE";
+const JOIN_PLACE_USES = 1_000_000;
 
 export function generateCode(): string {
   const chars = Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]);
@@ -90,6 +97,8 @@ export async function redeemInvite(
     where: { email: address },
     select: { inviteCode: { select: { code: true, revokedAt: true, expiresAt: true } } },
   });
+  // A place held by /join isn't an invite: a real code takes it over.
+  const fromJoin = access?.inviteCode?.code === JOIN_PLACE_CODE;
   const code = normalizeCode(input);
   // Already on the list: their own code still works, even used up. Asking again starts its days
   // again (runRetention), so the link just sent isn't refused for a place given up meanwhile.
@@ -106,7 +115,7 @@ export async function redeemInvite(
   }
   // Any other code is checked as for anyone, so a made-up one can't test who is on the list.
   const check = await checkCode(input, { client, now, email: address });
-  if (check !== "ok" || access) return check;
+  if (check !== "ok" || (access && !fromJoin)) return check;
   let inviteId: string | undefined;
   type Redeemed = "ok" | "used_up" | "revoked";
   const why = "Invite codes are checked before sign-up, and aren't anyone's own";
@@ -130,7 +139,14 @@ export async function redeemInvite(
         });
         return (now?.revokedAt ? "revoked" : "used_up") as Redeemed;
       }
-      await tx.betaAccess.create({ data: { email: address, inviteCodeId: invite.id } });
+      if (fromJoin) {
+        await tx.betaAccess.update({
+          where: { email: address },
+          data: { inviteCodeId: invite.id, createdAt: now },
+        });
+      } else {
+        await tx.betaAccess.create({ data: { email: address, inviteCodeId: invite.id } });
+      }
       return "ok" as Redeemed;
     },
     client,
@@ -151,10 +167,53 @@ export async function mayCreateAccount(email: string, { client = defaultClient }
     systemDb(WHY, client).user.findUnique({ where: { email: address }, select: { id: true } }),
     systemDb(WHY, client).betaAccess.findUnique({
       where: { email: address },
-      select: { id: true },
+      select: { id: true, inviteCode: { select: { code: true, revokedAt: true } } },
     }),
   ]);
-  return Boolean(user || access);
+  if (user) return true;
+  if (!access) return false;
+  // A place from /join counts only while that page is on and its way in isn't turned off.
+  if (access.inviteCode?.code !== JOIN_PLACE_CODE) return true;
+  return joinPageOn() && !access.inviteCode.revokedAt;
+}
+
+// Puts an address that started signing up on /join on the beta list. Does nothing while the page
+// is off. Called only for the page's own two buttons (joinWithEmail, and allowSignIn for its
+// Google one). Like an invite's, the place is given up if nobody signs in with it (runRetention).
+export async function holdJoinPlace(
+  email: string,
+  { client = defaultClient, now = new Date() }: Options = {},
+): Promise<void> {
+  if (!joinPageOn()) return;
+  const address = lower(email);
+  const db = systemDb(WHY, client);
+  if (await db.user.findUnique({ where: { email: address }, select: { id: true } })) return;
+  const way = await db.inviteCode.upsert({
+    where: { code: JOIN_PLACE_CODE },
+    create: {
+      code: JOIN_PLACE_CODE,
+      maxUses: JOIN_PLACE_USES,
+      note: "Sign-ups started on /join, without an invite",
+    },
+    update: {},
+    select: { id: true, revokedAt: true },
+  });
+  if (way.revokedAt) return;
+  const { count } = await db.betaAccess.createMany({
+    data: [{ email: address, inviteCodeId: way.id, createdAt: now }],
+    skipDuplicates: true,
+  });
+  if (count === 0) {
+    // Already holding a place here: asking again starts its days again. A real invite's is left.
+    await db.betaAccess.updateMany({
+      where: { email: address, inviteCodeId: way.id },
+      data: { createdAt: now },
+    });
+    return;
+  }
+  await db.inviteCode.update({ where: { id: way.id }, data: { uses: { increment: 1 } } });
+  // As for a redeemed invite: the code's id, never the email.
+  await logAudit(SYSTEM_ACTOR, "invite_redeemed", { type: "invite_code", id: way.id });
 }
 
 export async function createInviteCode(

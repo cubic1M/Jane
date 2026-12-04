@@ -1,5 +1,8 @@
-// The one-page sign-up for Jane's texting loop (/join): a phone number, two boxes and the bank link.
-// Texting itself isn't built; this only collects the number and the consents.
+// The one-page sign-up for Jane's texting loop (/join): an email, a phone number, two boxes and the
+// bank link. Texting itself isn't built; this only collects the number and the consents.
+//
+// While the page is on, it is also the one way to an account without an invite
+// (src/lib/invites.ts holdJoinPlace). Turning it on in production opens sign-up to anyone.
 
 export const JOIN_PATH = "/join";
 
@@ -23,7 +26,7 @@ export function joinPageOn(env: Record<string, string | undefined> = process.env
 // DRAFT WORDING, not yet read by a lawyer. A lawyer's edits are made here and nowhere else: change
 // the words and the version together. Each consent is stored with the words shown and the version,
 // and someone who agreed to earlier words is asked again.
-export const JOIN_CONSENT_VERSION = "draft-2026-12-03";
+export const JOIN_CONSENT_VERSION = "draft-2026-12-03.2";
 
 export const JOIN_BOXES = {
   contact:
@@ -33,3 +36,8 @@ export const JOIN_BOXES = {
 } as const;
 
 export type JoinBox = keyof typeof JOIN_BOXES;
+
+// Shown under the boxes (DRAFT too). Saving the two consents records the Terms and Privacy Policy
+// as accepted, the same record /terms/accept makes. "Terms" and "Privacy Policy" become the links.
+export const JOIN_TERMS_LINE =
+  "By ticking both boxes you also agree to the Terms and Privacy Policy.";

@@ -16,7 +16,7 @@ export async function acceptTerms(
     client = defaultClient,
     now = new Date(),
     via,
-  }: { client?: PrismaClient; now?: Date; via: "signup" | "prompt" | "trial" },
+  }: { client?: PrismaClient; now?: Date; via: "signup" | "prompt" | "trial" | "join" },
 ): Promise<void> {
   await systemDb("A person's own row: jane_rls only reads users", client).user.update({
     where: { id: userId },

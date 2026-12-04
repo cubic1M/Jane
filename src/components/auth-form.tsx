@@ -17,25 +17,21 @@ const FIELD =
 // On /signup (signUp) it also asks for an invite code (during the closed beta) and
 // agreement to the Terms.
 // `invite`: a code from an invite link (/signup?invite=CODE), filled in. `email`: what they typed
-// before the form sent them back (src/lib/signup-draft.ts). `returnTo`: the sign-up page the form
-// is on, to come back to after signing in (only /join: src/lib/auth-actions.ts).
+// before the form sent them back (src/lib/signup-draft.ts).
 export function AuthForm({
   submitLabel,
   signUp = false,
   invite: code,
   email,
-  returnTo,
 }: {
   submitLabel: string;
   signUp?: boolean;
   invite?: string;
   email?: string;
-  returnTo?: string;
 }) {
   const invite = signUp && invitesRequired();
   return (
     <form action={signInWithEmail} className="flex flex-col gap-6">
-      {returnTo && <input type="hidden" name="next" value={returnTo} />}
       <div className="flex flex-col gap-3">
         {invite && (
           <>

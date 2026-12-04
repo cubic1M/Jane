@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { JOIN_BOXES, JOIN_CONSENT_VERSION } from "@/config/join";
+import { JOIN_BOXES, JOIN_CONSENT_VERSION, JOIN_TERMS_LINE } from "@/config/join";
+import { TERMS_VERSION } from "@/config/legal";
 import { readJoinRequest, SHOWN_WORDING } from "./request";
 
 const good = { phone: "(650) 555-0123", contact: true, texts: true, wording: SHOWN_WORDING };
@@ -33,8 +34,14 @@ describe("what is asked before the bank link", () => {
     expect(readJoinRequest({ ...good, wording: undefined })).toMatchObject({ status: 409 });
   });
 
-  it("holds the version and both wordings", () => {
-    for (const part of [JOIN_CONSENT_VERSION, JOIN_BOXES.contact, JOIN_BOXES.texts]) {
+  it("holds the version, both boxes, the Terms line and which Terms", () => {
+    for (const part of [
+      JOIN_CONSENT_VERSION,
+      TERMS_VERSION,
+      JOIN_BOXES.contact,
+      JOIN_BOXES.texts,
+      JOIN_TERMS_LINE,
+    ]) {
       expect(SHOWN_WORDING).toContain(part);
     }
   });

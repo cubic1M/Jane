@@ -6,9 +6,12 @@ import { readJoinRequest } from "@/lib/join/request";
 import { limitOrNull } from "@/lib/rate-limit";
 import { detailsFrom } from "@/lib/request-details";
 import { getCurrentUser } from "@/lib/session";
+import { acceptTerms } from "@/lib/terms";
 import { isTrialUser } from "@/lib/trial-ids";
 
 // The sign-up page's phone number and two boxes (/join), saved before the bank link is asked for.
+// The page says ticking them also agrees to the Terms, so that is recorded here too: the Plaid
+// routes keep refusing anyone without it.
 export async function POST(request: Request) {
   // Off: as if the route weren't there.
   if (!joinPageOn()) return new NextResponse(null, { status: 404 });
@@ -18,9 +21,6 @@ export async function POST(request: Request) {
   if (isTrialUser(user.id)) {
     return NextResponse.json({ error: "Sign up first." }, { status: 403 });
   }
-  if (user.termsVersion !== TERMS_VERSION) {
-    return NextResponse.json({ error: "Accept the Terms first." }, { status: 403 });
-  }
   const limited = await limitOrNull("join", user.id);
   if (limited) return limited;
 
@@ -28,5 +28,7 @@ export async function POST(request: Request) {
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
   const from = detailsFrom(request.headers);
   await recordJoinConsents(user.id, read.phone, { ip: from.ip, userAgent: from.user_agent });
+  // The wording they sent back names today's Terms (readJoinRequest).
+  if (user.termsVersion !== TERMS_VERSION) await acceptTerms(user.id, { via: "join" });
   return NextResponse.json({ ok: true }, { status: 201 });
 }
