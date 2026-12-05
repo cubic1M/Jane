@@ -210,6 +210,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   AgentMessage: "record",
   // What happened on an action, in order (the negotiation engine). Never changed or removed.
   CaseEvent: "record",
+  // An action's ordered attempts.
+  CaseStep: cascade,
   AutopilotAct: "record",
   AutoInvestRun: "record",
   ControllerRun: "record",
@@ -259,6 +261,7 @@ export const KEPT_WITHOUT_DATA: Readonly<Record<string, string>> = {
   Decision: "goes with its finding (ON DELETE CASCADE)",
   FindingArrival: "goes with its finding (ON DELETE CASCADE)",
   Action: "goes with its decision (ON DELETE CASCADE)",
+  CaseStep: "goes with its action (ON DELETE CASCADE)",
   InsuranceRisk: "from the person's policies and profile",
   InsuranceSaving: "from the person's policies and quotes",
   PolicyReading: "read from a document the person uploaded",
