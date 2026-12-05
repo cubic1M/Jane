@@ -52,7 +52,7 @@ const LIMITED_BY: Record<string, string> = {
 // Each app caller of a path above, and the text that shows it hands Claude in metered.
 const CALLERS: [file: string, shows: RegExp][] = [
   ["src/lib/explanations.ts", /meteredClaude\(userId\)[\s\S]*explain\(f, \{ claude \}\)/],
-  ["src/lib/agent/run.ts", /draftMessage\(action\.type, finding, \{[^}]*client: meteredClaude/],
+  ["src/lib/agent/send.ts", /draftMessage\(action\.type, finding, \{[^}]*client: meteredClaude/],
   ["src/lib/agent/run.ts", /await read\([\s\S]{0,120}client: meteredClaude/],
   ["src/lib/agent/run.ts", /findSupportContact\(row\.id, \{ client, claude: meteredClaude/],
   ["src/lib/voice/calls.ts", /draftMessage\(action\.type, finding, \{[^}]*client: meteredClaude/],

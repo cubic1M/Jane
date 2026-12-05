@@ -24,6 +24,8 @@ export type HandOffWhy =
   | "call_facts_missing"
   | "no_call_script"
   | "script_check"
+  | "send_failed"
+  | "cannot_answer"
   | "switch_new_service"
   | "switch_not_seen"
   | "policy_gone"
@@ -31,7 +33,7 @@ export type HandOffWhy =
   | "payment_late"
   | "payment_failed";
 
-export type SendKind = "request" | "follow_up";
+export type SendKind = "request" | "follow_up" | "answer";
 export type ReplyOutcome = "done" | "needs_info" | "needs_person" | "refused" | "unclear";
 // What Jane does about a company's question: answers it itself, asks the person, or neither,
 // because it asked for something Jane never shares.
@@ -49,7 +51,8 @@ export type ReplyKept = "unverified" | "other_sender" | "not_waiting" | "taken";
 export type SavingState = "verified" | "held" | "not_seen" | "done";
 
 type Happened =
-  // The agent's hand-over: taken on, or given back because its first step couldn't be queued.
+  // The agent's hand-over: taken on, or given back because its first step couldn't be queued
+  // (no longer written, since the job now lands with "started"; older logs have it).
   | { type: "started"; holdUntil?: string }
   | { type: "start_failed" }
   // Sending: decided on, delivered, or given back because it didn't go.
@@ -57,6 +60,8 @@ type Happened =
   | { type: "request_sent"; messageId: string }
   | { type: "follow_up_due"; sentSoFar: number }
   | { type: "follow_up_sent"; messageId: string }
+  // An email that left after the case had moved on from waiting for it.
+  | { type: "late_send"; messageId: string }
   | { type: "send_failed"; send: SendKind }
   | { type: "handed_off"; why: HandOffWhy }
   // A company that only cancels from the person's own account.

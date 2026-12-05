@@ -24,12 +24,13 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import type { CaseEvent, QuestionNext, ReplyKept, ReplyOutcome, SendKind } from "@/lib/case/events";
-import { advanceCase } from "@/lib/case/log";
+import { advanceCase, moveCase, withCase } from "@/lib/case/log";
 import { transition } from "@/lib/case/transition";
 import { draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails, type GuardrailIssue } from "@/lib/guardrails";
 import { hit } from "@/lib/rate-limit";
-import { enqueueJob, runJob } from "@/lib/jobs";
+import { enqueueJob, runHeld, runJob } from "@/lib/jobs";
+import { arrivalKey, isDuplicate, readKey, takeReply } from "@/lib/case/inbound";
 import { cancelsFromOwnAccountOnly, companyFacts } from "@/lib/merchants";
 import {
   agentFromAddress,
@@ -41,8 +42,20 @@ import {
 } from "./mail";
 import { readReply, readReplyByRules } from "./read-reply";
 import { findSupportContact } from "./find-contact";
-import { composeAnswer, whatIsAsked, type KnownFacts } from "./auto-answer";
+import { composeAnswer, whatIsAsked } from "./auto-answer";
 import { simulatedAddress } from "./simulated-company";
+import {
+  AUTO_ANSWER_MARK,
+  executeSend,
+  knownFacts,
+  mailModeFor,
+  pendingSend,
+  planSend,
+  recipientFor,
+  sendAnswer,
+  type PlannedSend,
+  type StepResult,
+} from "./send";
 import { confirmSwitches, startSwitch, switchOf } from "./switch";
 import {
   confirmInsuranceSwitches,
@@ -102,30 +115,34 @@ export async function startAgent(
   // Approvals made outside the app wait out the time to take them back.
   const holdHours = AGENT_HOLD_HOURS[source as keyof typeof AGENT_HOLD_HOURS] ?? 0;
   const startAt = new Date(now.getTime() + holdHours * 60 * 60 * 1000);
-  const claimed = await advanceCase(
+  // The agent takes it on and its first step is queued, together: a queue that is down leaves
+  // the action as it was, so a retry can start it (the resume lookup finds an action whose agent
+  // never started).
+  return withCase(
     userId,
     actionId,
-    { type: "started", at: now, ...(holdHours ? { holdUntil: startAt.toISOString() } : {}) },
-    { data: { agentNextAt: startAt, replyToken: randomBytes(16).toString("hex") } },
+    async (tx, held) => {
+      const taken = held
+        ? await moveCase(
+            tx,
+            held,
+            {
+              type: "started",
+              at: now,
+              ...(holdHours ? { holdUntil: startAt.toISOString() } : {}),
+            },
+            { data: { agentNextAt: startAt, replyToken: randomBytes(16).toString("hex") } },
+          )
+        : null;
+      if (once && !taken) throw new AgentAlreadyStarted();
+      return enqueueJob(
+        "agent_step",
+        { userId, actionId },
+        { client, now, runAt: startAt, within: tx },
+      );
+    },
     client,
   );
-  if (once && !claimed) throw new AgentAlreadyStarted();
-  try {
-    return await enqueueJob("agent_step", { userId, actionId }, { client, now, runAt: startAt });
-  } catch (error) {
-    // No job was queued: give the action back, so a retry can start it (the resume lookup
-    // finds an action whose agent never started).
-    if (claimed) {
-      await advanceCase(
-        userId,
-        actionId,
-        { type: "start_failed", at: now },
-        { data: { agentNextAt: null, replyToken: null } },
-        client,
-      );
-    }
-    throw error;
-  }
 }
 
 export class AgentAlreadyStarted extends Error {
@@ -133,68 +150,6 @@ export class AgentAlreadyStarted extends Error {
     super("That action has already been started.");
   }
 }
-
-// Where to write: the directory's support email (added by the team, never guessed), or a
-// simulated company in development.
-// Sample data never reaches a real company: the simulated one answers, as for a trial person.
-async function mailModeFor(userId: string, client: PrismaClient) {
-  return (await onSampleDataOnly(userId, { client })) ? ("simulated" as const) : mailMode(userId);
-}
-
-async function recipientFor(
-  userId: string,
-  action: LoadedAction,
-  client: PrismaClient,
-): Promise<string | null> {
-  if (!action.company) return null;
-  if ((await mailModeFor(userId, client)) === "simulated") return simulatedAddress(action.company);
-  const { merchant: row } = await companyFacts(action.company, { client });
-  return row?.supportEmail ?? null;
-}
-
-// Sends and keeps one email; `event` logs it with the message. Returns the message's id.
-async function send(
-  userId: string,
-  action: LoadedAction,
-  mail: { to: string; subject: string; body: string },
-  {
-    client,
-    send: deliver,
-    event,
-  }: {
-    client: PrismaClient;
-    send: typeof sendAgentMail;
-    event?: (messageId: string) => CaseEvent;
-  },
-): Promise<string> {
-  const replyTo = replyAddress(action.replyToken ?? "");
-  if ((await mailModeFor(userId, client)) === "email") {
-    await deliver({ to: mail.to, subject: mail.subject, text: mail.body, replyTo });
-  } else {
-    // The simulated company answers through the same path a real reply takes.
-    await enqueueJob("agent_simulated_reply", { userId, actionId: action.id }, { client });
-  }
-  const messageId = await record(
-    userId,
-    action.id,
-    { direction: "outbound", from: agentFromAddress(), ...mail },
-    null,
-    client,
-    event,
-  );
-  await logAudit(
-    SYSTEM_ACTOR,
-    "agent_message_sent",
-    { type: "action", id: action.id },
-    {
-      user_id: userId,
-      follow_up: action.agentMessages.length > 0,
-    },
-  );
-  return messageId;
-}
-
-export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "skipped";
 
 // The timer on a case waiting for its company: what follows is the case table's to say.
 const followUpDue = (action: LoadedAction, now: Date) =>
@@ -205,37 +160,29 @@ const followUpDue = (action: LoadedAction, now: Date) =>
     sentSoFar: action.agentFollowUps,
   }) as const;
 
-// Takes the next email for this job, or reports that another took it: two agent_step jobs for one
-// action (a double-click on /admin/merchants, a job run again) both read it before either wrote,
-// and both sent. Returns how to give it back if the email doesn't go.
-async function claimStep(
-  userId: string,
-  action: LoadedAction,
-  data: { agentNextAt: Date; agentFollowUps?: { increment: number } },
-  { client, now }: { client: PrismaClient; now: Date },
-): Promise<(() => Promise<unknown>) | null> {
-  const send: SendKind = data.agentFollowUps ? "follow_up" : "request";
-  const claimed = await advanceCase(
-    userId,
-    action.id,
-    send === "request"
-      ? { type: "request_due", at: now, channel: "email" }
-      : followUpDue(action, now),
-    {
-      data,
-      where: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
+type How = Required<Pick<Options, "client" | "now" | "notify">> & { deliver: typeof sendAgentMail };
+
+// Runs the send just planned (./send.ts), here and now. A failure is the job's to retry; it is
+// thrown on, so the caller knows the email hasn't left.
+async function sendNow(planned: PlannedSend, how: How): Promise<StepResult> {
+  let result: StepResult = "waiting";
+  let failure: { error: unknown } | null = null;
+  await runHeld(planned, {
+    client: how.client,
+    now: how.now,
+    handlers: {
+      agent_send: async (payload, attempt) => {
+        try {
+          result = await executeSend(payload, attempt, { ...how, send: how.deliver });
+        } catch (error) {
+          failure = { error };
+          throw error;
+        }
+      },
     },
-    client,
-  );
-  if (!claimed) return null;
-  return () =>
-    advanceCase(
-      userId,
-      action.id,
-      { type: "send_failed", at: now, channel: "email", send },
-      { data: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps } },
-      client,
-    );
+  });
+  if (failure) throw (failure as { error: unknown }).error;
+  return result;
 }
 
 // One step: the first email, a follow-up when one is due, or a hand-off.
@@ -247,10 +194,21 @@ export async function agentStep(
     now = new Date(),
     send: deliver = sendAgentMail,
     notify = sendStatusEmail,
-  }: Options = {},
+    timer,
+  }: Options & {
+    // Set when a timer woke this step: the moment it was set for and the action's revision then.
+    timer?: { wakeAt: string; revision: number };
+  } = {},
 ): Promise<StepResult> {
   const action = await loadAction(userId, actionId, client);
   if (!action || !canAgentWork(action)) return "skipped";
+  // The case has moved on since the timer was set: whatever moved it set its own.
+  if (
+    timer &&
+    (action.agentNextAt?.toISOString() !== timer.wakeAt || action.revision !== timer.revision)
+  ) {
+    return "skipped";
+  }
   const options = { client, now, notify };
   // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
   if (!(await conciergeMode(userId, { client }))) {
@@ -342,24 +300,40 @@ export async function agentStep(
       `${NO_SUPPORT_EMAIL} ${merchantOf(action)}. Add or confirm one on /admin/merchants and the agent takes it from there, or contact them by hand.`,
       "no_support_email",
       options,
+      // Jane looks for one on the company's own site, for the team to confirm (step 64).
+      { jobs: [{ kind: "find_support_contact", payload: { userId, actionId: action.id } }] },
     );
-    // Jane looks for one on the company's own site, for the team to confirm (step 64).
-    await enqueueJob("find_support_contact", { userId, actionId: action.id }, { client, now });
     return "handed_off";
   }
 
+  // An email already on its way (its job waiting to try again) is the one that goes.
+  if (await pendingSend(action.id, client)) return "waiting";
   const first = action.agentMessages[0];
   const next = new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS);
-  if (!first) {
-    const giveBack = await claimStep(userId, action, { agentNextAt: next }, { client, now });
-    if (!giveBack) return "waiting";
-    try {
-      return await firstEmail(userId, action, to, chosen, { client, now, deliver, options });
-    } catch (error) {
-      await giveBack();
-      throw error;
-    }
-  }
+  const how = { client, now, notify, deliver };
+  // Decides on the email and sends it. Only one runner gets to decide: two steps for one action (a
+  // double-click on /admin/merchants, a job run again) both read it before either wrote.
+  const plan = async (send: "request" | "follow_up") => {
+    const planned = await planSend(
+      userId,
+      action.id,
+      {
+        event:
+          send === "request"
+            ? { type: "request_due", at: now, channel: "email" }
+            : followUpDue(action, now),
+        send,
+        data: {
+          agentNextAt: next,
+          ...(send === "follow_up" ? { agentFollowUps: { increment: 1 } } : {}),
+        },
+        where: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
+      },
+      { client, now },
+    );
+    return planned ? sendNow(planned, how) : "waiting";
+  };
+  if (!first) return plan("request");
 
   // Already written: follow up if nothing came back in time, then pass it on. Not while the
   // company's question waits on the person: the next message to them is the answer.
@@ -377,105 +351,7 @@ export async function agentStep(
     );
     return "handed_off";
   }
-  const giveBack = await claimStep(
-    userId,
-    action,
-    { agentNextAt: next, agentFollowUps: { increment: 1 } },
-    { client, now },
-  );
-  if (!giveBack) return "waiting";
-  const quoted = first.body
-    .split("\n")
-    .map((line) => `> ${line}`)
-    .join("\n");
-  try {
-    await send(
-      userId,
-      action,
-      {
-        to: first.toAddress,
-        subject: first.subject.startsWith("Re: ") ? first.subject : `Re: ${first.subject}`,
-        body: `Hello again,\n\nFollowing up on my message below. Could you let us know where this stands?\n\nThank you.\n${AGENT_SIGNATURE}\n\n${quoted}`,
-      },
-      {
-        client,
-        send: deliver,
-        event: (messageId) => ({ type: "follow_up_sent", at: now, channel: "email", messageId }),
-      },
-    );
-  } catch (error) {
-    await giveBack();
-    throw error;
-  }
-  return "followed_up";
-}
-
-// The first email to the company, drafted from the finding and checked before it goes.
-async function firstEmail(
-  userId: string,
-  action: LoadedAction,
-  to: string,
-  chosen: Record<string, unknown>,
-  {
-    client,
-    now,
-    deliver,
-    options,
-  }: {
-    client: PrismaClient;
-    now: Date;
-    deliver: typeof sendAgentMail;
-    options: Required<Pick<Options, "client" | "now" | "notify">>;
-  },
-): Promise<StepResult> {
-  const finding = action.decision.finding;
-  // What the person picked on the plan, e.g. a downgrade instead of a cancel.
-  const choice =
-    action.type === "cancel_subscription"
-      ? chosen.plan
-      : action.type === "fight_price_increase"
-        ? chosen.ask
-        : undefined;
-  const request =
-    (typeof choice === "string" ? AGENT_REQUESTS[action.type]?.[choice] : null) ?? undefined;
-  const draft = await draftMessage(action.type, finding, {
-    request,
-    useClaude: !isTrialUser(userId),
-    client: meteredClaude(userId),
-  });
-  const prepared = draftPayload(action.type, finding, { request });
-  if (!draft || !prepared || draft.draft.channel !== "email") {
-    await handOff(
-      userId,
-      action,
-      "This kind of request needs a call, not an email.",
-      "not_email",
-      options,
-    );
-    return "handed_off";
-  }
-  const subject = fill(draft.draft.subject, action) || `Request about ${merchantOf(action)}`;
-  const body = `${fill(draft.draft.body, action)}\n\nReplies to this email reach us.\n${AGENT_SIGNATURE}`;
-  if (!checkGuardrails(`${subject}\n${body}`, prepared.allowedCents).ok) {
-    await handOff(
-      userId,
-      action,
-      "The message didn't pass Jane's checks; it needs a person.",
-      "message_check",
-      options,
-    );
-    return "handed_off";
-  }
-  const messageId = await send(userId, action, { to, subject, body }, { client, send: deliver });
-  await setStatus(
-    userId,
-    action,
-    { type: "request_sent", channel: "email", messageId },
-    { agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS), userTodo: null },
-    options,
-  );
-  await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
-  return "sent";
+  return plan("follow_up");
 }
 
 // A company's reply, by the token in the address it was sent to. Every reply is kept on
@@ -537,32 +413,47 @@ export async function handleReply(
         : !canAgentWork(action) || action.agentState !== "waiting_reply"
           ? "not_waiting"
           : null;
-  const keep = (why: ReplyKept) =>
-    record(userId, action.id, inbound, null, client, (messageId) => ({
-      type: "reply_kept",
-      at: now,
-      channel: "email",
-      messageId,
-      why,
-    }));
+  // This delivery of this reply: delivered again, it is logged once.
+  const arrival = arrivalKey(
+    "reply",
+    action.id,
+    JSON.stringify([mail.from, mail.subject, mail.body]),
+  );
+  const keep = async (why: ReplyKept) => {
+    try {
+      await record(userId, action.id, inbound, null, client, {
+        event: (messageId) => ({ type: "reply_kept", at: now, channel: "email", messageId, why }),
+        dedupeKey: `kept:${arrival}:${why}`,
+      });
+    } catch (error) {
+      if (!isDuplicate(error)) throw error;
+    }
+  };
   if (unread) {
     await keep(unread);
     return "kept";
   }
   // One reply at a time: two at once both saw "waiting".
-  const claimed = await advanceCase(
+  const claim = await takeReply(
     userId,
     action.id,
+    arrival,
     { type: "reply_taken", at: now, channel: "email" },
-    {},
     client,
   );
-  if (!claimed) {
+  if (claim === "again") return "kept";
+  if (claim === "busy") {
     await keep("taken");
     return "kept";
   }
   try {
-    return await actOnReply(userId, action, mail, inbound, { client, now, read, notify, deliver });
+    return await actOnReply(userId, action, mail, inbound, arrival, {
+      client,
+      now,
+      read,
+      notify,
+      deliver,
+    });
   } catch (error) {
     // Waiting again, so the reply can be tried again rather than left half done.
     await advanceCase(
@@ -581,6 +472,7 @@ async function actOnReply(
   action: LoadedAction,
   mail: { from: string; subject: string; body: string; verified?: boolean },
   inbound: Parameters<typeof record>[2],
+  arrival: string,
   {
     client,
     now,
@@ -623,6 +515,8 @@ async function actOnReply(
 
   const options = { client, now, notify };
   const merchant = merchantOf(action);
+  // The reading is logged once for this delivery.
+  const once = { dedupeKey: readKey(arrival) };
   switch (reading.outcome) {
     case "done":
       if (
@@ -632,6 +526,7 @@ async function actOnReply(
           readAs("done"),
           { agentNextAt: null, userTodo: null },
           options,
+          once,
         )
       ) {
         await track(userId, "agent_action_done", { action_type: action.type });
@@ -653,31 +548,36 @@ async function actOnReply(
             userTodo: `${merchant} asked: ${question} Jane never shares that, and it's unusual to ask by email. Don't reply with it; if you think it's genuine, contact ${merchant} yourself. Our team will follow up.`,
           },
           options,
+          once,
         );
         await note(userId, action.id, `${merchant} asked for something Jane never shares.`, client);
         break;
       }
       // Answered from the person's own data when Jane knows everything asked.
-      const answer =
-        asked.kind === "facts"
-          ? composeAnswer(asked.facts, await knownFacts(userId, action, client))
+      const facts =
+        asked.kind === "facts" &&
+        composeAnswer(asked.facts, await knownFacts(userId, action, client))
+          ? asked.facts
           : null;
       // Each answer sends some of the person's details, so only a few before they're asked.
       const answeredBefore = action.agentMessages.filter((m) =>
         m.body.includes(AUTO_ANSWER_MARK),
       ).length;
-      if (answer && answeredBefore < AGENT_MAX_AUTO_ANSWERS) {
-        const reply = { ...readAs("needs_info", "answer"), at: now };
+      if (facts && answeredBefore < AGENT_MAX_AUTO_ANSWERS) {
         // Not if the case moved on while the reply was being read.
-        if (!(await advanceCase(userId, action.id, reply, {}, client))) break;
-        await replyToCompany(userId, action, `${AUTO_ANSWER_MARK} ${answer}`, {
-          client,
-          now,
-          deliver,
-          by: "jane",
-        });
-        await note(userId, action.id, `Answered ${merchant}'s question: ${answer}`, client);
-        await track(userId, "agent_answered_itself", { action_type: action.type });
+        const planned = await planSend(
+          userId,
+          action.id,
+          {
+            event: { ...readAs("needs_info", "answer"), at: now },
+            send: "answer",
+            facts,
+            ...once,
+          },
+          { client, now },
+        );
+        // The reply is read; an answer that doesn't go now is its job's to try again.
+        if (planned) await sendNow(planned, { client, now, notify, deliver }).catch(() => {});
         break;
       }
       await setStatus(
@@ -689,6 +589,7 @@ async function actOnReply(
           userTodo: `${merchant} asked: ${question} Answer on your actions page and Jane will reply.`,
         },
         options,
+        once,
       );
       break;
     }
@@ -703,6 +604,7 @@ async function actOnReply(
           userTodo: `${merchant} wants to hear from you directly: ${reading.summary}`,
         },
         options,
+        once,
       );
       break;
     case "refused":
@@ -712,6 +614,7 @@ async function actOnReply(
         `${merchant} said no by email: "${reading.summary}" A call may still work.`,
         readAs("refused"),
         options,
+        once,
       );
       break;
     default:
@@ -721,12 +624,11 @@ async function actOnReply(
         "The company's reply needs a person to read it.",
         readAs("unclear"),
         options,
+        once,
       );
   }
   return "acted";
 }
-
-const AUTO_ANSWER_MARK = "From the account holder's records:";
 
 // Card, account or other long numbers never go out in an answer: the person gives the last 4.
 const LONG_NUMBER = /\d[\d\s-]{10,}\d/;
@@ -821,21 +723,27 @@ export async function answerCompany(
     throw new AnswerError("That's a lot of answers. Try again in an hour.");
   }
   // One answer goes: two sent at once both saw the action waiting on the person.
-  const given = await advanceCase(
+  const given = await planSend(
     userId,
     action.id,
-    { type: "answer_given", at: now, channel: "owner" },
-    {},
-    client,
+    { event: { type: "answer_given", at: now, channel: "owner" }, send: "answer", inRequest: true },
+    { client, now },
   );
   if (!given) throw new AnswerError("Your answer is already on its way.");
   try {
-    await replyToCompany(userId, action, `From the account holder: ${words}`, {
-      client,
-      now,
-      deliver,
-      by: "owner",
-    });
+    await sendAnswer(
+      userId,
+      action,
+      `From the account holder: ${words}`,
+      given.payload.key,
+      "owner",
+      {
+        client,
+        now,
+        notify: sendStatusEmail,
+        deliver,
+      },
+    );
   } catch (error) {
     await advanceCase(
       userId,
@@ -846,70 +754,6 @@ export async function answerCompany(
     );
     throw error;
   }
-}
-
-// Sends an answer to the company's question and waits for their reply again.
-async function replyToCompany(
-  userId: string,
-  action: LoadedAction,
-  answer: string,
-  {
-    client,
-    now,
-    deliver,
-    by,
-  }: { client: PrismaClient; now: Date; deliver: typeof sendAgentMail; by: "jane" | "owner" },
-) {
-  const first = action.agentMessages[0];
-  const messageId = await send(
-    userId,
-    action,
-    {
-      to: first.toAddress,
-      subject: first.subject.startsWith("Re: ") ? first.subject : `Re: ${first.subject}`,
-      body: `Hello,\n\nThank you. ${answer}\n\nCould you go ahead with the request?\n\n${AGENT_SIGNATURE}`,
-    },
-    { client, send: deliver },
-  );
-  await setStatus(
-    userId,
-    action,
-    { type: "answer_sent", channel: "email", messageId, by },
-    { userTodo: null, agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS) },
-    { client, now, notify: sendStatusEmail },
-  );
-}
-
-// What Jane knows that a company may ask about: the card's last 4 digits (from the
-// account the charge was on), the account email and name, and the charges themselves.
-async function knownFacts(
-  userId: string,
-  action: LoadedAction,
-  client: PrismaClient,
-): Promise<KnownFacts> {
-  const evidence = (action.decision.finding.evidence ?? {}) as {
-    accountId?: unknown;
-    charges?: unknown;
-  };
-  const charges = (Array.isArray(evidence.charges) ? evidence.charges : [])
-    .map((c) => c as { date?: unknown; amountCents?: unknown; accountId?: unknown })
-    .filter((c) => typeof c.date === "string" && typeof c.amountCents === "number");
-  const accountId =
-    typeof evidence.accountId === "string"
-      ? evidence.accountId
-      : (charges.find((c) => typeof c.accountId === "string")?.accountId as string | undefined);
-  const account = accountId
-    ? await scopedFor(userId, client).accounts.findFirst({
-        where: { id: accountId },
-        select: { mask: true },
-      })
-    : null;
-  return {
-    cardLast4: account?.mask ?? null,
-    email: action.user.email,
-    name: holderName(action.user.name),
-    charges: charges.map((c) => ({ date: c.date as string, amountCents: c.amountCents as number })),
-  };
 }
 
 // The daily job: follow up (or hand off) every action whose follow-up is due, and settle
@@ -984,7 +828,9 @@ export async function runQueuedFor(
     const queued = await systemDb("The job queue works across people", client).job.findMany({
       where: {
         status: "queued",
-        kind: { in: ["agent_step", "agent_simulated_reply", "voice_simulated_result"] },
+        kind: {
+          in: ["agent_step", "agent_send", "agent_simulated_reply", "voice_simulated_result"],
+        },
         payload: { path: ["actionId"], equals: actionId },
       },
       select: { id: true },
@@ -1225,7 +1071,10 @@ export async function resumeForMerchant(
       userId,
       id,
       { type: "resumed", at: now },
-      { data: { handoffReason: null, agentNextAt: now } },
+      {
+        data: { handoffReason: null, agentNextAt: now },
+        jobs: [{ kind: "agent_step", payload: { userId, actionId: id } }],
+      },
       client,
     );
     // Another save of the same merchant took it back already, and queued its step.
@@ -1236,7 +1085,6 @@ export async function resumeForMerchant(
       `${merchantName}'s support email was added: Jane is taking it back.`,
       client,
     );
-    await enqueueJob("agent_step", { userId, actionId: id }, { client, now });
   }
   return waiting.length;
 }

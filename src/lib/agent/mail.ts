@@ -73,7 +73,14 @@ export function agentFromAddress(): string {
   return process.env.EMAIL_FROM ?? "Jane <agent@jane.test>";
 }
 
-export type OutgoingMail = { to: string; subject: string; text: string; replyTo: string };
+export type OutgoingMail = {
+  to: string;
+  subject: string;
+  text: string;
+  replyTo: string;
+  // The same key is one email, however often it is asked for (Resend, for 24 hours).
+  idempotencyKey?: string;
+};
 
 export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
   if (mailMode() !== "email") throw new Error("Agent email isn't set up");
@@ -86,5 +93,6 @@ export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")}</pre>`,
     replyTo: mail.replyTo,
+    idempotencyKey: mail.idempotencyKey,
   });
 }
