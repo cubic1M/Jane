@@ -291,6 +291,7 @@ model User {
   mfaBackupCodes         MfaBackupCode[]
   standingRules          StandingRule[]
   agentMessages          AgentMessage[]
+  caseEvents             CaseEvent[]
   planProposals          PlanProposal[]
   planLinks              PlanLink[]
   janeMessages           JaneMessage[]
@@ -2599,6 +2600,33 @@ model AgentMessage {
   @@index([actionId, createdAt])
   @@index([userId])
   @@map("agent_messages")
+}
+
+// What happened on an action, in order: one row per thing, never changed afterwards. The action is
+// the case; this is its log (the negotiation engine, part 1). Payload holds ids, short codes,
+// figures and days only: a message is pointed at by id, never copied, and no secret, number of
+// theirs or words a company wrote go in it. Rows go only with their person: the database refuses
+// an update or a delete (the trigger in the table's migration), and there is no link to the action,
+// so a taken-back approval, which deletes its queued action, leaves what was logged.
+model CaseEvent {
+  id        String   @id @default(cuid())
+  actionId  String   @map("action_id")
+  userId    String   @map("user_id")
+  // 1, 2, 3 per action.
+  seq       Int
+  type      String
+  // "email", "voice", "post" or "owner"; empty when no channel is involved.
+  channel   String?
+  payload   Json     @default("{}")
+  // Our own key, or the provider's message id: the same thing is never logged twice.
+  dedupeKey String   @unique @map("dedupe_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([actionId, seq])
+  @@index([userId])
+  @@map("case_events")
 }
 
 // Set-up Jane proposes from the person's own numbers (spec step 55): a budget, an
