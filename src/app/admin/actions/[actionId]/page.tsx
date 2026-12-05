@@ -19,6 +19,9 @@ import { describePlanOptions } from "@/lib/plan-options";
 import { AgentTimeline } from "@/components/agent-timeline";
 import { LoadingBar } from "@/components/loading-bar";
 import { systemDb } from "@/lib/system-db";
+import { caseTimeline } from "@/lib/case/admin-view";
+import { timezoneOf } from "@/lib/today";
+import { CaseTimeline } from "./case-timeline";
 import { CARD } from "@/components/card";
 
 async function ActionDetail({
@@ -36,6 +39,10 @@ async function ActionDetail({
   const changes = describePlanOptions(card.actionType, action.decision.options);
   const closed = action.status === "done" || action.status === "failed";
   const playbook = PLAYBOOKS[action.type];
+  const [timeline, timeZone] = await Promise.all([
+    caseTimeline(admin, action.id),
+    timezoneOf(admin.id),
+  ]);
   const [team, replies] = await Promise.all([
     teamMembers(),
     systemDb(
@@ -220,6 +227,8 @@ async function ActionDetail({
           <AgentTimeline messages={action.agentMessages} />
         </section>
       )}
+
+      <CaseTimeline {...timeline} timeZone={timeZone} />
 
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">Evidence</h2>
