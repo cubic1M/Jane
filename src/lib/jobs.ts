@@ -12,6 +12,9 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { finishImport } from "@/lib/import/background";
 import { db as defaultClient } from "@/lib/db";
 import { agentStep, handleReply, lookUpSupportFor } from "@/lib/agent/run";
+import { executeSend } from "@/lib/agent/send";
+import { writeJob } from "@/lib/case/outbox";
+import type { PersonTx } from "@/lib/db-scoped";
 import { simulatedReply } from "@/lib/agent/simulated-company";
 import { log, logText } from "@/lib/log";
 import { simulatedCallResult } from "@/lib/voice/calls";
@@ -31,6 +34,8 @@ const WHY = "The job queue works across people";
 export type JobKind =
   | "explain_findings"
   | "agent_step"
+  // One planned email of the agent's, sent once whatever runs it (src/lib/agent/send.ts).
+  | "agent_send"
   | "agent_simulated_reply"
   | "voice_simulated_result"
   | "find_support_contact"
@@ -41,9 +46,26 @@ export type JobKind =
   | "controller_step"
   // An upload's work after its rows are saved (src/lib/import/background.ts).
   | "import_finish";
-export type JobPayload = { userId: string; actionId?: string; step?: string; importRunId?: string };
+export type JobPayload = {
+  userId: string;
+  actionId?: string;
+  step?: string;
+  importRunId?: string;
+  // A send's own key (action, step, attempt), what it sends, and for an answer Jane writes itself,
+  // which facts it was asked for.
+  key?: string;
+  send?: "request" | "follow_up" | "answer";
+  facts?: string[];
+  // A timer: the moment it was set for and the action's revision then. It does nothing if the case
+  // has moved on from either.
+  wakeAt?: string;
+  revision?: number;
+};
+export type JobAttempt = { attempts: number; maxAttempts: number };
 // Tests pass only the handlers they need; a job with no handler fails like any error.
-export type Handlers = Partial<Record<JobKind, (payload: JobPayload) => Promise<unknown>>>;
+export type Handlers = Partial<
+  Record<JobKind, (payload: JobPayload, attempt: JobAttempt) => Promise<unknown>>
+>;
 
 const actionIdOf = (payload: JobPayload) => {
   if (!payload.actionId) throw new Error("This job needs an actionId");
@@ -52,7 +74,14 @@ const actionIdOf = (payload: JobPayload) => {
 
 const HANDLERS: Required<Handlers> = {
   explain_findings: ({ userId }) => explainFindings(userId),
-  agent_step: (payload) => agentStep(payload.userId, actionIdOf(payload)),
+  agent_step: (payload) =>
+    agentStep(payload.userId, actionIdOf(payload), {
+      timer:
+        payload.wakeAt === undefined
+          ? undefined
+          : { wakeAt: payload.wakeAt, revision: payload.revision ?? 0 },
+    }),
+  agent_send: (payload, attempt) => executeSend(payload, attempt),
   agent_simulated_reply: (payload) =>
     simulatedReply(payload.userId, actionIdOf(payload), {
       deliver: (toAddress, mail) => handleReply(toAddress, mail),
@@ -92,8 +121,15 @@ export async function enqueueJob(
   kind: JobKind,
   payload: JobPayload,
   // runAt: not before this (e.g. after the time a person has to take something back).
-  { client = defaultClient, now = new Date(), runAt = now }: Options & { runAt?: Date } = {},
+  // within: written in this transaction of the person's, with the change that calls for it.
+  {
+    client = defaultClient,
+    now = new Date(),
+    runAt = now,
+    within,
+  }: Options & { runAt?: Date; within?: PersonTx } = {},
 ): Promise<string> {
+  if (within) return writeJob(within, payload.userId, { kind, payload, runAt }, { now });
   const job = await systemDb(WHY, client).job.create({
     data: { kind, payload, runAt, maxAttempts: JOB_MAX_ATTEMPTS },
     select: { id: true },
@@ -192,7 +228,14 @@ async function execute(
   const handler = handlers[job.kind as JobKind];
   try {
     if (!handler) throw new Error(`Unknown job kind: ${job.kind}`);
-    const work = handler(job.payload as JobPayload);
+    // A send also needs to know how many tries it has had: out of them, it tells someone.
+    const work =
+      job.kind === "agent_send"
+        ? handler(job.payload as JobPayload, {
+            attempts: job.attempts,
+            maxAttempts: job.max_attempts,
+          })
+        : (handler as (payload: JobPayload) => Promise<unknown>)(job.payload as JobPayload);
     await (timeLeftMs === undefined ? work : withinTime(work, timeLeftMs));
     await systemDb(WHY, client).job.updateMany({
       where: ownClaim(job),
@@ -285,6 +328,16 @@ export async function runJob(
 ): Promise<"done" | "retried" | "failed" | "not_due"> {
   const [job] = await claim(client, now, 1, id);
   return job ? execute(job, client, now, handlers) : "not_due";
+}
+
+// Runs a job the caller wrote already claimed (the outbox, `held`), so nothing else can take it
+// first. A failure is recorded for retry like any job's.
+export async function runHeld(
+  job: { id: string; kind: JobKind; payload: JobPayload },
+  { client = defaultClient, now = new Date(), handlers = HANDLERS }: Options = {},
+): Promise<"done" | "retried" | "failed"> {
+  const claimed = { ...job, was_stuck: false, attempts: 1, max_attempts: JOB_MAX_ATTEMPTS };
+  return execute(claimed, client, now, handlers);
 }
 
 // The team's "Retry" on /admin/jobs: a failed job gets another full set of attempts.

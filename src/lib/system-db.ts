@@ -1,10 +1,14 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { forgetReads, READ_OPERATIONS } from "@/lib/read-memo";
+import type { PersonTx } from "@/lib/db-scoped";
 import {
   asSystem,
   asSystemTransaction,
+  asUser,
+  rlsStatus,
   SCOPED_QUERY_TRANSACTION,
+  systemRoleStatus,
   systemSwitchFails,
   withSystemRole,
 } from "@/lib/rls";
@@ -95,4 +99,32 @@ export function systemTransaction<T>(
     (tx) => run(tx as SystemTx),
     options,
   ).finally(() => forgetReads());
+}
+
+// One of the system's writes inside a person's own transaction, which is the person's again right
+// after: the outbox (src/lib/case/outbox.ts), a job written with the change that causes it. The
+// queue is the system's table, and the two must land together or not at all.
+export async function systemWithin<T>(
+  tx: PersonTx,
+  userId: string,
+  why: string,
+  run: (tx: SystemTx) => Promise<T>,
+): Promise<T> {
+  if (!why.trim()) throw new Error("systemWithin needs a reason");
+  // The same fallback as the doors: on a database without the roles nothing is switched.
+  const switched = rlsStatus() !== "off" && systemRoleStatus() !== "off";
+  if (switched) await asSystem(tx);
+  let result: T;
+  try {
+    result = await run(tx as unknown as SystemTx);
+  } catch (error) {
+    // Not every failure ends the transaction (a query that was never sent, a plain throw), and a
+    // caller may carry on: it must carry on as the person. Where the database has given the
+    // transaction up the switch fails too, and there is nothing left to run in it; the step's own
+    // error is the one to pass on.
+    if (switched) await Promise.resolve(asUser(tx, userId)).catch(() => {});
+    throw error;
+  }
+  if (switched) await asUser(tx, userId);
+  return result;
 }

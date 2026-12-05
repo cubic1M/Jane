@@ -40,6 +40,7 @@ import {
 } from "@/lib/agent/run";
 import { confirmSwitches, startSwitch } from "@/lib/agent/switch";
 import { loadAction } from "@/lib/agent/action";
+import { executeSend } from "@/lib/agent/send";
 import { simulatedBody } from "@/lib/agent/simulated-company";
 import { readReplyByRules } from "@/lib/agent/read-reply";
 import { CARD_SELECT, buildCard, cardHash } from "@/lib/cards";
@@ -50,6 +51,7 @@ import { demoPartner } from "@/lib/insurance/demo-partner";
 import { ensureDemoPolicies } from "@/lib/insurance/profile";
 import { reshopPerson } from "@/lib/insurance/shop";
 import { confirmInsuranceSwitches, startInsuranceSwitch } from "@/lib/insurance/switch";
+import { runJob } from "@/lib/jobs";
 import { seedSampleWins } from "@/lib/sample-wins";
 import { answerOffer, handleCallResult } from "@/lib/voice/calls";
 import type { CallResult } from "@/lib/voice/provider";
@@ -249,14 +251,15 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
       await expect(
         agentStep(userId, actionId, { client, now: later(4), notify, send: deliver }),
       ).rejects.toThrow("mail down");
-      await agentStep(userId, actionId, { client, now: later(4), notify, send: deliver });
+      // Its job tries again after a wait; a step meanwhile leaves it to the job.
+      expect(await agentStep(userId, actionId, { client, now: later(4), notify })).toBe("waiting");
+      await retrySend(actionId, later(5));
       await agentStep(userId, actionId, { client, now: later(8), notify, send: deliver });
       await runAgentFollowUps({ client, now: later(12), userIds: [userId] });
       await replays(actionId, [
         ...SENT,
         "follow_up_due",
         "send_failed",
-        "follow_up_due",
         "follow_up_sent",
         "follow_up_due",
         "follow_up_sent",
@@ -268,6 +271,25 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
   });
 
   // A company of the test's own: letters only, so its name survives normalizing.
+  // Runs the send job waiting to try again, as the queue would.
+  async function retrySend(actionId: string, now: Date) {
+    const job = await client.job.findFirstOrThrow({
+      where: {
+        kind: "agent_send",
+        status: "queued",
+        payload: { path: ["actionId"], equals: actionId },
+      },
+    });
+    await runJob(job.id, {
+      client,
+      now,
+      handlers: {
+        agent_send: (payload, attempt) =>
+          executeSend(payload, attempt, { client, now, notify, send: deliver }),
+      },
+    });
+  }
+
   function companyName() {
     const letters = Array.from(
       crypto.getRandomValues(new Uint8Array(14)),
@@ -318,16 +340,16 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
     }
   });
 
-  it("a start whose first step can't be queued, and the start that follows", async () => {
+  it("a start whose first step can't be queued leaves nothing behind", async () => {
     const userId = await person();
     mail.queueDown = true;
     const actionId = await approve(userId).catch(() => null);
     mail.queueDown = false;
     const action = await client.action.findFirstOrThrow({ where: { userId } });
     expect(actionId).toBeDefined();
-    await replays(action.id, ["started", "start_failed"]);
+    await replays(action.id, []);
     await startAgent(userId, action.id, { client });
-    await replays(action.id, ["started", "start_failed", "started"]);
+    await replays(action.id, ["started"]);
   });
 
   it("no support email, then one the team adds", async () => {
@@ -473,7 +495,7 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
     const { actionId } = await sent("bill_negotiation");
     await handleCallResult((await row(actionId)).replyToken!, result, { client, notify });
     await handleCallResult((await row(actionId)).replyToken!, result, { client, notify });
-    await replays(actionId, [...CALLED, "reply_taken", "call_read", "reply_kept"]);
+    await replays(actionId, [...CALLED, "reply_taken", "call_read"]);
   });
 
   it.each([true, false])("an offer made on a call, answered %s", async (accept) => {

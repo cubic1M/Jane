@@ -86,6 +86,7 @@ export function stepChange(event: CaseEvent, after: CaseState): StepChange | nul
         : null;
     case "started":
     case "start_failed":
+    case "late_send":
     case "reply_kept":
     case "resumed":
     case "saving_checked":

@@ -191,6 +191,7 @@ const RULES: { [T in CaseEventType]: Row<T> } = {
   // A follow-up that has left is on record whatever the case did while it went.
   follow_up_sent:      row(no,       same,         same,           same,          same,       same,       same),
   send_failed:         row(no,       same,         same,           same,          same,       same,       same),
+  late_send:           row(no,       same,         same,           same,          same,       same,       same),
   handed_off:          row(no,       handOff,      handOff,        handOff,       handOff,    no,         no),
   self_cancel_asked:   row(no,       (s) => to(s, { status: "waiting_on_user", agent: "confirming" }), no, no, no, no, no),
   self_cancel_reported: row(no,      no,           no,             when(["waiting_on_user"], (s) => to(s, { status: "in_progress" })), no, no, no),
@@ -225,6 +226,7 @@ const CLOSED: readonly ActionStatus[] = ["done", "failed"];
 const AFTER_CLOSE: Partial<Record<CaseEventType, readonly ActionStatus[]>> = {
   reply_kept: CLOSED,
   follow_up_sent: CLOSED,
+  late_send: CLOSED,
   send_failed: CLOSED,
   // A refund seen after the case was finished, and what the transactions show of its saving since.
   refund_seen: ["done"],

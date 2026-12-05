@@ -59,6 +59,10 @@ const TABLE: { event: Unstamped; allows: string[] }[] = [
     allows: moves(`${open}|${closed} ${taken} > =/=`),
   },
   {
+    event: { type: "late_send", messageId: "m" },
+    allows: moves(`${open}|${closed} ${taken} > =/=`),
+  },
+  {
     event: { type: "send_failed", send: "request" },
     allows: moves(`${open}|${closed} ${taken} > =/=`),
   },

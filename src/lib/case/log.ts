@@ -3,6 +3,7 @@ import { db as defaultClient } from "@/lib/db";
 import { personTransaction, type PersonTx } from "@/lib/db-scoped";
 import type { SystemTx } from "@/lib/system-db";
 import type { CaseEvent, CaseState } from "./events";
+import { writeJob, type CaseJob } from "./outbox";
 import { rowOf } from "./replay";
 import { OPEN_STEP, stepChange, underWay } from "./step";
 import { transition, type Transition } from "./transition";
@@ -19,7 +20,12 @@ type CaseTx = PersonTx | SystemTx;
 const behindDoor = (tx: CaseTx) => tx as PersonTx;
 
 // An action's row, held until the transaction ends, and how it stood when it was taken.
-export type LockedCase = { userId: string; actionId: string; state: CaseState };
+export type LockedCase = {
+  userId: string;
+  actionId: string;
+  state: CaseState;
+  revision: number;
+};
 
 // Takes the action's row; null when it is gone (an approval taken back deletes its action). A
 // second writer waits here until the first has committed, then sees what it wrote. "No key": rows
@@ -29,11 +35,15 @@ export async function lockCase(
   userId: string,
   actionId: string,
 ): Promise<LockedCase | null> {
-  const [row] = await behindDoor(tx).$queryRaw<{ status: string; agent: string | null }[]>`
-    SELECT status::text AS status, agent_state::text AS agent FROM actions
+  const [row] = await behindDoor(tx).$queryRaw<
+    { status: string; agent: string | null; revision: number }[]
+  >`
+    SELECT status::text AS status, agent_state::text AS agent, revision FROM actions
     WHERE id = ${actionId} AND user_id = ${userId}
     FOR NO KEY UPDATE`;
-  return row ? { userId, actionId, state: row as CaseState } : null;
+  if (!row) return null;
+  const { revision, ...state } = row;
+  return { userId, actionId, state: state as CaseState, revision };
 }
 
 // What an event does to the case's attempts (./step.ts), and the one it happened in: the one under
@@ -114,6 +124,15 @@ export function withCase<T>(
 // The columns a move may set besides the two the table decides.
 export type CaseColumns = Omit<Prisma.ActionUncheckedUpdateManyInput, "status" | "agentState">;
 
+// What may go with a move: other columns; a condition on the row; the event's own key, where the
+// same thing must not be logged twice; and jobs it calls for, written with it (./outbox.ts).
+export type Move = {
+  data?: CaseColumns;
+  where?: Prisma.ActionWhereInput;
+  dedupeKey?: string;
+  jobs?: CaseJob[];
+};
+
 // The one way a case's status and agent state change: the table (./transition.ts) says what the
 // held case becomes when this happens, and that, with whatever else belongs to it, is written
 // together with the event. Null when it can't happen to the case as it stands, or `where` no longer
@@ -122,7 +141,7 @@ export async function moveCase(
   tx: CaseTx,
   held: LockedCase,
   event: CaseEvent,
-  { data = {}, where = {} }: { data?: CaseColumns; where?: Prisma.ActionWhereInput } = {},
+  { data = {}, where = {}, dedupeKey, jobs = [] }: Move = {},
 ): Promise<Transition | null> {
   const next = transition(held.state, event);
   if (next.refused) return null;
@@ -131,10 +150,25 @@ export async function moveCase(
     data: { ...data, status: next.state.status, agentState: next.state.agent },
   });
   if (count === 0) return null;
-  await appendCaseEvent(tx, held, event);
+  await appendCaseEvent(tx, held, event, { dedupeKey });
   held.state = next.state;
+  // Waiting for the company until a moment: the timer that comes back then is written with it.
+  const timer: CaseJob[] =
+    next.state.agent === "waiting_reply" && data.agentNextAt instanceof Date
+      ? [timerFor(held, data.agentNextAt)]
+      : [];
+  for (const job of [...jobs, ...timer]) {
+    await writeJob(behindDoor(tx), held.userId, job, { now: event.at });
+  }
   return next;
 }
+
+// The agent's step at a moment, for the case as it will stand until then.
+const timerFor = ({ userId, actionId, revision }: LockedCase, at: Date): CaseJob => ({
+  kind: "agent_step",
+  payload: { userId, actionId, wakeAt: at.toISOString(), revision },
+  runAt: at,
+});
 
 // moveCase in a transaction of its own.
 export function advanceCase(

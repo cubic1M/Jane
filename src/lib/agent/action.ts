@@ -16,6 +16,7 @@ import {
   withCase,
   type CaseColumns,
 } from "@/lib/case/log";
+import { writeJob, type CaseJob } from "@/lib/case/outbox";
 import { transition } from "@/lib/case/transition";
 import { PLACEHOLDERS } from "@/lib/drafts";
 import { holderName } from "@/lib/holder-name";
@@ -62,6 +63,7 @@ export async function loadAction(userId: string, actionId: string, client: Prism
       },
       user: { select: { email: true, name: true, acceptSimpleOffers: true } },
       cancelledOn: true,
+      revision: true,
       agentMessages: {
         where: { direction: "outbound" },
         orderBy: { createdAt: "asc" },
@@ -115,6 +117,19 @@ const titleOf = (action: LoadedAction) => {
 
 type Writing = Required<Pick<Options, "client" | "now" | "notify">>;
 
+// What may go with a change.
+export type With = {
+  // A message that goes with it; the event may point at it by id.
+  message?: NewMessage;
+  // The message is an email that has already left: kept even when the case has moved on meanwhile,
+  // and then logged as a late send.
+  left?: boolean;
+  // The event's own key, where the same thing must not be logged twice.
+  dedupeKey?: string;
+  // Jobs it calls for, written with it (src/lib/case/outbox.ts).
+  jobs?: CaseJob[];
+};
+
 // Something that happens to an action and that the person may be told of. The case table
 // (src/lib/case/transition.ts) says what status and agent state it leads to; the finding moves with
 // it. False when it can't happen to the action as it stands now (the team took it, or it closed
@@ -122,11 +137,13 @@ type Writing = Required<Pick<Options, "client" | "now" | "notify">>;
 export async function setStatus(
   userId: string,
   action: LoadedAction,
-  event: Unstamped,
+  event: Unstamped | ((messageId: string) => Unstamped),
   data: CaseColumns,
   { client, now, notify }: Writing,
+  { message, left = false, dedupeKey, jobs }: With = {},
 ): Promise<boolean> {
-  const happened = { ...event, at: now } as CaseEvent;
+  const stamped = (messageId: string) =>
+    ({ ...(typeof event === "function" ? event(messageId) : event), at: now }) as CaseEvent;
   // All or nothing: an action saved as finished beside a finding still "in progress" could
   // never be repaired (the agent skips a finished action on retry).
   const moved = await personTransaction(
@@ -134,14 +151,35 @@ export async function setStatus(
     async (tx) => {
       const held = await lockCase(tx, userId, action.id);
       if (!held) return null;
-      const { status } = transition(held.state, happened).state;
+      const would = transition(held.state, stamped(""));
+      if (would.refused && !left) return null;
+      const messageId = message
+        ? (
+            await tx.agentMessage.create({
+              data: messageRow(userId, action.id, message, null),
+              select: { id: true },
+            })
+          ).id
+        : "";
+      if (would.refused) {
+        await appendCaseEvent(
+          tx,
+          held,
+          { type: "late_send", at: now, channel: "email", messageId },
+          { dedupeKey },
+        );
+        return null;
+      }
+      const { status } = would.state;
       const closing = status === "done" || status === "failed";
-      const next = await moveCase(tx, held, happened, {
+      const next = await moveCase(tx, held, stamped(messageId), {
         data: {
           startedAt: action.startedAt ?? (status === "queued" ? null : now),
           completedAt: closing ? now : null,
           ...data,
         },
+        dedupeKey,
+        jobs,
       });
       if (next) {
         await tx.finding.updateMany({
@@ -175,13 +213,19 @@ export async function handOff(
   reason: string,
   how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered" | "follow_up_due">,
   options: Writing,
+  // userTodo: what the person is told instead of what they were last asked.
+  { dedupeKey, jobs, userTodo }: Pick<With, "dedupeKey" | "jobs"> & { userTodo?: string } = {},
 ): Promise<boolean> {
   const event: Unstamped = typeof how === "string" ? { type: "handed_off", why: how } : how;
   const moved = await advanceCase(
     userId,
     action.id,
     { ...event, at: options.now } as CaseEvent,
-    { data: { handoffReason: reason, agentNextAt: null } },
+    {
+      data: { handoffReason: reason, agentNextAt: null, ...(userTodo ? { userTodo } : {}) },
+      dedupeKey,
+      jobs,
+    },
     options.client,
   );
   if (!moved) return false;
@@ -248,22 +292,27 @@ export async function record(
   message: NewMessage,
   reading: ReplyReading | null,
   client: PrismaClient,
-  event?: (messageId: string) => CaseEvent,
+  logged?: { event: (messageId: string) => CaseEvent; dedupeKey?: string; jobs?: CaseJob[] },
 ): Promise<string> {
   const data = messageRow(userId, actionId, message, reading);
-  if (!event) {
+  if (!logged) {
     const { id } = await scopedFor(userId, client).agentMessages.create({
       data,
       select: { id: true },
     });
     return id;
   }
+  const { event, dedupeKey, jobs = [] } = logged;
   return withCase(
     userId,
     actionId,
     async (tx, held) => {
       const { id } = await tx.agentMessage.create({ data, select: { id: true } });
-      if (held) await appendCaseEvent(tx, held, event(id));
+      if (held) {
+        const happened = event(id);
+        await appendCaseEvent(tx, held, happened, { dedupeKey });
+        for (const job of jobs) await writeJob(tx, userId, job, { now: happened.at });
+      }
       return id;
     },
     client,

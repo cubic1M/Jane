@@ -20,10 +20,10 @@ import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import type { CallRead } from "@/lib/case/events";
+import { arrivalKey, readKey } from "@/lib/case/inbound";
 import { advanceCase, appendCaseEvent, moveCase, withCase } from "@/lib/case/log";
 import { PLACEHOLDERS, draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails } from "@/lib/guardrails";
-import { enqueueJob } from "@/lib/jobs";
 import { companyFacts } from "@/lib/merchants";
 import { formatCents } from "@/lib/money";
 import {
@@ -140,28 +140,26 @@ export async function startCall(
     return "handed_off";
   }
 
-  const messageId = await record(
-    userId,
-    action.id,
-    {
-      direction: "outbound",
-      to: `tel:${phone}`,
-      from: "Jane",
-      subject: "Phone call",
-      body: script,
-    },
-    null,
-    client,
-  );
-  // The simulated provider answers through a job. Real companies are never called here.
-  await enqueueJob("voice_simulated_result", { userId, actionId: action.id }, { client, now });
-  await setStatus(
+  // The call is placed once: the script, the case and the simulated provider's answer (a job; real
+  // companies are never called here) are written together, and only while the case waits for it.
+  const placed = await setStatus(
     userId,
     action,
-    { type: "request_sent", channel: "voice", messageId },
+    (messageId) => ({ type: "request_sent", channel: "voice", messageId }),
     { agentNextAt: null, userTodo: null },
     options,
+    {
+      message: {
+        direction: "outbound",
+        to: `tel:${phone}`,
+        from: "Jane",
+        subject: "Phone call",
+        body: script,
+      },
+      jobs: [{ kind: "voice_simulated_result", payload: { userId, actionId: action.id } }],
+    },
   );
+  if (!placed) return "called";
   await logAudit(
     SYSTEM_ACTOR,
     "agent_call_started",
@@ -227,26 +225,46 @@ export async function handleCallResult(
       source: "rules",
     },
   );
+  // This result, delivered once or twice, is logged once.
+  const arrival = arrivalKey(
+    "call",
+    action.id,
+    JSON.stringify([result.outcome, result.transcript, result.newMonthlyCents, result.offer]),
+  );
   // The result is kept either way, and taken only by the first while the agent waits for it: two at
   // once both saw the call waiting, and each sent its own "done" email.
   const taken = await withCase(
     userId,
     action.id,
     async (tx, held) => {
-      const { id: messageId } = await tx.agentMessage.create({ data: heard, select: { id: true } });
       if (!held) return null;
-      const claimed =
-        held.state.status === "in_progress"
-          ? await moveCase(tx, held, { type: "reply_taken", at: now, channel: "voice", messageId })
-          : null;
+      const known = await tx.caseEvent.findFirst({
+        where: { userId, dedupeKey: { in: [arrival, `kept:${arrival}`] } },
+        select: { id: true },
+      });
+      const read = await tx.caseEvent.findFirst({
+        where: { userId, dedupeKey: readKey(arrival) },
+        select: { id: true },
+      });
+      const waiting = held.state.agent === "waiting_reply" && held.state.status === "in_progress";
+      // Seen before: only one given back unread is taken again.
+      if (known && (read || !waiting)) return null;
+      const { id: messageId } = await tx.agentMessage.create({ data: heard, select: { id: true } });
+      const claimed = waiting
+        ? await moveCase(
+            tx,
+            held,
+            { type: "reply_taken", at: now, channel: "voice", messageId },
+            known ? {} : { dedupeKey: arrival },
+          )
+        : null;
       if (!claimed) {
-        await appendCaseEvent(tx, held, {
-          type: "reply_kept",
-          at: now,
-          channel: "voice",
-          messageId,
-          why: "not_waiting",
-        });
+        await appendCaseEvent(
+          tx,
+          held,
+          { type: "reply_kept", at: now, channel: "voice", messageId, why: "not_waiting" },
+          { dedupeKey: `kept:${arrival}` },
+        );
       }
       return claimed ? messageId : null;
     },
@@ -288,6 +306,7 @@ export async function handleCallResult(
         `The call says ${company} lowered the bill to ${formatCents(lowerTo)} a month, from ${formatCents(monthlyCents)}. Check it on the next bill before it counts.`,
         readAs("price_check"),
         options,
+        { dedupeKey: readKey(arrival) },
       );
     } else if (
       (result.outcome === "lowered" || withinLimit) &&
@@ -301,6 +320,7 @@ export async function handleCallResult(
         readAs("lowered"),
         { confirmedAnnualCents: (monthlyCents - lowerTo) * 12, userTodo: null },
         options,
+        { dedupeKey: readKey(arrival) },
       );
       if (!lowered) return "kept";
       if (withinLimit) {
@@ -321,6 +341,7 @@ export async function handleCallResult(
           userTodo: `${company} offered ${result.offer ?? "a new plan"}. Nothing was accepted: say yes or no on your actions page.`,
         },
         options,
+        { dedupeKey: readKey(arrival) },
       );
     } else if (result.outcome === "needs_person") {
       await setStatus(
@@ -332,6 +353,7 @@ export async function handleCallResult(
           userTodo: `${company} will only discuss the account with you. Our team will set up a three-way call.`,
         },
         options,
+        { dedupeKey: readKey(arrival) },
       );
     } else {
       await handOff(
