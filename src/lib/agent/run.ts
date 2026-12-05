@@ -685,7 +685,12 @@ export async function answerCompany(
   userId: string,
   actionId: string,
   answer: string,
-  { client = defaultClient, now = new Date(), send: deliver = sendAgentMail }: Options = {},
+  {
+    client = defaultClient,
+    now = new Date(),
+    send: deliver = sendAgentMail,
+    notify = sendStatusEmail,
+  }: Options = {},
 ): Promise<void> {
   const text = answer.trim();
   if (!text) throw new AnswerError("Write your answer first.");
@@ -722,6 +727,20 @@ export async function answerCompany(
   if (!(await hit("agentAnswer", userId, { client, now })).ok) {
     throw new AnswerError("That's a lot of answers. Try again in an hour.");
   }
+  // Asked again as it is about to go, like every email of the agent's (./send.ts): a case started
+  // on the demo bank whose person has since linked real data must not write to a real company.
+  if (!(await conciergeMode(userId, { client }))) {
+    const told = `Jane didn't send your answer: your account has real data now, and Jane doesn't write to companies for it. Contact ${merchantOf(action)} yourself.`;
+    await handOff(
+      userId,
+      action,
+      "This account has real data now, and the agent doesn't act on it.",
+      "real_account",
+      { client, now, notify },
+      { userTodo: told },
+    );
+    throw new AnswerError(told);
+  }
   // One answer goes: two sent at once both saw the action waiting on the person.
   const given = await planSend(
     userId,
@@ -740,7 +759,7 @@ export async function answerCompany(
       {
         client,
         now,
-        notify: sendStatusEmail,
+        notify,
         deliver,
       },
     );

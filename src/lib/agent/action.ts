@@ -213,14 +213,19 @@ export async function handOff(
   reason: string,
   how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered" | "follow_up_due">,
   options: Writing,
-  { dedupeKey, jobs }: Pick<With, "dedupeKey" | "jobs"> = {},
+  // userTodo: what the person is told instead of what they were last asked.
+  { dedupeKey, jobs, userTodo }: Pick<With, "dedupeKey" | "jobs"> & { userTodo?: string } = {},
 ): Promise<boolean> {
   const event: Unstamped = typeof how === "string" ? { type: "handed_off", why: how } : how;
   const moved = await advanceCase(
     userId,
     action.id,
     { ...event, at: options.now } as CaseEvent,
-    { data: { handoffReason: reason, agentNextAt: null }, dedupeKey, jobs },
+    {
+      data: { handoffReason: reason, agentNextAt: null, ...(userTodo ? { userTodo } : {}) },
+      dedupeKey,
+      jobs,
+    },
     options.client,
   );
   if (!moved) return false;
