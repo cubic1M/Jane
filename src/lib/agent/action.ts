@@ -8,7 +8,15 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { personTransaction, scopedFor } from "@/lib/db-scoped";
 import type { CaseEvent, HandOffWhy, Unstamped } from "@/lib/case/events";
-import { appendCaseEvent, lockCase, withCase } from "@/lib/case/log";
+import {
+  advanceCase,
+  appendCaseEvent,
+  lockCase,
+  moveCase,
+  withCase,
+  type CaseColumns,
+} from "@/lib/case/log";
+import { transition } from "@/lib/case/transition";
 import { PLACEHOLDERS } from "@/lib/drafts";
 import { holderName } from "@/lib/holder-name";
 import type { sendAgentMail } from "./mail";
@@ -105,77 +113,78 @@ const titleOf = (action: LoadedAction) => {
   return typeof title === "string" ? title : "Your request";
 };
 
-// A change of status, with the finding's and the event that says why (src/lib/case).
+type Writing = Required<Pick<Options, "client" | "now" | "notify">>;
+
+// Something that happens to an action and that the person may be told of. The case table
+// (src/lib/case/transition.ts) says what status and agent state it leads to; the finding moves with
+// it. False when it can't happen to the action as it stands now (the team took it, or it closed
+// meanwhile): then nothing is changed.
 export async function setStatus(
   userId: string,
   action: LoadedAction,
-  status: ActionStatus,
-  data: Record<string, unknown>,
-  { client, now, notify }: Required<Pick<Options, "client" | "now" | "notify">>,
   event: Unstamped,
-) {
-  const closing = status === "done" || status === "failed";
+  data: CaseColumns,
+  { client, now, notify }: Writing,
+): Promise<boolean> {
+  const happened = { ...event, at: now } as CaseEvent;
   // All or nothing: an action saved as finished beside a finding still "in progress" could
   // never be repaired (the agent skips a finished action on retry).
-  await personTransaction(
+  const moved = await personTransaction(
     userId,
     async (tx) => {
       const held = await lockCase(tx, userId, action.id);
-      await tx.action.updateMany({
-        where: { id: action.id, userId },
+      if (!held) return null;
+      const { status } = transition(held.state, happened).state;
+      const closing = status === "done" || status === "failed";
+      const next = await moveCase(tx, held, happened, {
         data: {
-          status,
           startedAt: action.startedAt ?? (status === "queued" ? null : now),
           completedAt: closing ? now : null,
           ...data,
         },
       });
-      await tx.finding.updateMany({
-        where: { id: action.decision.findingId, userId },
-        data: { status: FINDING_STATUS[status] },
-      });
-      if (held) await appendCaseEvent(tx, held, { ...event, at: now } as CaseEvent);
+      if (next) {
+        await tx.finding.updateMany({
+          where: { id: action.decision.findingId, userId },
+          data: { status: FINDING_STATUS[status] },
+        });
+      }
+      return next;
     },
     client,
   );
-  if (status !== action.status) {
+  if (!moved) return false;
+  if (moved.effects.some((e) => e.kind === "tell_person")) {
     const userTodo = typeof data.userTodo === "string" ? data.userTodo : null;
-    const email = statusEmail(status, titleOf(action), userTodo);
+    const email = statusEmail(moved.state.status, titleOf(action), userTodo);
     if (email && action.user.email) {
       await notify(action.user.email, email).catch((error) =>
         log.error("Agent status email failed", { actionId: action.id, error: String(error) }),
       );
     }
   }
+  return true;
 }
 
-// Passes the action to the team with the reason, back in the queue. `how` is what the log says:
-// the code of a hand-off, or the reply, call result or answer that led to it.
+// Passes the action to the team with the reason, back in the queue. `how` is what happened: the
+// code of a hand-off, or the reply, call result, answer or timer that the case table turns into
+// one. False, and nothing written, when it can't happen to the action as it stands.
 export async function handOff(
   userId: string,
   action: LoadedAction,
   reason: string,
-  how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered">,
-  options: Required<Pick<Options, "client" | "now" | "notify">>,
-) {
+  how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered" | "follow_up_due">,
+  options: Writing,
+): Promise<boolean> {
   const event: Unstamped = typeof how === "string" ? { type: "handed_off", why: how } : how;
-  await withCase(
+  const moved = await advanceCase(
     userId,
     action.id,
-    async (tx, held) => {
-      await tx.action.updateMany({
-        where: { id: action.id, userId },
-        data: {
-          agentState: "handed_off",
-          handoffReason: reason,
-          agentNextAt: null,
-          status: "queued",
-        },
-      });
-      if (held) await appendCaseEvent(tx, held, { ...event, at: options.now } as CaseEvent);
-    },
+    { ...event, at: options.now } as CaseEvent,
+    { data: { handoffReason: reason, agentNextAt: null } },
     options.client,
   );
+  if (!moved) return false;
   // Spec step 138: the team never works a sample person's request, so it isn't promised.
   await note(
     userId,
@@ -192,6 +201,7 @@ export async function handOff(
     { reason, user_id: userId },
   );
   await track(userId, "agent_handed_off", { action_type: action.type });
+  return true;
 }
 
 // The person's name and account email in place of the placeholders, and the company's

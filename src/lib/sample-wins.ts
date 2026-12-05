@@ -116,14 +116,11 @@ export async function seedSampleWins(
     await db.actions.updateMany({ where: { id: actionId }, data: { createdAt: decided } });
     const action = await loadAction(userId, actionId, client);
     if (!action) continue;
-    await setStatus(
-      userId,
-      { ...action, startedAt: decided },
-      "done",
-      { agentState: "finished", ...extra },
-      { client, now: finished, notify: async () => {} },
-      { type: "finished" },
-    );
+    await setStatus(userId, { ...action, startedAt: decided }, { type: "finished" }, extra, {
+      client,
+      now: finished,
+      notify: async () => {},
+    });
   }
   return wins.length;
 }

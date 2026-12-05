@@ -1,9 +1,10 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction, type PersonTx } from "@/lib/db-scoped";
 import type { SystemTx } from "@/lib/system-db";
 import type { CaseEvent, CaseState } from "./events";
 import { rowOf } from "./replay";
+import { transition, type Transition } from "./transition";
 
 // Writing a case's log (case_events). One rule: an event is written in the same transaction as
 // the change it records, by whoever holds the action's row, so there is one writer per action at
@@ -71,41 +72,43 @@ export function withCase<T>(
   );
 }
 
-// A change to the action and its event, together. `write` says how many rows it changed: a
-// conditional claim that took nothing logs nothing.
-export function changeCase(
-  userId: string,
-  actionId: string,
+// The columns a move may set besides the two the table decides.
+export type CaseColumns = Omit<Prisma.ActionUncheckedUpdateManyInput, "status" | "agentState">;
+
+// The one way a case's status and agent state change: the table (./transition.ts) says what the
+// held case becomes when this happens, and that, with whatever else belongs to it, is written
+// together with the event. Null when it can't happen to the case as it stands, or `where` no longer
+// matches: then nothing is written and nothing logged.
+export async function moveCase(
+  tx: CaseTx,
+  held: LockedCase,
   event: CaseEvent,
-  write: (tx: PersonTx) => Promise<{ count: number }>,
-  client: PrismaClient = defaultClient,
-): Promise<number> {
-  return withCase(
-    userId,
-    actionId,
-    async (tx, held) => {
-      if (!held) return 0;
-      const { count } = await write(tx);
-      if (count > 0) await appendCaseEvent(tx, held, event);
-      return count;
-    },
-    client,
-  );
+  { data = {}, where = {} }: { data?: CaseColumns; where?: Prisma.ActionWhereInput } = {},
+): Promise<Transition | null> {
+  const next = transition(held.state, event);
+  if (next.refused) return null;
+  const { count } = await behindDoor(tx).action.updateMany({
+    where: { ...where, id: held.actionId, userId: held.userId },
+    data: { ...data, status: next.state.status, agentState: next.state.agent },
+  });
+  if (count === 0) return null;
+  await appendCaseEvent(tx, held, event);
+  held.state = next.state;
+  return next;
 }
 
-// Something that happened and changes nothing on the action.
-export function logCase(
+// moveCase in a transaction of its own.
+export function advanceCase(
   userId: string,
   actionId: string,
   event: CaseEvent,
+  options: Parameters<typeof moveCase>[3] = {},
   client: PrismaClient = defaultClient,
-): Promise<void> {
+): Promise<Transition | null> {
   return withCase(
     userId,
     actionId,
-    async (tx, held) => {
-      if (held) await appendCaseEvent(tx, held, event);
-    },
+    async (tx, held) => (held ? moveCase(tx, held, event, options) : null),
     client,
   );
 }

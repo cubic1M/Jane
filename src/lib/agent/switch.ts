@@ -83,19 +83,18 @@ export async function startSwitch(
   { client = defaultClient, now = new Date(), notify = sendStatusEmail }: Options = {},
 ): Promise<"waiting"> {
   const sw = switchOf(action.decision.options)!;
-  await setStatus(
+  const asked = await setStatus(
     userId,
     action,
-    "waiting_on_user",
+    { type: "switch_asked", channel: "owner" },
     {
-      agentState: "switching",
       agentNextAt: null,
       selfServiceUrl: sw.signUpUrl,
       userTodo: switchTodo(sw, merchantOf(action)),
     },
     { client, now, notify },
-    { type: "switch_asked", channel: "owner" },
   );
+  if (!asked) return "waiting";
   await note(
     userId,
     action.id,
@@ -221,30 +220,27 @@ export async function confirmSwitches({
     if (action.decision.choice !== "yes" || action.decision.undoneAt !== null) continue;
     const seen = await lookFor(userId, action, sw, action.startedAt, client);
     if (seen?.kind === "done") {
-      await setStatus(
+      const confirmed = await setStatus(
         userId,
         action,
-        "done",
-        {
-          agentState: "finished",
-          userTodo: null,
-          confirmedAnnualCents: seen.confirmedAnnualCents,
-        },
-        options,
         { type: "switch_confirmed", annualCents: seen.confirmedAnnualCents },
+        { userTodo: null, confirmedAnnualCents: seen.confirmedAnnualCents },
+        options,
       );
+      if (!confirmed) continue;
       await note(userId, id, `${seen.text} Done.`, client);
       await track(userId, "switch_confirmed", { kind: sw.kind });
       counts.switched += 1;
     } else if (seen?.kind === "new_service") {
       // The new service is on: only now does the old one get cancelled.
-      await handOff(
+      const passed = await handOff(
         userId,
         action,
         `${seen.text} Cancel ${merchantOf(action)} now; the person has switched to ${sw.name}.`,
         "switch_new_service",
         options,
       );
+      if (!passed) continue;
       await scopedFor(userId, client).actions.updateMany({
         where: { id },
         data: {

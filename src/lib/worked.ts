@@ -4,7 +4,7 @@ import { loadDetectionInput } from "@/detection/input";
 import type { DetectionInput } from "@/detection/types";
 import { addDays } from "@/detection/units";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
-import { changeCase } from "@/lib/case/log";
+import { advanceCase } from "@/lib/case/log";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { provenSavings } from "@/lib/savings-proof";
@@ -42,15 +42,11 @@ export async function checkResults(
     select: { id: true },
   });
   for (const { id } of late) {
-    await changeCase(
+    await advanceCase(
       userId,
       id,
       { type: "saving_checked", at: now, to: "not_seen", cents: 0 },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id, userId, status: "done", savingMissedAt: null },
-          data: { savingMissedAt: now },
-        }),
+      { where: { savingMissedAt: null }, data: { savingMissedAt: now } },
       client,
     );
   }
@@ -76,21 +72,19 @@ export async function checkResults(
     const after = r ? (r.heldOn ? "held" : "verified") : null;
     if (before === after) continue;
     const to = after ?? (missed.has(a.id) || a.savingMissedAt ? "not_seen" : "done");
-    const changed = await changeCase(
+    const changed = await advanceCase(
       userId,
       a.id,
       { type: "saving_checked", at: now, to, cents: r?.cents ?? 0 },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id: a.id, userId, status: "done" },
-          data: {
-            savingVerifiedAt: r ? (a.savingVerifiedAt ?? now) : null,
-            savingHeldAt: r?.heldOn ? (a.savingHeldAt ?? now) : null,
-          },
-        }),
+      {
+        data: {
+          savingVerifiedAt: r ? (a.savingVerifiedAt ?? now) : null,
+          savingHeldAt: r?.heldOn ? (a.savingHeldAt ?? now) : null,
+        },
+      },
       client,
     );
-    if (changed === 0) continue;
+    if (!changed) continue;
     await logAudit(
       SYSTEM_ACTOR,
       "saving_state_changed",
