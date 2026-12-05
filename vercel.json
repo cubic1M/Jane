@@ -21,10 +21,6 @@
     {
       "path": "/api/cron/offers",
       "schedule": "45 12 * * *"
-    },
-    {
-      "path": "/api/cron/tick",
-      "schedule": "* * * * *"
     }
   ],
   "git": {
