@@ -5,8 +5,8 @@ import { runDueJobs } from "@/lib/jobs";
 import type { OnlyPeople } from "@/lib/only-people";
 import { systemDb } from "@/lib/system-db";
 
-// The clock (/api/cron/tick, every minute once vercel.json schedules it): runs the agent's jobs
-// that are due, so a timer or a retry doesn't wait for a daily job. Most minutes have nothing, and then it asks the database one
+// The clock (every minute, /api/cron/tick): runs the agent's jobs that are due, so a timer or a
+// retry doesn't wait for a daily job. Most minutes have nothing, and then it asks the database one
 // question, answered from the queue's index, and stops. Only the agent's kinds: everything else in
 // the queue keeps its own times.
 
