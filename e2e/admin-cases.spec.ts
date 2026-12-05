@@ -70,7 +70,7 @@ test.afterEach(async () => {
   for (const userId of people.splice(0)) await deleteUser(userId);
 });
 
-test("an admin reads a case's timeline and sees that nothing will wake it @critical", async ({
+test("an admin reads a case's timeline and sees that nothing will wake it", async ({
   context,
   page,
   baseURL,
