@@ -26,6 +26,7 @@ export type HandOffWhy =
   | "script_check"
   | "send_failed"
   | "cannot_answer"
+  | "unread_reply"
   | "switch_new_service"
   | "switch_not_seen"
   | "policy_gone"

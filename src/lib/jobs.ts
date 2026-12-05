@@ -11,7 +11,7 @@ import {
 import type { PrismaClient } from "@/generated/prisma/client";
 import { finishImport } from "@/lib/import/background";
 import { db as defaultClient } from "@/lib/db";
-import { agentStep, handleReply, lookUpSupportFor } from "@/lib/agent/run";
+import { agentStep, handleReply, lookUpSupportFor, readTakenReply } from "@/lib/agent/run";
 import { executeSend } from "@/lib/agent/send";
 import { writeJob } from "@/lib/case/outbox";
 import type { PersonTx } from "@/lib/db-scoped";
@@ -36,6 +36,8 @@ export type JobKind =
   | "agent_step"
   // One planned email of the agent's, sent once whatever runs it (src/lib/agent/send.ts).
   | "agent_send"
+  // A company's reply, taken and to be read (src/lib/agent/run.ts).
+  | "agent_reply"
   | "agent_simulated_reply"
   | "voice_simulated_result"
   | "find_support_contact"
@@ -53,7 +55,9 @@ export type JobPayload = {
   importRunId?: string;
   // A send's own key (action, step, attempt), what it sends, and for an answer Jane writes itself,
   // which facts it was asked for.
+  // A reply's reading: the delivery's key, and the message as kept.
   key?: string;
+  messageId?: string;
   send?: "request" | "follow_up" | "answer";
   facts?: string[];
   // A timer: the moment it was set for and the action's revision then. It does nothing if the case
@@ -82,6 +86,7 @@ const HANDLERS: Required<Handlers> = {
           : { wakeAt: payload.wakeAt, revision: payload.revision ?? 0 },
     }),
   agent_send: (payload, attempt) => executeSend(payload, attempt),
+  agent_reply: (payload, attempt) => readTakenReply(payload, attempt),
   agent_simulated_reply: (payload) =>
     simulatedReply(payload.userId, actionIdOf(payload), {
       deliver: (toAddress, mail) => handleReply(toAddress, mail),
@@ -137,14 +142,16 @@ export async function enqueueJob(
   return job.id;
 }
 
-// `userIds`: only jobs for those people (by the payload's userId).
+// `userIds`: only jobs for those people (by the payload's userId). `kinds`: only jobs of those.
 async function claim(
   client: PrismaClient,
   now: Date,
   limit: number,
   id?: string,
   userIds?: readonly string[],
+  kinds?: readonly string[],
 ) {
+  const wanted = kinds ? [...kinds] : null;
   const stuckBefore = new Date(now.getTime() - JOB_STUCK_MINUTES * MINUTE);
   const people = userIds ? [...userIds] : null;
   // A job that was killed never reaches its catch, so its attempts are counted here: without this
@@ -159,6 +166,7 @@ async function claim(
              OR (status = 'running' AND updated_at < ${stuckBefore}))
         AND (${id ?? null}::text IS NULL OR id = ${id ?? null})
         AND (${people}::text[] IS NULL OR payload->>'userId' = ANY(${people}::text[]))
+        AND (${wanted}::text[] IS NULL OR kind = ANY(${wanted}::text[]))
       ORDER BY (status = 'running'), run_at, id
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
@@ -228,9 +236,10 @@ async function execute(
   const handler = handlers[job.kind as JobKind];
   try {
     if (!handler) throw new Error(`Unknown job kind: ${job.kind}`);
-    // A send also needs to know how many tries it has had: out of them, it tells someone.
+    // The agent's own also need to know how many tries they have had: out of them, they tell
+    // someone.
     const work =
-      job.kind === "agent_send"
+      job.kind === "agent_send" || job.kind === "agent_reply"
         ? handler(job.payload as JobPayload, {
             attempts: job.attempts,
             maxAttempts: job.max_attempts,
@@ -294,18 +303,24 @@ export async function runDueJobs({
   now = new Date(),
   handlers = HANDLERS,
   userIds,
+  kinds,
   budgetMs,
   clock = Date.now,
   graceMs = JOB_GRACE_MS,
 }: Options &
-  OnlyPeople & { budgetMs?: number; clock?: () => number; graceMs?: number } = {}): Promise<{
+  OnlyPeople & {
+    kinds?: readonly JobKind[];
+    budgetMs?: number;
+    clock?: () => number;
+    graceMs?: number;
+  } = {}): Promise<{
   done: number;
   retried: number;
   failed: number;
 }> {
   const counts = { done: 0, retried: 0, failed: 0 };
   const started = clock();
-  const claimed = await claim(client, now, JOB_BATCH, undefined, userIds);
+  const claimed = await claim(client, now, JOB_BATCH, undefined, userIds, kinds);
   for (const [i, job] of claimed.entries()) {
     if (budgetMs !== undefined && clock() - started >= budgetMs) {
       await systemDb(WHY, client).job.updateMany({

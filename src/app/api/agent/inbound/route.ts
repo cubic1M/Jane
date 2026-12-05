@@ -2,8 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { tokenFromAddress } from "@/lib/agent/mail";
 import { readReceivedEmail } from "@/lib/agent/received-email";
-import { handleReply } from "@/lib/agent/run";
+import { handleReply, runNextFor } from "@/lib/agent/run";
 import { verifyResendSignature } from "@/lib/digest/resend-webhook";
+import { log } from "@/lib/log";
 
 // Companies' replies to the action agent, two ways (.env.example):
 // - Resend's `email.received` webhook, signed with AGENT_INBOUND_WEBHOOK_SECRET. The email is then
@@ -15,6 +16,8 @@ import { verifyResendSignature } from "@/lib/digest/resend-webhook";
 // and the token in the address is in every email to the company.
 
 const MAX_BYTES = 200_000;
+// Reading a reply, and what it calls for next, can take a model call each.
+export const maxDuration = 120;
 
 function authorized(request: Request): boolean {
   const secret = process.env.AGENT_INBOUND_SECRET;
@@ -55,8 +58,20 @@ export async function POST(request: Request) {
     body: text(body.text),
     verified: authentication.dmarc === "pass",
   });
+  await next(to, result);
   // Unknown addresses get a 200 too, so the provider doesn't retry them forever.
   return NextResponse.json({ result });
+}
+
+// What the reply calls for next runs now, not at the clock's next turn. The reply is dealt with
+// either way, so a failure here is not the provider's to retry: it stays queued.
+async function next(to: string, result: "acted" | "kept" | "unknown") {
+  if (result !== "acted") return;
+  try {
+    await runNextFor(to);
+  } catch (error) {
+    log.error("What a reply called for didn't run", { error: String(error) });
+  }
 }
 
 async function fromResend(raw: string, headers: Headers) {
@@ -80,5 +95,6 @@ async function fromResend(raw: string, headers: Headers) {
     body: email.text,
     verified: email.verified,
   });
+  await next(to, result);
   return NextResponse.json({ result });
 }
