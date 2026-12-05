@@ -20,14 +20,15 @@ export function AgentTimeline({ messages }: { messages: TimelineMessage[] }) {
     <ol className="flex flex-col gap-3">
       {messages.map((m) =>
         m.direction === "note" ? (
-          <li key={m.id} className="flex flex-col gap-1 px-3 text-sm">
+          <li key={m.id} id={`message-${m.id}`} className="flex flex-col gap-1 px-3 text-sm">
             <span>{m.body}</span>
             <span className="text-xs text-zinc-600 dark:text-zinc-400">{when(m.createdAt)}</span>
           </li>
         ) : (
           <li
             key={m.id}
-            className={`flex flex-col gap-1 rounded-lg p-3 text-sm ${
+            id={`message-${m.id}`}
+            className={`flex flex-col gap-1 rounded-lg p-3 text-sm target:ring-2 target:ring-zinc-500 ${
               m.direction === "outbound"
                 ? "bg-emerald-50 dark:bg-emerald-950"
                 : "bg-zinc-100 dark:bg-zinc-900"
