@@ -4,6 +4,7 @@ import { personTransaction, type PersonTx } from "@/lib/db-scoped";
 import type { SystemTx } from "@/lib/system-db";
 import type { CaseEvent, CaseState } from "./events";
 import { rowOf } from "./replay";
+import { OPEN_STEP, stepChange, underWay } from "./step";
 import { transition, type Transition } from "./transition";
 
 // Writing a case's log (case_events). One rule: an event is written in the same transaction as
@@ -35,13 +36,50 @@ export async function lockCase(
   return row ? { userId, actionId, state: row as CaseState } : null;
 }
 
+// What an event does to the case's attempts (./step.ts), and the one it happened in: the one under
+// way, else the last. Part of the same transaction as the event, under the same hold.
+async function stepOf(tx: CaseTx, held: LockedCase, event: CaseEvent): Promise<string | null> {
+  const { userId, actionId } = held;
+  const steps = behindDoor(tx).caseStep;
+  const latest = await steps.findFirst({
+    where: { actionId, userId },
+    orderBy: { position: "desc" },
+    select: { id: true, status: true, position: true },
+  });
+  const change = stepChange(event, transition(held.state, event).state);
+  let open = latest && OPEN_STEP.includes(latest.status) ? latest : null;
+  const channel = !open && change?.begins ? change.begins : latest ? null : underWay(event);
+  if (channel) {
+    open = await steps.create({
+      data: {
+        userId,
+        actionId,
+        position: (latest?.position ?? 0) + 1,
+        channel,
+        scheduledAt: event.at,
+      },
+      select: { id: true, status: true, position: true },
+    });
+  }
+  if (open && change) {
+    const { status, result, deadlineAt } = change;
+    await steps.updateMany({
+      where: { id: open.id, userId },
+      data: { status, result, deadlineAt },
+    });
+  }
+  return (open ?? latest)?.id ?? null;
+}
+
 // Adds the next numbered event to a held case.
 export async function appendCaseEvent(
   tx: CaseTx,
-  { userId, actionId, state }: LockedCase,
+  held: LockedCase,
   event: CaseEvent,
   { dedupeKey }: { dedupeKey?: string } = {},
 ): Promise<void> {
+  const { userId, actionId, state } = held;
+  const stepId = await stepOf(tx, held, event);
   const last = await behindDoor(tx).caseEvent.findFirst({
     where: { actionId, userId },
     orderBy: { seq: "desc" },
@@ -53,6 +91,7 @@ export async function appendCaseEvent(
       userId,
       actionId,
       ...rowOf(event, seq, state),
+      stepId,
       dedupeKey: dedupeKey ?? `${actionId}:${seq}`,
     },
   });
