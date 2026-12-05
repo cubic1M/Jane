@@ -15,7 +15,8 @@ function Check({ title, ids, ok }: { title: string; ids: string[]; ok: string })
   }
   return (
     <li className="flex flex-col gap-1 px-4 py-3">
-      <span className="font-semibold text-red-700">
+      {/* A failed check shows in words and weight (the design is monochrome). */}
+      <span className="self-start border-2 border-current px-2 py-1 font-semibold" role="alert">
         {title}: {ids.length}
       </span>
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
