@@ -94,6 +94,7 @@ export async function startSwitch(
       userTodo: switchTodo(sw, merchantOf(action)),
     },
     { client, now, notify },
+    { type: "switch_asked", channel: "owner" },
   );
   await note(
     userId,
@@ -230,6 +231,7 @@ export async function confirmSwitches({
           confirmedAnnualCents: seen.confirmedAnnualCents,
         },
         options,
+        { type: "switch_confirmed", annualCents: seen.confirmedAnnualCents },
       );
       await note(userId, id, `${seen.text} Done.`, client);
       await track(userId, "switch_confirmed", { kind: sw.kind });
@@ -240,6 +242,7 @@ export async function confirmSwitches({
         userId,
         action,
         `${seen.text} Cancel ${merchantOf(action)} now; the person has switched to ${sw.name}.`,
+        "switch_new_service",
         options,
       );
       await scopedFor(userId, client).actions.updateMany({
@@ -258,6 +261,7 @@ export async function confirmSwitches({
         userId,
         action,
         `No sign of the switch to ${sw.name} after ${SWITCH_WATCH_DAYS} days.`,
+        "switch_not_seen",
         options,
       );
       counts.handedOff += 1;

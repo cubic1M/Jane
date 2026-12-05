@@ -8,6 +8,7 @@ import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
+import { appendCaseEvent, withCase } from "@/lib/case/log";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
 import { formatCents } from "@/lib/money";
@@ -95,7 +96,6 @@ export async function confirmRefunds(
       status: true,
       createdAt: true,
       startedAt: true,
-      agentState: true,
       decision: {
         select: {
           findingId: true,
@@ -151,32 +151,52 @@ export async function confirmRefunds(
     for (const c of matches) used.add(c.id);
     const refundCents = Math.min(back, expected);
     const seenOn = matches[matches.length - 1].date;
-    const closing = action.status !== "done";
-    const status: ActionStatus = "done";
-    // The finding first: the action row is what a later scan looks for, so a failure here is retried.
-    if (closing) {
-      await db.findings.updateMany({
-        where: { id: action.decision.findingId },
-        data: { status: FINDING_STATUS.done },
-      });
-    }
-    await db.actions.updateMany({
-      where: { id: action.id },
-      data: {
-        refundSeenAt: seenOn,
-        refundCents,
-        ...(closing
-          ? {
-              status,
-              completedAt: now,
-              startedAt: action.startedAt ?? now,
-              userTodo: null,
-              agentNextAt: null,
-              ...(action.agentState ? { agentState: "finished" as const } : {}),
-            }
-          : {}),
+    // The finding, the action and the event together, from how the action stands now.
+    const recorded = await withCase(
+      userId,
+      action.id,
+      async (tx, held) => {
+        if (!held || held.state.status === "failed") return null;
+        const closing = held.state.status !== "done";
+        const status: ActionStatus = "done";
+        // Once: a second check that saw the same credits finds it recorded.
+        const { count } = await tx.action.updateMany({
+          where: { id: action.id, userId, refundSeenAt: null },
+          data: {
+            refundSeenAt: seenOn,
+            refundCents,
+            ...(closing
+              ? {
+                  status,
+                  completedAt: now,
+                  startedAt: action.startedAt ?? now,
+                  userTodo: null,
+                  agentNextAt: null,
+                  ...(held.state.agent ? { agentState: "finished" as const } : {}),
+                }
+              : {}),
+          },
+        });
+        if (count === 0) return null;
+        if (closing) {
+          await tx.finding.updateMany({
+            where: { id: action.decision.findingId, userId },
+            data: { status: FINDING_STATUS.done },
+          });
+        }
+        await appendCaseEvent(tx, held, {
+          type: "refund_seen",
+          at: now,
+          cents: refundCents,
+          seenOn: dayOf(seenOn),
+          closed: closing,
+        });
+        return { closing };
       },
-    });
+      client,
+    );
+    if (!recorded) continue;
+    const { closing } = recorded;
     if (closing) {
       const title = String(
         (action.decision.cardSnapshot as { title?: unknown } | null)?.title ?? "Your refund",

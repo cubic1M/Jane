@@ -8,6 +8,7 @@ import type { ActionStatus, ActionType, PrismaClient } from "@/generated/prisma/
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
+import { appendCaseEvent, lockCase } from "@/lib/case/log";
 import { logAudit } from "@/lib/audit";
 import { isOverdue } from "@/lib/business-days";
 import { db as defaultClient } from "@/lib/db";
@@ -106,7 +107,6 @@ export async function changeActionStatus(
       status: true,
       startedAt: true,
       assignee: true,
-      agentState: true,
       decision: { select: { findingId: true, cardSnapshot: true } },
       user: { select: { email: true } },
     },
@@ -125,6 +125,8 @@ export async function changeActionStatus(
   await systemTransaction(
     why,
     async (tx) => {
+      // The action's row is held from here, so the agent can't move it in between (src/lib/case).
+      const held = await lockCase(tx, action.userId, action.id);
       // Only from the status this change was checked against: a double-click or two of the team at
       // once would otherwise each apply it, with an email each, or reopen what the other closed.
       const { count } = await tx.action.updateMany({
@@ -135,7 +137,7 @@ export async function changeActionStatus(
         },
         data: {
           // The team has it now: the agent stops writing to the company.
-          ...(moved && action.agentState ? { agentState: "handed_off", agentNextAt: null } : {}),
+          ...(moved && held?.state.agent ? { agentState: "handed_off", agentNextAt: null } : {}),
           status: change.status,
           assignee: change.assignee,
           revision: { increment: 1 },
@@ -148,6 +150,9 @@ export async function changeActionStatus(
         },
       });
       if (count === 0) throw new ConciergeError(CHANGED_MEANWHILE);
+      if (held && moved) {
+        await appendCaseEvent(tx, held, { type: "team_changed", at: now, to: change.status });
+      }
       await tx.finding.updateMany({
         where: { id: action.decision.findingId, userId: action.userId },
         data: { status: FINDING_STATUS[change.status] },
