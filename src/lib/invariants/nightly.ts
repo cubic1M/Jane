@@ -14,6 +14,7 @@ import {
 } from "@/config/tax-params";
 import { TRIAL_ID_PREFIX } from "@/config/trial";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
+import { caseChecks } from "@/lib/case/invariants";
 import { db as defaultClient } from "@/lib/db";
 import { localDate } from "@/lib/today";
 import { systemDb, type SystemDb } from "@/lib/system-db";
@@ -62,6 +63,15 @@ export type InvariantSummary = {
   // Are there tax figures for the year people are in and the one about to start (Tax T32)?
   // Only the state and a count: the lines themselves go in the daily accuracy email.
   taxYear: { state: TaxYearReady["state"]; problems: number };
+  // The agent's cases (src/lib/case/invariants.ts): how many are open to move, and how many have a
+  // log that doesn't add up to them or nothing that will wake them. Which ones: /admin/health.
+  cases: {
+    waiting: number;
+    offLog: number;
+    withoutWakeUp: number;
+    manyWakeUps: number;
+    overdueJobs: number;
+  };
   // The names of what must be 0 and isn't.
   broken: string[];
 };
@@ -290,7 +300,7 @@ export async function runInvariants({
   const db = systemDb(WHY, client);
   const person = personFilter(only);
   const taxYear = taxYearReady(taxCheckDay(now));
-  const [people, findings, categories, cardPayments, constraints, recent, warned] =
+  const [people, findings, categories, cardPayments, constraints, recent, warned, checks] =
     await Promise.all([
       one(db, Prisma.sql`SELECT count(*)::int AS n FROM users WHERE ${person("id")}`),
       findingCounts(db, person),
@@ -309,7 +319,15 @@ export async function runInvariants({
           WHERE ${person("user_id")} AND cardinality(control_warnings) > 0
             AND created_at > now() - make_interval(days => ${INVARIANT_WINDOW_DAYS})`,
       ),
+      caseChecks({ client, now, only }),
     ]);
+  const cases = {
+    waiting: checks.waiting,
+    offLog: checks.offLog.length,
+    withoutWakeUp: checks.withoutWakeUp.length,
+    manyWakeUps: checks.manyWakeUps.length,
+    overdueJobs: checks.overdueJobs,
+  };
   return {
     people,
     findings,
@@ -318,9 +336,12 @@ export async function runInvariants({
     cardPayments,
     constraints,
     taxYear: { state: taxYear.state, problems: taxYear.messages.length },
+    cases,
     broken: [
       ...MUST_BE_ZERO.filter((name) => findings[name] > 0),
       ...(taxYear.state === "red" ? ["taxYearReady"] : []),
+      ...(cases.offLog > 0 ? ["caseLogOffItsRow"] : []),
+      ...(cases.withoutWakeUp > 0 ? ["caseWithoutWakeUp"] : []),
     ],
   };
 }
