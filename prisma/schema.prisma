@@ -292,6 +292,7 @@ model User {
   standingRules          StandingRule[]
   agentMessages          AgentMessage[]
   caseEvents             CaseEvent[]
+  caseSteps              CaseStep[]
   planProposals          PlanProposal[]
   planLinks              PlanLink[]
   janeMessages           JaneMessage[]
@@ -1743,6 +1744,7 @@ model Action {
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   decision      Decision       @relation(fields: [decisionId], references: [id], onDelete: Cascade)
   agentMessages AgentMessage[]
+  caseSteps     CaseStep[]
 
   @@index([userId])
   @@index([status, createdAt])
@@ -2620,6 +2622,8 @@ model CaseEvent {
   payload   Json     @default("{}")
   // Our own key, or the provider's message id: the same thing is never logged twice.
   dedupeKey String   @unique @map("dedupe_key")
+  // The step (CaseStep) it happened in; empty for what belongs to the case as a whole.
+  stepId    String?  @map("step_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2627,6 +2631,44 @@ model CaseEvent {
   @@unique([actionId, seq])
   @@index([userId])
   @@map("case_events")
+}
+
+// One attempt at a case, in the order they are made: today the email thread (or the call) is the
+// only one. Its state changes as it goes; what happened along the way is in the log (CaseEvent).
+model CaseStep {
+  id          String         @id @default(cuid())
+  actionId    String         @map("action_id")
+  userId      String         @map("user_id")
+  // 1, 2, 3 per action.
+  position    Int
+  // "email", "voice", "post" or "owner".
+  channel     String
+  status      CaseStepStatus @default(planned)
+  scheduledAt DateTime?      @map("scheduled_at") @db.Timestamptz(3)
+  // When the attempt is given up on, if nothing has come of it.
+  deadlineAt  DateTime?      @map("deadline_at") @db.Timestamptz(3)
+  // How it came out, as a short code; never words a company wrote.
+  result      String?
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  action Action @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([actionId, position])
+  @@index([userId])
+  @@map("case_steps")
+}
+
+enum CaseStepStatus {
+  planned
+  running
+  waiting
+  done
+  failed
+  skipped
+
+  @@map("case_step_status")
 }
 
 // Set-up Jane proposes from the person's own numbers (spec step 55): a budget, an
