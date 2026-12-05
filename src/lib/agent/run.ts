@@ -29,8 +29,8 @@ import { transition } from "@/lib/case/transition";
 import { draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails, type GuardrailIssue } from "@/lib/guardrails";
 import { hit } from "@/lib/rate-limit";
-import { enqueueJob, runHeld, runJob } from "@/lib/jobs";
-import { arrivalKey, isDuplicate, readKey, takeReply } from "@/lib/case/inbound";
+import { enqueueJob, runHeld, runJob, type JobAttempt, type JobPayload } from "@/lib/jobs";
+import { arrivalKey, holdReply, isDuplicate, readKey, takeReply } from "@/lib/case/inbound";
 import { cancelsFromOwnAccountOnly, companyFacts } from "@/lib/merchants";
 import {
   agentFromAddress,
@@ -433,45 +433,111 @@ export async function handleReply(
     await keep(unread);
     return "kept";
   }
-  // One reply at a time: two at once both saw "waiting".
-  const claim = await takeReply(
-    userId,
-    action.id,
-    arrival,
-    { type: "reply_taken", at: now, channel: "email" },
-    client,
-  );
-  if (claim === "again") return "kept";
-  if (claim === "busy") {
+  // One reply at a time: two at once both saw "waiting". Kept, taken, and the reading of it
+  // queued, together.
+  const claim = await takeReply(userId, action.id, arrival, inbound, { client, now });
+  if (claim.kind === "again") return "kept";
+  if (claim.kind === "busy") {
     await keep("taken");
     return "kept";
   }
+  // Read here and now. If it can't be, the job stays to try again, and the caller is told.
+  let failure: { error: unknown } | null = null;
+  await runHeld(claim.job, {
+    client,
+    now,
+    handlers: {
+      agent_reply: async (payload, attempt) => {
+        try {
+          await readTakenReply(payload, attempt, { client, now, read, notify, send: deliver });
+        } catch (error) {
+          failure = { error };
+          throw error;
+        }
+      },
+    },
+  });
+  if (failure) throw (failure as { error: unknown }).error;
+  return "acted";
+}
+
+// The job that reads a taken reply: at once in the request that brought it, and again from the
+// queue if that didn't finish. Reads it only while it is still this reply's turn.
+export async function readTakenReply(
+  { userId, actionId, messageId, key }: JobPayload,
+  attempt: JobAttempt,
+  {
+    client = defaultClient,
+    now = new Date(),
+    read = readReply,
+    notify = sendStatusEmail,
+    send: deliver = sendAgentMail,
+  }: Options = {},
+): Promise<void> {
+  if (!actionId || !messageId || !key) throw new Error("This job needs an action and its message");
+  const action = await loadAction(userId, actionId, client);
+  if (!action || action.decision.choice !== "yes" || action.decision.undoneAt !== null) return;
+  const message = await scopedFor(userId, client).agentMessages.findFirst({
+    where: { id: messageId, actionId, direction: "inbound" },
+    select: { fromAddress: true, subject: true, body: true },
+  });
+  if (!message) return;
+  if (!(await holdReply(userId, actionId, { messageId, key }, { client, now }))) return;
+  const held = await loadAction(userId, actionId, client);
+  if (!held) return;
   try {
-    return await actOnReply(userId, action, mail, inbound, arrival, {
-      client,
-      now,
-      read,
-      notify,
-      deliver,
-    });
+    await actOnReply(
+      userId,
+      held,
+      { from: message.fromAddress, subject: message.subject, body: message.body },
+      messageId,
+      key,
+      { client, now, read, notify, deliver },
+    );
   } catch (error) {
     // Waiting again, so the reply can be tried again rather than left half done.
     await advanceCase(
       userId,
-      action.id,
+      actionId,
       { type: "reply_released", at: now, channel: "email" },
       {},
       client,
     );
+    if (attempt.attempts >= attempt.maxAttempts) {
+      await handOff(
+        userId,
+        held,
+        "The company's reply needs a person to read it.",
+        "unread_reply",
+        { client, now, notify },
+      );
+      return;
+    }
     throw error;
   }
+}
+
+// What the reply that just came in calls for next, run in the same request: whatever is due for
+// its action. A failure stays queued for the clock.
+export async function runNextFor(
+  toAddress: string,
+  { client = defaultClient }: Pick<Options, "client"> = {},
+): Promise<void> {
+  const token = tokenFromAddress(toAddress);
+  const found = token
+    ? await systemDb(WHY, client).action.findUnique({
+        where: { replyToken: token },
+        select: { id: true },
+      })
+    : null;
+  if (found) await runQueuedFor([found.id], { client });
 }
 
 async function actOnReply(
   userId: string,
   action: LoadedAction,
-  mail: { from: string; subject: string; body: string; verified?: boolean },
-  inbound: Parameters<typeof record>[2],
+  mail: { from: string; subject: string; body: string },
+  messageId: string,
   arrival: string,
   {
     client,
@@ -486,7 +552,7 @@ async function actOnReply(
     notify: typeof sendStatusEmail;
     deliver: typeof sendAgentMail;
   },
-): Promise<"acted"> {
+): Promise<void> {
   // A sample person's simulated company is read by the rules: it can't cost anything.
   const reading = isTrialUser(userId)
     ? readReplyByRules(mail.body.slice(0, AGENT_MAX_BODY))
@@ -494,7 +560,10 @@ async function actOnReply(
         { subject: mail.subject, body: mail.body.slice(0, AGENT_MAX_BODY) },
         { client: meteredClaude(userId) },
       );
-  const messageId = await record(userId, action.id, inbound, reading, client);
+  await scopedFor(userId, client).agentMessages.updateMany({
+    where: { id: messageId },
+    data: { outcome: reading.outcome, summary: reading.summary },
+  });
   const readAs = (outcome: ReplyOutcome, next?: QuestionNext) =>
     ({
       type: "reply_read",
@@ -627,7 +696,6 @@ async function actOnReply(
         once,
       );
   }
-  return "acted";
 }
 
 // Card, account or other long numbers never go out in an answer: the person gives the last 4.
@@ -848,7 +916,13 @@ export async function runQueuedFor(
       where: {
         status: "queued",
         kind: {
-          in: ["agent_step", "agent_send", "agent_simulated_reply", "voice_simulated_result"],
+          in: [
+            "agent_step",
+            "agent_send",
+            "agent_reply",
+            "agent_simulated_reply",
+            "voice_simulated_result",
+          ],
         },
         payload: { path: ["actionId"], equals: actionId },
       },
