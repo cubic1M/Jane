@@ -29,7 +29,8 @@ export function CaseTimeline({
             >
               <span className="font-medium">Step {s.position}</span> ·{" "}
               {CHANNEL_WORDS[s.channel] ?? s.channel} · {s.status}
-              {s.result ? ` (${s.result.replaceAll("_", " ")})` : ""}
+              {/* Only when the result says more than the status does. */}
+              {s.result && s.result !== s.status ? ` (${s.result.replaceAll("_", " ")})` : ""}
             </li>
           ))}
         </ul>
