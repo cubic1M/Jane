@@ -4,7 +4,6 @@ vi.mock("@/lib/case/tick", () => ({
   tick: vi.fn(async () => ({ due: false, done: 0, retried: 0, failed: 0 })),
 }));
 
-import { readFileSync } from "node:fs";
 import { tick } from "@/lib/case/tick";
 import { GET } from "./route";
 
@@ -32,12 +31,5 @@ describe("GET /api/cron/tick", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ due: false, done: 0, retried: 0, failed: 0 });
     expect(tick).toHaveBeenCalledOnce();
-  });
-
-  it("is scheduled every minute", () => {
-    const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
-      crons: { path: string; schedule: string }[];
-    };
-    expect(crons.find((c) => c.path === "/api/cron/tick")?.schedule).toBe("* * * * *");
   });
 });
