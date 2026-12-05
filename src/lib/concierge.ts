@@ -333,7 +333,7 @@ function assigneeForAudit(
 // One admin_viewed_queue entry per person whose actions were listed, naming those actions,
 // so each person sees the view on /settings/team-access (spec step 74). An empty queue
 // still logs the view, about no one.
-async function logQueueView(
+export async function logQueueView(
   admin: Admin,
   filter: QueueFilter,
   shown: { id: string; userId: string }[],

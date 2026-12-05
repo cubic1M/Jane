@@ -6,6 +6,9 @@ import { TEAM_STATUS_LABELS } from "@/lib/action-status";
 import { isOverdue } from "@/lib/business-days";
 import { ACTION_STATUSES, listQueue, loadWorkload, teamMembers } from "@/lib/concierge";
 import { requireAdmin } from "@/lib/session";
+import { agentCases } from "@/lib/case/admin-view";
+import { timezoneOf } from "@/lib/today";
+import { AgentCases } from "./agent-cases";
 import { AdminNav } from "../admin-nav";
 import { LoadingBar } from "@/components/loading-bar";
 
@@ -46,7 +49,12 @@ async function Queue({
     status: pick<ActionStatus>(params.status, ACTION_STATUSES),
     assignee,
   };
-  const [actions, load] = await Promise.all([listQueue(admin, filter), loadWorkload()]);
+  const [actions, load, working, timeZone] = await Promise.all([
+    listQueue(admin, filter),
+    loadWorkload(),
+    agentCases(admin),
+    timezoneOf(admin.id),
+  ]);
   const now = new Date();
 
   return (
@@ -169,6 +177,8 @@ async function Queue({
           })}
         </ul>
       )}
+
+      <AgentCases cases={working} timeZone={timeZone} />
     </>
   );
 }
