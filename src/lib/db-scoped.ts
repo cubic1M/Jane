@@ -303,6 +303,8 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     mfaBackupCodes: scoped.mfaBackupCode,
     standingRules: scoped.standingRule,
     agentMessages: scoped.agentMessage,
+    // An action's ordered attempts (src/lib/case/).
+    caseSteps: scoped.caseStep,
     // An action's log (src/lib/case/): added to and read, never changed or removed, and the
     // database refuses either.
     caseEvents: scoped.caseEvent as Pick<
