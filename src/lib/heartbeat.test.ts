@@ -123,12 +123,8 @@ describe("every scheduled job", () => {
     const { crons } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
       crons: { path: string }[];
     };
-    expect(crons).toHaveLength(6);
-    // Not the minute's clock: with nothing due it asks one question and stops, so it records no run
-    // and pings nothing (src/app/api/cron/tick/route.test.ts).
-    const daily = crons.filter((c) => c.path !== "/api/cron/tick");
-    expect(daily).toHaveLength(5);
-    for (const { path } of daily) {
+    expect(crons).toHaveLength(5);
+    for (const { path } of crons) {
       expect(readFileSync(`src/app${path}/route.ts`, "utf8"), path).toContain("recordRun(");
     }
   });

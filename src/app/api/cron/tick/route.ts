@@ -5,7 +5,8 @@ import { log } from "@/lib/log";
 
 export const maxDuration = 120;
 
-// Vercel Cron, every minute: the agent's due jobs (src/lib/case/tick.ts). It records no run: most
+// The agent's due jobs (src/lib/case/tick.ts), for a Vercel Cron every minute. Nothing schedules it
+// until vercel.json lists it: the daily jobs drain the queue meanwhile. It records no run: most
 // minutes it has nothing to do, and a row and a ping a minute would be most of what it did.
 export async function GET(request: Request) {
   if (!cronAuthorized(request, process.env.CRON_SECRET)) {

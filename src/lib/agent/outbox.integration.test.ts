@@ -21,6 +21,7 @@ import { JOB_MAX_ATTEMPTS } from "@/config/jobs";
 import { findingOfType } from "@/lib/__fixtures__/findings";
 import { CARD_SELECT, buildCard, cardHash } from "@/lib/cards";
 import { changeActionStatus } from "@/lib/concierge";
+import { conciergeMode } from "@/lib/concierge-mode";
 import { recordDecision } from "@/lib/decisions";
 import { runJob, type Handlers, type JobPayload } from "@/lib/jobs";
 import { handleCallResult } from "@/lib/voice/calls";
@@ -211,6 +212,20 @@ describe.runIf(url)("the agent's outbox", { timeout: 120_000 }, () => {
     ]);
     expect(await emails(actionId)).toBe(1);
     expect(await row(actionId)).toMatchObject({ agentState: "waiting_reply" });
+  });
+
+  it("doesn't retry an email once the account may no longer be acted on", async () => {
+    const { userId, actionId } = await approved();
+    deliver.mockRejectedValueOnce(new Error("mail down"));
+    await expect(agentStep(userId, actionId, { client, notify, send: deliver })).rejects.toThrow();
+    const [job] = await jobs(actionId, "agent_send");
+    deliver.mockClear();
+    // A real bank was linked beside the demo one before the retry came round.
+    vi.mocked(conciergeMode).mockResolvedValueOnce(false);
+    const later = new Date(job!.runAt.getTime() + 1_000);
+    expect(await runJob(job!.id, { client, now: later, handlers: handlers(later) })).toBe("done");
+    expect(deliver).not.toHaveBeenCalled();
+    expect(await row(actionId)).toMatchObject({ status: "queued", agentState: "handed_off" });
   });
 
   it("passes the case to the team when the email never goes", async () => {

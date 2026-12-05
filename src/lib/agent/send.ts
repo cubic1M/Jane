@@ -7,7 +7,7 @@ import type { CaseEvent, SendKind, Unstamped } from "@/lib/case/events";
 import { advanceCase, moveCase, withCase, type CaseColumns } from "@/lib/case/log";
 import { writeJob, type CaseJob } from "@/lib/case/outbox";
 import { meteredClaude } from "@/lib/claude-budget";
-import { onSampleDataOnly } from "@/lib/concierge-mode";
+import { conciergeMode, onSampleDataOnly } from "@/lib/concierge-mode";
 import { DAY_MS } from "@/lib/dates";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
@@ -185,6 +185,18 @@ export async function executeSend(
       }
       const action = await loadAction(userId, actionId, client);
       if (!action || !wanted(send, action)) return "skipped";
+      // Asked again at the moment of sending: an email decided for the demo bank and tried again
+      // later mustn't reach a real company once the person has real data.
+      if (!(await conciergeMode(userId, { client }))) {
+        await handOff(
+          userId,
+          action,
+          "This account has real data now, and the agent doesn't act on it.",
+          "real_account",
+          { client, now, notify },
+        );
+        return "handed_off";
+      }
       const how = { client, now, notify, deliver };
       try {
         if (send === "request") return await sendRequest(userId, action, key, how);
