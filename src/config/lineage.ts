@@ -208,6 +208,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   AskMessage: "record",
   CheckIn: "record",
   AgentMessage: "record",
+  // What happened on an action, in order (the negotiation engine). Never changed or removed.
+  CaseEvent: "record",
   AutopilotAct: "record",
   AutoInvestRun: "record",
   ControllerRun: "record",

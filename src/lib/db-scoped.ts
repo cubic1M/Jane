@@ -303,6 +303,12 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     mfaBackupCodes: scoped.mfaBackupCode,
     standingRules: scoped.standingRule,
     agentMessages: scoped.agentMessage,
+    // An action's log (src/lib/case/): added to and read, never changed or removed, and the
+    // database refuses either.
+    caseEvents: scoped.caseEvent as Pick<
+      typeof scoped.caseEvent,
+      "findMany" | "findFirst" | "count" | "create"
+    >,
     planProposals: scoped.planProposal,
     planLinks: scoped.planLink,
     // Jane's chat (spec step 81).
