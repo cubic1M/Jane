@@ -114,8 +114,17 @@ export async function systemWithin<T>(
   // The same fallback as the doors: on a database without the roles nothing is switched.
   const switched = rlsStatus() !== "off" && systemRoleStatus() !== "off";
   if (switched) await asSystem(tx);
-  // A failure leaves the transaction unusable, so there is nothing to switch back then.
-  const result = await run(tx as unknown as SystemTx);
+  let result: T;
+  try {
+    result = await run(tx as unknown as SystemTx);
+  } catch (error) {
+    // Not every failure ends the transaction (a query that was never sent, a plain throw), and a
+    // caller may carry on: it must carry on as the person. Where the database has given the
+    // transaction up the switch fails too, and there is nothing left to run in it; the step's own
+    // error is the one to pass on.
+    if (switched) await Promise.resolve(asUser(tx, userId)).catch(() => {});
+    throw error;
+  }
   if (switched) await asUser(tx, userId);
   return result;
 }
