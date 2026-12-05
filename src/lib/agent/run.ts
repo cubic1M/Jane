@@ -24,7 +24,8 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import type { CaseEvent, QuestionNext, ReplyKept, ReplyOutcome, SendKind } from "@/lib/case/events";
-import { changeCase, logCase } from "@/lib/case/log";
+import { advanceCase } from "@/lib/case/log";
+import { transition } from "@/lib/case/transition";
 import { draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails, type GuardrailIssue } from "@/lib/guardrails";
 import { hit } from "@/lib/rate-limit";
@@ -101,37 +102,25 @@ export async function startAgent(
   // Approvals made outside the app wait out the time to take them back.
   const holdHours = AGENT_HOLD_HOURS[source as keyof typeof AGENT_HOLD_HOURS] ?? 0;
   const startAt = new Date(now.getTime() + holdHours * 60 * 60 * 1000);
-  const claimed = await changeCase(
+  const claimed = await advanceCase(
     userId,
     actionId,
     { type: "started", at: now, ...(holdHours ? { holdUntil: startAt.toISOString() } : {}) },
-    (tx) =>
-      tx.action.updateMany({
-        where: { id: actionId, userId, agentState: null },
-        data: {
-          agentState: "working",
-          agentNextAt: startAt,
-          replyToken: randomBytes(16).toString("hex"),
-        },
-      }),
+    { data: { agentNextAt: startAt, replyToken: randomBytes(16).toString("hex") } },
     client,
   );
-  if (once && claimed === 0) throw new AgentAlreadyStarted();
+  if (once && !claimed) throw new AgentAlreadyStarted();
   try {
     return await enqueueJob("agent_step", { userId, actionId }, { client, now, runAt: startAt });
   } catch (error) {
     // No job was queued: give the action back, so a retry can start it (the resume lookup
     // finds an action whose agent never started).
-    if (claimed > 0) {
-      await changeCase(
+    if (claimed) {
+      await advanceCase(
         userId,
         actionId,
         { type: "start_failed", at: now },
-        (tx) =>
-          tx.action.updateMany({
-            where: { id: actionId, userId, agentState: "working" },
-            data: { agentState: null, agentNextAt: null, replyToken: null },
-          }),
+        { data: { agentNextAt: null, replyToken: null } },
         client,
       );
     }
@@ -207,6 +196,15 @@ async function send(
 
 export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "skipped";
 
+// The timer on a case waiting for its company: what follows is the case table's to say.
+const followUpDue = (action: LoadedAction, now: Date) =>
+  ({
+    type: "follow_up_due",
+    at: now,
+    channel: "email",
+    sentSoFar: action.agentFollowUps,
+  }) as const;
+
 // Takes the next email for this job, or reports that another took it: two agent_step jobs for one
 // action (a double-click on /admin/merchants, a job run again) both read it before either wrote,
 // and both sent. Returns how to give it back if the email doesn't go.
@@ -217,35 +215,25 @@ async function claimStep(
   { client, now }: { client: PrismaClient; now: Date },
 ): Promise<(() => Promise<unknown>) | null> {
   const send: SendKind = data.agentFollowUps ? "follow_up" : "request";
-  const count = await changeCase(
+  const claimed = await advanceCase(
     userId,
     action.id,
     send === "request"
       ? { type: "request_due", at: now, channel: "email" }
-      : { type: "follow_up_due", at: now, channel: "email", sentSoFar: action.agentFollowUps },
-    (tx) =>
-      tx.action.updateMany({
-        where: {
-          id: action.id,
-          userId,
-          agentNextAt: action.agentNextAt,
-          agentFollowUps: action.agentFollowUps,
-        },
-        data,
-      }),
+      : followUpDue(action, now),
+    {
+      data,
+      where: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
+    },
     client,
   );
-  if (count === 0) return null;
+  if (!claimed) return null;
   return () =>
-    changeCase(
+    advanceCase(
       userId,
       action.id,
       { type: "send_failed", at: now, channel: "email", send },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id: action.id, userId },
-          data: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
-        }),
+      { data: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps } },
       client,
     );
 }
@@ -327,9 +315,12 @@ export async function agentStep(
       await setStatus(
         userId,
         action,
-        "waiting_on_user",
         {
-          agentState: "confirming",
+          type: "self_cancel_asked",
+          channel: "owner",
+          confirmAfter: isoDay(confirmDate(action.decision.finding.evidence, dayStartUtc(now))),
+        },
+        {
           agentNextAt: null,
           selfServiceUrl: row.cancelUrl,
           // Jane watches for the next charge from now, whether or not the person says
@@ -338,11 +329,6 @@ export async function agentStep(
           userTodo: `${action.company} only cancels from your own account. Open their cancel page and cancel. Jane watches for the next charge, so you don't need to tell Jane (you can tap "I've cancelled" if you like).`,
         },
         options,
-        {
-          type: "self_cancel_asked",
-          channel: "owner",
-          confirmAfter: isoDay(confirmDate(action.decision.finding.evidence, dayStartUtc(now))),
-        },
       );
       await note(userId, action.id, `Asked you to cancel on ${action.company}'s own page.`, client);
       return "waiting";
@@ -379,12 +365,14 @@ export async function agentStep(
   // company's question waits on the person: the next message to them is the answer.
   if (action.agentState !== "waiting_reply" || action.status !== "in_progress") return "waiting";
   if (action.agentNextAt && action.agentNextAt > now) return "waiting";
-  if (action.agentFollowUps >= AGENT_MAX_FOLLOW_UPS) {
+  const due = followUpDue(action, now);
+  const state = { status: action.status, agent: action.agentState };
+  if (transition(state, due).state.agent === "handed_off") {
     await handOff(
       userId,
       action,
       `No reply from ${merchantOf(action)} after ${AGENT_MAX_FOLLOW_UPS} follow-ups.`,
-      "no_reply",
+      due,
       options,
     );
     return "handed_off";
@@ -482,14 +470,9 @@ async function firstEmail(
   await setStatus(
     userId,
     action,
-    "in_progress",
-    {
-      agentState: "waiting_reply",
-      agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS),
-      userTodo: null,
-    },
-    options,
     { type: "request_sent", channel: "email", messageId },
+    { agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS), userTodo: null },
+    options,
   );
   await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
   return "sent";
@@ -567,18 +550,14 @@ export async function handleReply(
     return "kept";
   }
   // One reply at a time: two at once both saw "waiting".
-  const claimed = await changeCase(
+  const claimed = await advanceCase(
     userId,
     action.id,
     { type: "reply_taken", at: now, channel: "email" },
-    (tx) =>
-      tx.action.updateMany({
-        where: { id: action.id, userId, agentState: "waiting_reply" },
-        data: { agentState: "working" },
-      }),
+    {},
     client,
   );
-  if (claimed === 0) {
+  if (!claimed) {
     await keep("taken");
     return "kept";
   }
@@ -586,15 +565,11 @@ export async function handleReply(
     return await actOnReply(userId, action, mail, inbound, { client, now, read, notify, deliver });
   } catch (error) {
     // Waiting again, so the reply can be tried again rather than left half done.
-    await changeCase(
+    await advanceCase(
       userId,
       action.id,
       { type: "reply_released", at: now, channel: "email" },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id: action.id, userId, agentState: "working" },
-          data: { agentState: "waiting_reply" },
-        }),
+      {},
       client,
     );
     throw error;
@@ -650,15 +625,17 @@ async function actOnReply(
   const merchant = merchantOf(action);
   switch (reading.outcome) {
     case "done":
-      await setStatus(
-        userId,
-        action,
-        "done",
-        { agentState: "finished", agentNextAt: null, userTodo: null },
-        options,
-        readAs("done"),
-      );
-      await track(userId, "agent_action_done", { action_type: action.type });
+      if (
+        await setStatus(
+          userId,
+          action,
+          readAs("done"),
+          { agentNextAt: null, userTodo: null },
+          options,
+        )
+      ) {
+        await track(userId, "agent_action_done", { action_type: action.type });
+      }
       break;
     case "needs_info": {
       const question = reading.question ?? reading.summary;
@@ -669,15 +646,13 @@ async function actOnReply(
         await setStatus(
           userId,
           action,
-          "waiting_on_user",
+          readAs("needs_info", "never_share"),
           {
-            agentState: "handed_off",
             handoffReason: "The company asked for something Jane never shares.",
             agentNextAt: null,
             userTodo: `${merchant} asked: ${question} Jane never shares that, and it's unusual to ask by email. Don't reply with it; if you think it's genuine, contact ${merchant} yourself. Our team will follow up.`,
           },
           options,
-          readAs("needs_info", "never_share"),
         );
         await note(userId, action.id, `${merchant} asked for something Jane never shares.`, client);
         break;
@@ -692,7 +667,9 @@ async function actOnReply(
         m.body.includes(AUTO_ANSWER_MARK),
       ).length;
       if (answer && answeredBefore < AGENT_MAX_AUTO_ANSWERS) {
-        await logCase(userId, action.id, { ...readAs("needs_info", "answer"), at: now }, client);
+        const reply = { ...readAs("needs_info", "answer"), at: now };
+        // Not if the case moved on while the reply was being read.
+        if (!(await advanceCase(userId, action.id, reply, {}, client))) break;
         await replyToCompany(userId, action, `${AUTO_ANSWER_MARK} ${answer}`, {
           client,
           now,
@@ -706,14 +683,12 @@ async function actOnReply(
       await setStatus(
         userId,
         action,
-        "waiting_on_user",
+        readAs("needs_info", "ask"),
         {
-          agentState: "waiting_reply",
           agentNextAt: null,
           userTodo: `${merchant} asked: ${question} Answer on your actions page and Jane will reply.`,
         },
         options,
-        readAs("needs_info", "ask"),
       );
       break;
     }
@@ -721,15 +696,13 @@ async function actOnReply(
       await setStatus(
         userId,
         action,
-        "waiting_on_user",
+        readAs("needs_person"),
         {
-          agentState: "handed_off",
           handoffReason: "The company wants to hear from the account holder directly.",
           agentNextAt: null,
           userTodo: `${merchant} wants to hear from you directly: ${reading.summary}`,
         },
         options,
-        readAs("needs_person"),
       );
       break;
     case "refused":
@@ -848,18 +821,14 @@ export async function answerCompany(
     throw new AnswerError("That's a lot of answers. Try again in an hour.");
   }
   // One answer goes: two sent at once both saw the action waiting on the person.
-  const count = await changeCase(
+  const given = await advanceCase(
     userId,
     action.id,
     { type: "answer_given", at: now, channel: "owner" },
-    (tx) =>
-      tx.action.updateMany({
-        where: { id: action.id, userId, status: "waiting_on_user" },
-        data: { status: "in_progress" },
-      }),
+    {},
     client,
   );
-  if (count === 0) throw new AnswerError("Your answer is already on its way.");
+  if (!given) throw new AnswerError("Your answer is already on its way.");
   try {
     await replyToCompany(userId, action, `From the account holder: ${words}`, {
       client,
@@ -868,15 +837,11 @@ export async function answerCompany(
       by: "owner",
     });
   } catch (error) {
-    await changeCase(
+    await advanceCase(
       userId,
       action.id,
       { type: "answer_released", at: now, channel: "owner" },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id: action.id, userId, status: "in_progress" },
-          data: { status: "waiting_on_user" },
-        }),
+      {},
       client,
     );
     throw error;
@@ -909,14 +874,9 @@ async function replyToCompany(
   await setStatus(
     userId,
     action,
-    "in_progress",
-    {
-      agentState: "waiting_reply",
-      userTodo: null,
-      agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS),
-    },
-    { client, now, notify: sendStatusEmail },
     { type: "answer_sent", channel: "email", messageId, by },
+    { userTodo: null, agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS) },
+    { client, now, notify: sendStatusEmail },
   );
 }
 
@@ -1074,18 +1034,18 @@ export async function markSelfCancelled(
     throw new AnswerError("Jane isn't waiting on a cancellation for this one.");
   }
   const cancelledOn = dayStartUtc(now);
-  await setStatus(
+  const reported = await setStatus(
     userId,
     action,
-    "in_progress",
+    { type: "self_cancel_reported", channel: "owner" },
     {
       cancelledOn,
       confirmAfter: confirmDate(action.decision.finding.evidence, cancelledOn),
       userTodo: null,
     },
     { client, now, notify: sendStatusEmail },
-    { type: "self_cancel_reported", channel: "owner" },
   );
+  if (!reported) throw new AnswerError("Jane isn't waiting on a cancellation for this one.");
   await note(
     userId,
     action.id,
@@ -1154,17 +1114,17 @@ export async function confirmCancellations({
       continue;
     }
     if (!after) {
-      await setStatus(
+      const confirmed = await setStatus(
         userId,
         action,
-        "done",
-        { agentState: "finished", confirmAfter: null, userTodo: null },
-        { client, now, notify },
         {
           type: "cancel_confirmed",
           by: action.cancelledOn ? "missed_charge" : "missed_charge_untold",
         },
+        { confirmAfter: null, userTodo: null },
+        { client, now, notify },
       );
+      if (!confirmed) continue;
       await note(
         userId,
         id,
@@ -1178,19 +1138,18 @@ export async function confirmCancellations({
       });
       counts.confirmed += 1;
     } else if (action.cancelledOn) {
-      await setStatus(
+      const questioned = await setStatus(
         userId,
         action,
-        "waiting_on_user",
+        { type: "cancel_charged", chargedOn: isoDay(after.date) },
         {
-          agentState: "handed_off",
           handoffReason: `${action.company} charged again after the person cancelled on their page.`,
           confirmAfter: null,
           userTodo: `${action.company} charged you again on ${isoDay(after.date)} after you cancelled, so the cancellation may not have gone through. Check your account with them; our team will follow up too.`,
         },
         { client, now, notify },
-        { type: "cancel_charged", chargedOn: isoDay(after.date) },
       );
+      if (!questioned) continue;
       await note(
         userId,
         id,
@@ -1205,21 +1164,21 @@ export async function confirmCancellations({
         { frequency: evidence.frequency, charges: [{ date: isoDay(after.date) }] },
         dayStartUtc(now),
       );
-      await setStatus(
+      const reminded = await setStatus(
         userId,
         action,
-        "waiting_on_user",
-        {
-          confirmAfter,
-          userTodo: `${action.company} charged you on ${isoDay(after.date)}, so the subscription looks active. Cancel on their page to stop the next charge; Jane keeps watching.`,
-        },
-        { client, now, notify },
         {
           type: "cancel_reminded",
           chargedOn: isoDay(after.date),
           confirmAfter: isoDay(confirmAfter),
         },
+        {
+          confirmAfter,
+          userTodo: `${action.company} charged you on ${isoDay(after.date)}, so the subscription looks active. Cancel on their page to stop the next charge; Jane keeps watching.`,
+        },
+        { client, now, notify },
       );
+      if (!reminded) continue;
       await note(
         userId,
         id,
@@ -1262,19 +1221,15 @@ export async function resumeForMerchant(
     select: { id: true, userId: true },
   });
   for (const { id, userId } of waiting) {
-    const count = await changeCase(
+    const resumed = await advanceCase(
       userId,
       id,
       { type: "resumed", at: now },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id, userId, agentState: "handed_off", status: "queued" },
-          data: { agentState: "working", handoffReason: null, agentNextAt: now },
-        }),
+      { data: { handoffReason: null, agentNextAt: now } },
       client,
     );
     // Another save of the same merchant took it back already, and queued its step.
-    if (count === 0) continue;
+    if (!resumed) continue;
     await note(
       userId,
       id,

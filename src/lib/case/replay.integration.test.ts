@@ -54,7 +54,7 @@ import { seedSampleWins } from "@/lib/sample-wins";
 import { answerOffer, handleCallResult } from "@/lib/voice/calls";
 import type { CallResult } from "@/lib/voice/provider";
 import { checkResults } from "@/lib/worked";
-import { logCase } from "./log";
+import { advanceCase } from "./log";
 import { replay } from "./replay";
 
 // The proof that the log is complete: every path of the agent is driven against a real database,
@@ -260,7 +260,7 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
         "follow_up_sent",
         "follow_up_due",
         "follow_up_sent",
-        "handed_off",
+        "follow_up_due",
       ]);
     } finally {
       mail.mode = "simulated";
@@ -602,10 +602,11 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
       where: { id: actionId },
       data: { status: "in_progress", agentState: "waiting_reply" },
     });
-    await logCase(
+    await advanceCase(
       userId,
       actionId,
       { type: "reply_kept", at: new Date(), messageId: "m", why: "unverified" },
+      {},
       client,
     );
     const events = await replays(actionId, ["reply_kept"]);
@@ -619,10 +620,11 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
     const { userId, actionId } = await sent();
     await Promise.all(
       Array.from({ length: 12 }, (_, i) =>
-        logCase(
+        advanceCase(
           userId,
           actionId,
           { type: "reply_kept", at: new Date(), messageId: `m${i}`, why: "unverified" },
+          {},
           client,
         ),
       ),

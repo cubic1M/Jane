@@ -8,7 +8,7 @@ import type { ActionStatus, ActionType, PrismaClient } from "@/generated/prisma/
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
-import { appendCaseEvent, lockCase } from "@/lib/case/log";
+import { lockCase, moveCase } from "@/lib/case/log";
 import { logAudit } from "@/lib/audit";
 import { isOverdue } from "@/lib/business-days";
 import { db as defaultClient } from "@/lib/db";
@@ -129,30 +129,32 @@ export async function changeActionStatus(
       const held = await lockCase(tx, action.userId, action.id);
       // Only from the status this change was checked against: a double-click or two of the team at
       // once would otherwise each apply it, with an email each, or reopen what the other closed.
-      const { count } = await tx.action.updateMany({
-        where: {
-          id: action.id,
-          status: action.status,
-          ...(change.expectedRevision !== undefined ? { revision: change.expectedRevision } : {}),
-        },
-        data: {
-          // The team has it now: the agent stops writing to the company.
-          ...(moved && held?.state.agent ? { agentState: "handed_off", agentNextAt: null } : {}),
-          status: change.status,
-          assignee: change.assignee,
-          revision: { increment: 1 },
-          notes: change.notes,
-          userTodo: change.status === "waiting_on_user" ? change.userTodo : null,
-          failureReason: change.status === "failed" ? change.failureReason : null,
-          minutesSpent: closing ? change.minutesSpent : null,
-          startedAt: action.startedAt ?? (change.status !== "queued" ? now : null),
-          completedAt: closing ? now : null,
-        },
-      });
-      if (count === 0) throw new ConciergeError(CHANGED_MEANWHILE);
-      if (held && moved) {
-        await appendCaseEvent(tx, held, { type: "team_changed", at: now, to: change.status });
-      }
+      const where = {
+        status: action.status,
+        ...(change.expectedRevision !== undefined ? { revision: change.expectedRevision } : {}),
+      };
+      const data = {
+        assignee: change.assignee,
+        revision: { increment: 1 },
+        notes: change.notes,
+        userTodo: change.status === "waiting_on_user" ? change.userTodo : null,
+        failureReason: change.status === "failed" ? change.failureReason : null,
+        minutesSpent: closing ? change.minutesSpent : null,
+        startedAt: action.startedAt ?? (change.status !== "queued" ? now : null),
+        completedAt: closing ? now : null,
+      };
+      // A new status takes the case off the agent: the team has it now, and it stops writing to
+      // the company (the case table's "team_changed").
+      const changed =
+        held && moved
+          ? (await moveCase(
+              tx,
+              held,
+              { type: "team_changed", at: now, to: change.status },
+              { where, data: { ...data, ...(held.state.agent ? { agentNextAt: null } : {}) } },
+            )) !== null
+          : (await tx.action.updateMany({ where: { ...where, id: action.id }, data })).count > 0;
+      if (!changed) throw new ConciergeError(CHANGED_MEANWHILE);
       await tx.finding.updateMany({
         where: { id: action.decision.findingId, userId: action.userId },
         data: { status: FINDING_STATUS[change.status] },

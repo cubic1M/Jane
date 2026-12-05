@@ -180,10 +180,9 @@ export async function startInsuranceSwitch(
   await setStatus(
     userId,
     action,
-    "in_progress",
-    { agentState: "switching", agentNextAt: null, userTodo: null },
-    step,
     { type: "switch_bound" },
+    { agentNextAt: null, userTodo: null },
+    step,
   );
   await note(
     userId,
@@ -306,14 +305,9 @@ export async function confirmInsuranceSwitches({
       await setStatus(
         userId,
         action,
-        "done",
-        {
-          agentState: "finished",
-          userTodo: null,
-          ...(saved !== null ? { confirmedAnnualCents: saved } : {}),
-        },
-        step,
         { type: "switch_confirmed", ...(saved !== null ? { annualCents: saved } : {}) },
+        { userTodo: null, ...(saved !== null ? { confirmedAnnualCents: saved } : {}) },
+        step,
       );
       await note(
         userId,

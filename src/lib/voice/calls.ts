@@ -20,7 +20,7 @@ import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import type { CallRead } from "@/lib/case/events";
-import { appendCaseEvent, changeCase, withCase } from "@/lib/case/log";
+import { advanceCase, appendCaseEvent, moveCase, withCase } from "@/lib/case/log";
 import { PLACEHOLDERS, draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails } from "@/lib/guardrails";
 import { enqueueJob } from "@/lib/jobs";
@@ -158,10 +158,9 @@ export async function startCall(
   await setStatus(
     userId,
     action,
-    "in_progress",
-    { agentState: "waiting_reply", agentNextAt: null, userTodo: null },
-    options,
     { type: "request_sent", channel: "voice", messageId },
+    { agentNextAt: null, userTodo: null },
+    options,
   );
   await logAudit(
     SYSTEM_ACTOR,
@@ -236,24 +235,20 @@ export async function handleCallResult(
     async (tx, held) => {
       const { id: messageId } = await tx.agentMessage.create({ data: heard, select: { id: true } });
       if (!held) return null;
-      const { count } = await tx.action.updateMany({
-        where: { id: action.id, userId, agentState: "waiting_reply", status: "in_progress" },
-        data: { agentState: "working" },
-      });
-      await appendCaseEvent(
-        tx,
-        held,
-        count > 0
-          ? { type: "reply_taken", at: now, channel: "voice", messageId }
-          : {
-              type: "reply_kept",
-              at: now,
-              channel: "voice",
-              messageId,
-              why: "not_waiting",
-            },
-      );
-      return count > 0 ? messageId : null;
+      const claimed =
+        held.state.status === "in_progress"
+          ? await moveCase(tx, held, { type: "reply_taken", at: now, channel: "voice", messageId })
+          : null;
+      if (!claimed) {
+        await appendCaseEvent(tx, held, {
+          type: "reply_kept",
+          at: now,
+          channel: "voice",
+          messageId,
+          why: "not_waiting",
+        });
+      }
+      return claimed ? messageId : null;
     },
     client,
   );
@@ -300,18 +295,14 @@ export async function handleCallResult(
       monthlyCents !== null &&
       lowerTo < monthlyCents
     ) {
-      await setStatus(
+      const lowered = await setStatus(
         userId,
         action,
-        "done",
-        {
-          agentState: "finished",
-          confirmedAnnualCents: (monthlyCents - lowerTo) * 12,
-          userTodo: null,
-        },
-        options,
         readAs("lowered"),
+        { confirmedAnnualCents: (monthlyCents - lowerTo) * 12, userTodo: null },
+        options,
       );
+      if (!lowered) return "kept";
       if (withinLimit) {
         await note(
           userId,
@@ -325,26 +316,22 @@ export async function handleCallResult(
       await setStatus(
         userId,
         action,
-        "waiting_on_user",
+        readAs("offer"),
         {
-          agentState: "confirming",
           userTodo: `${company} offered ${result.offer ?? "a new plan"}. Nothing was accepted: say yes or no on your actions page.`,
         },
         options,
-        readAs("offer"),
       );
     } else if (result.outcome === "needs_person") {
       await setStatus(
         userId,
         action,
-        "waiting_on_user",
+        readAs("needs_person"),
         {
-          agentState: "handed_off",
           handoffReason: "The provider will only talk to the account holder.",
           userTodo: `${company} will only discuss the account with you. Our team will set up a three-way call.`,
         },
         options,
-        readAs("needs_person"),
       );
     } else {
       await handOff(
@@ -361,15 +348,11 @@ export async function handleCallResult(
     }
   } catch (error) {
     // Waiting again, so the result can be sent again rather than left half done.
-    await changeCase(
+    await advanceCase(
       userId,
       action.id,
       { type: "reply_released", at: now, channel: "voice" },
-      (tx) =>
-        tx.action.updateMany({
-          where: { id: action.id, userId, agentState: "working" },
-          data: { agentState: "waiting_reply" },
-        }),
+      {},
       client,
     );
     throw error;
@@ -395,24 +378,23 @@ export async function answerOffer(
     throw new AnswerError("There's no offer waiting on you for this one.");
   }
   const options = { client, now, notify };
-  if (accept) {
-    await handOff(
-      userId,
-      action,
-      "The person accepted the offer made on the call; put it in place.",
-      { type: "offer_answered", channel: "owner", accepted: true },
-      options,
-    );
-  } else {
-    await setStatus(
-      userId,
-      action,
-      "failed",
-      { agentState: "finished", userTodo: null, failureReason: "The person declined the offer." },
-      options,
-      { type: "offer_answered", channel: "owner", accepted: false },
-    );
-  }
+  const answered = { type: "offer_answered", channel: "owner", accepted: accept } as const;
+  const done = accept
+    ? await handOff(
+        userId,
+        action,
+        "The person accepted the offer made on the call; put it in place.",
+        answered,
+        options,
+      )
+    : await setStatus(
+        userId,
+        action,
+        answered,
+        { userTodo: null, failureReason: "The person declined the offer." },
+        options,
+      );
+  if (!done) throw new AnswerError("There's no offer waiting on you for this one.");
   await note(
     userId,
     action.id,

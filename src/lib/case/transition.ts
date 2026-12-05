@@ -146,8 +146,13 @@ const callRead: Rule<"call_read"> = (state, event) => {
   }
 };
 
-const answerSent: Rule<"answer_sent"> = (state) =>
-  to(state, { status: "in_progress", agent: "waiting_reply" }, { kind: "wake" });
+const answerSent: Rule<"answer_sent"> = (state, event) => {
+  const next = to(state, { status: "in_progress", agent: "waiting_reply" }, { kind: "wake" });
+  // Their own answer moved the status as it was taken (answer_given): they are told once it left.
+  return event.by === "owner" && !next.effects.some((e) => e.kind === "tell_person")
+    ? { ...next, effects: [...next.effects, { kind: "tell_person" }] }
+    : next;
+};
 
 const answerGiven: Rule<"answer_given"> = when(["waiting_on_user"], (state) =>
   stay({ ...state, status: "in_progress" }, { kind: "send", message: "answer" }),

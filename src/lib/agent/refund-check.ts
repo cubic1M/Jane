@@ -8,7 +8,7 @@ import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
-import { appendCaseEvent, withCase } from "@/lib/case/log";
+import { moveCase, withCase } from "@/lib/case/log";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
 import { formatCents } from "@/lib/money";
@@ -156,41 +156,42 @@ export async function confirmRefunds(
       userId,
       action.id,
       async (tx, held) => {
-        if (!held || held.state.status === "failed") return null;
+        if (!held) return null;
         const closing = held.state.status !== "done";
-        const status: ActionStatus = "done";
         // Once: a second check that saw the same credits finds it recorded.
-        const { count } = await tx.action.updateMany({
-          where: { id: action.id, userId, refundSeenAt: null },
-          data: {
-            refundSeenAt: seenOn,
-            refundCents,
-            ...(closing
-              ? {
-                  status,
-                  completedAt: now,
-                  startedAt: action.startedAt ?? now,
-                  userTodo: null,
-                  agentNextAt: null,
-                  ...(held.state.agent ? { agentState: "finished" as const } : {}),
-                }
-              : {}),
+        const moved = await moveCase(
+          tx,
+          held,
+          {
+            type: "refund_seen",
+            at: now,
+            cents: refundCents,
+            seenOn: dayOf(seenOn),
+            closed: closing,
           },
-        });
-        if (count === 0) return null;
+          {
+            where: { refundSeenAt: null },
+            data: {
+              refundSeenAt: seenOn,
+              refundCents,
+              ...(closing
+                ? {
+                    completedAt: now,
+                    startedAt: action.startedAt ?? now,
+                    userTodo: null,
+                    agentNextAt: null,
+                  }
+                : {}),
+            },
+          },
+        );
+        if (!moved) return null;
         if (closing) {
           await tx.finding.updateMany({
             where: { id: action.decision.findingId, userId },
             data: { status: FINDING_STATUS.done },
           });
         }
-        await appendCaseEvent(tx, held, {
-          type: "refund_seen",
-          at: now,
-          cents: refundCents,
-          seenOn: dayOf(seenOn),
-          closed: closing,
-        });
         return { closing };
       },
       client,
