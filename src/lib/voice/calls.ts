@@ -8,6 +8,7 @@ import {
   handOff,
   loadAction,
   merchantOf,
+  messageRow,
   note,
   record,
   setStatus,
@@ -18,6 +19,8 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
+import type { CallRead } from "@/lib/case/events";
+import { appendCaseEvent, changeCase, withCase } from "@/lib/case/log";
 import { PLACEHOLDERS, draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails } from "@/lib/guardrails";
 import { enqueueJob } from "@/lib/jobs";
@@ -72,6 +75,7 @@ export async function startCall(
       userId,
       action,
       "Calls need the person's own yes; a rule can't start one.",
+      "rule_cannot_call",
       options,
     );
     return "handed_off";
@@ -79,7 +83,13 @@ export async function startCall(
   // Sample data never reaches a real company: the simulated number answers, as for a trial person.
   const mode = (await onSampleDataOnly(userId, { client })) ? "simulated" : callMode(userId);
   if (mode === "off") {
-    await handOff(userId, action, "Calls aren't set up yet: the team calls instead.", options);
+    await handOff(
+      userId,
+      action,
+      "Calls aren't set up yet: the team calls instead.",
+      "calls_off",
+      options,
+    );
     return "handed_off";
   }
   const company = merchantOf(action);
@@ -94,6 +104,7 @@ export async function startCall(
       !phone
         ? `No support phone for ${company} in the merchant directory.`
         : "The bill's price or the price to aim for is missing.",
+      "call_facts_missing",
       options,
     );
     return "handed_off";
@@ -106,7 +117,7 @@ export async function startCall(
   });
   const prepared = draftPayload(action.type, finding);
   if (!draft || !prepared) {
-    await handOff(userId, action, "No call script for this request.", options);
+    await handOff(userId, action, "No call script for this request.", "no_call_script", options);
     return "handed_off";
   }
   const script = [
@@ -123,12 +134,13 @@ export async function startCall(
       userId,
       action,
       "The call script didn't pass Jane's checks; it needs a person.",
+      "script_check",
       options,
     );
     return "handed_off";
   }
 
-  await record(
+  const messageId = await record(
     userId,
     action.id,
     {
@@ -149,6 +161,7 @@ export async function startCall(
     "in_progress",
     { agentState: "waiting_reply", agentNextAt: null, userTodo: null },
     options,
+    { type: "request_sent", channel: "voice", messageId },
   );
   await logAudit(
     SYSTEM_ACTOR,
@@ -191,7 +204,7 @@ export async function handleCallResult(
     needs_person: `${company} will only talk to the account holder.`,
     no_answer: `Nobody at ${company} picked up.`,
   }[result.outcome];
-  await record(
+  const heard = messageRow(
     userId,
     action.id,
     {
@@ -214,15 +227,39 @@ export async function handleCallResult(
       question: null,
       source: "rules",
     },
+  );
+  // The result is kept either way, and taken only by the first while the agent waits for it: two at
+  // once both saw the call waiting, and each sent its own "done" email.
+  const taken = await withCase(
+    userId,
+    action.id,
+    async (tx, held) => {
+      const { id: messageId } = await tx.agentMessage.create({ data: heard, select: { id: true } });
+      if (!held) return null;
+      const { count } = await tx.action.updateMany({
+        where: { id: action.id, userId, agentState: "waiting_reply", status: "in_progress" },
+        data: { agentState: "working" },
+      });
+      await appendCaseEvent(
+        tx,
+        held,
+        count > 0
+          ? { type: "reply_taken", at: now, channel: "voice", messageId }
+          : {
+              type: "reply_kept",
+              at: now,
+              channel: "voice",
+              messageId,
+              why: "not_waiting",
+            },
+      );
+      return count > 0 ? messageId : null;
+    },
     client,
   );
-  if (action.agentState !== "waiting_reply" || action.status !== "in_progress") return "kept";
-  // One result: two at once both saw the call waiting, and each sent its own "done" email.
-  const { count } = await scopedFor(userId, client).actions.updateMany({
-    where: { id: action.id, agentState: "waiting_reply", status: "in_progress" },
-    data: { agentState: "working" },
-  });
-  if (count === 0) return "kept";
+  if (taken === null) return "kept";
+  const readAs = (read: CallRead) =>
+    ({ type: "call_read", channel: "voice", messageId: taken, result: read }) as const;
   try {
     const options = { client, now, notify };
     // An offer inside the person's limit (spec step 62) counts as accepted on the call.
@@ -254,6 +291,7 @@ export async function handleCallResult(
         userId,
         action,
         `The call says ${company} lowered the bill to ${formatCents(lowerTo)} a month, from ${formatCents(monthlyCents)}. Check it on the next bill before it counts.`,
+        readAs("price_check"),
         options,
       );
     } else if (
@@ -272,6 +310,7 @@ export async function handleCallResult(
           userTodo: null,
         },
         options,
+        readAs("lowered"),
       );
       if (withinLimit) {
         await note(
@@ -292,6 +331,7 @@ export async function handleCallResult(
           userTodo: `${company} offered ${result.offer ?? "a new plan"}. Nothing was accepted: say yes or no on your actions page.`,
         },
         options,
+        readAs("offer"),
       );
     } else if (result.outcome === "needs_person") {
       await setStatus(
@@ -304,16 +344,34 @@ export async function handleCallResult(
           userTodo: `${company} will only discuss the account with you. Our team will set up a three-way call.`,
         },
         options,
+        readAs("needs_person"),
       );
     } else {
-      await handOff(userId, action, `On the call: ${summary}`, options);
+      await handOff(
+        userId,
+        action,
+        `On the call: ${summary}`,
+        readAs(
+          result.outcome === "refused" || result.outcome === "no_answer"
+            ? result.outcome
+            : "unclear",
+        ),
+        options,
+      );
     }
   } catch (error) {
     // Waiting again, so the result can be sent again rather than left half done.
-    await scopedFor(userId, client).actions.updateMany({
-      where: { id: action.id, agentState: "working" },
-      data: { agentState: "waiting_reply" },
-    });
+    await changeCase(
+      userId,
+      action.id,
+      { type: "reply_released", at: now, channel: "voice" },
+      (tx) =>
+        tx.action.updateMany({
+          where: { id: action.id, userId, agentState: "working" },
+          data: { agentState: "waiting_reply" },
+        }),
+      client,
+    );
     throw error;
   }
   return "acted";
@@ -342,6 +400,7 @@ export async function answerOffer(
       userId,
       action,
       "The person accepted the offer made on the call; put it in place.",
+      { type: "offer_answered", channel: "owner", accepted: true },
       options,
     );
   } else {
@@ -351,6 +410,7 @@ export async function answerOffer(
       "failed",
       { agentState: "finished", userTodo: null, failureReason: "The person declined the offer." },
       options,
+      { type: "offer_answered", channel: "owner", accepted: false },
     );
   }
   await note(

@@ -122,6 +122,7 @@ export async function seedSampleWins(
       "done",
       { agentState: "finished", ...extra },
       { client, now: finished, notify: async () => {} },
+      { type: "finished" },
     );
   }
   return wins.length;

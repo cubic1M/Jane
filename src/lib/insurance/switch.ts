@@ -132,6 +132,7 @@ export async function startInsuranceSwitch(
       userId,
       action,
       "The policy or the quote to switch to isn't there anymore.",
+      "policy_gone",
       step,
     );
     return "handed_off";
@@ -141,6 +142,7 @@ export async function startInsuranceSwitch(
       userId,
       action,
       `No insurance partner can bind ${shop.pick.carrier.name} for this person; switch by hand. Keep ${old.carrier} until the new policy is paid.`,
+      "no_partner",
       step,
     );
     return "handed_off";
@@ -181,6 +183,7 @@ export async function startInsuranceSwitch(
     "in_progress",
     { agentState: "switching", agentNextAt: null, userTodo: null },
     step,
+    { type: "switch_bound" },
   );
   await note(
     userId,
@@ -249,6 +252,7 @@ export async function confirmInsuranceSwitches({
             userId,
             action,
             `No first payment confirmed for ${fresh.carrier} ${SWITCH_PAYMENT_DAYS} days after it started. The old policy is still in place.`,
+            "payment_late",
             step,
           );
           counts.handedOff += 1;
@@ -261,6 +265,7 @@ export async function confirmInsuranceSwitches({
           userId,
           action,
           `The first payment for ${fresh.carrier} didn't go through, so the old policy is still in place.`,
+          "payment_failed",
           step,
         );
         counts.handedOff += 1;
@@ -308,6 +313,7 @@ export async function confirmInsuranceSwitches({
           ...(saved !== null ? { confirmedAnnualCents: saved } : {}),
         },
         step,
+        { type: "switch_confirmed", ...(saved !== null ? { annualCents: saved } : {}) },
       );
       await note(
         userId,

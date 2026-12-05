@@ -4,6 +4,7 @@ import { loadDetectionInput } from "@/detection/input";
 import type { DetectionInput } from "@/detection/types";
 import { addDays } from "@/detection/units";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
+import { changeCase } from "@/lib/case/log";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { provenSavings } from "@/lib/savings-proof";
@@ -40,11 +41,20 @@ export async function checkResults(
     },
     select: { id: true },
   });
+  for (const { id } of late) {
+    await changeCase(
+      userId,
+      id,
+      { type: "saving_checked", at: now, to: "not_seen", cents: 0 },
+      (tx) =>
+        tx.action.updateMany({
+          where: { id, userId, status: "done", savingMissedAt: null },
+          data: { savingMissedAt: now },
+        }),
+      client,
+    );
+  }
   if (late.length > 0) {
-    await db.actions.updateMany({
-      where: { id: { in: late.map((a) => a.id) } },
-      data: { savingMissedAt: now },
-    });
     await logAudit(
       { type: "user", id: userId },
       "saving_marked_not_shown",
@@ -65,22 +75,27 @@ export async function checkResults(
     const before = a.savingHeldAt ? "held" : a.savingVerifiedAt ? "verified" : null;
     const after = r ? (r.heldOn ? "held" : "verified") : null;
     if (before === after) continue;
-    await db.actions.updateMany({
-      where: { id: a.id },
-      data: {
-        savingVerifiedAt: r ? (a.savingVerifiedAt ?? now) : null,
-        savingHeldAt: r?.heldOn ? (a.savingHeldAt ?? now) : null,
-      },
-    });
+    const to = after ?? (missed.has(a.id) || a.savingMissedAt ? "not_seen" : "done");
+    const changed = await changeCase(
+      userId,
+      a.id,
+      { type: "saving_checked", at: now, to, cents: r?.cents ?? 0 },
+      (tx) =>
+        tx.action.updateMany({
+          where: { id: a.id, userId, status: "done" },
+          data: {
+            savingVerifiedAt: r ? (a.savingVerifiedAt ?? now) : null,
+            savingHeldAt: r?.heldOn ? (a.savingHeldAt ?? now) : null,
+          },
+        }),
+      client,
+    );
+    if (changed === 0) continue;
     await logAudit(
       SYSTEM_ACTOR,
       "saving_state_changed",
       { type: "action", id: a.id },
-      {
-        from: before ?? "done",
-        to: after ?? (missed.has(a.id) || a.savingMissedAt ? "not_seen" : "done"),
-        cents: r?.cents ?? 0,
-      },
+      { from: before ?? "done", to, cents: r?.cents ?? 0 },
     );
   }
   return { marked: late.length, restored: restored.count };

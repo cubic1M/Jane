@@ -7,6 +7,8 @@ import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { personTransaction, scopedFor } from "@/lib/db-scoped";
+import type { CaseEvent, HandOffWhy, Unstamped } from "@/lib/case/events";
+import { appendCaseEvent, lockCase, withCase } from "@/lib/case/log";
 import { PLACEHOLDERS } from "@/lib/drafts";
 import { holderName } from "@/lib/holder-name";
 import type { sendAgentMail } from "./mail";
@@ -103,19 +105,22 @@ const titleOf = (action: LoadedAction) => {
   return typeof title === "string" ? title : "Your request";
 };
 
+// A change of status, with the finding's and the event that says why (src/lib/case).
 export async function setStatus(
   userId: string,
   action: LoadedAction,
   status: ActionStatus,
   data: Record<string, unknown>,
   { client, now, notify }: Required<Pick<Options, "client" | "now" | "notify">>,
+  event: Unstamped,
 ) {
   const closing = status === "done" || status === "failed";
-  // Both rows or neither: an action saved as finished beside a finding still "in progress" could
+  // All or nothing: an action saved as finished beside a finding still "in progress" could
   // never be repaired (the agent skips a finished action on retry).
   await personTransaction(
     userId,
     async (tx) => {
+      const held = await lockCase(tx, userId, action.id);
       await tx.action.updateMany({
         where: { id: action.id, userId },
         data: {
@@ -129,6 +134,7 @@ export async function setStatus(
         where: { id: action.decision.findingId, userId },
         data: { status: FINDING_STATUS[status] },
       });
+      if (held) await appendCaseEvent(tx, held, { ...event, at: now } as CaseEvent);
     },
     client,
   );
@@ -143,17 +149,33 @@ export async function setStatus(
   }
 }
 
-// Passes the action to the team with the reason, back in the queue.
+// Passes the action to the team with the reason, back in the queue. `how` is what the log says:
+// the code of a hand-off, or the reply, call result or answer that led to it.
 export async function handOff(
   userId: string,
   action: LoadedAction,
   reason: string,
+  how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered">,
   options: Required<Pick<Options, "client" | "now" | "notify">>,
 ) {
-  await scopedFor(userId, options.client).actions.updateMany({
-    where: { id: action.id },
-    data: { agentState: "handed_off", handoffReason: reason, agentNextAt: null, status: "queued" },
-  });
+  const event: Unstamped = typeof how === "string" ? { type: "handed_off", why: how } : how;
+  await withCase(
+    userId,
+    action.id,
+    async (tx, held) => {
+      await tx.action.updateMany({
+        where: { id: action.id, userId },
+        data: {
+          agentState: "handed_off",
+          handoffReason: reason,
+          agentNextAt: null,
+          status: "queued",
+        },
+      });
+      if (held) await appendCaseEvent(tx, held, { ...event, at: options.now } as CaseEvent);
+    },
+    options.client,
+  );
   // Spec step 138: the team never works a sample person's request, so it isn't promised.
   await note(
     userId,
@@ -183,32 +205,59 @@ export function fill(text: string, action: LoadedAction): string {
     : filled;
 }
 
+export type NewMessage = {
+  direction: "outbound" | "inbound" | "note";
+  to: string;
+  from: string;
+  subject: string;
+  body: string;
+};
+
+export const messageRow = (
+  userId: string,
+  actionId: string,
+  message: NewMessage,
+  reading: ReplyReading | null,
+) => ({
+  userId,
+  actionId,
+  direction: message.direction,
+  toAddress: message.to,
+  fromAddress: message.from,
+  subject: message.subject.slice(0, 300),
+  body: message.body.slice(0, AGENT_MAX_BODY),
+  outcome: reading?.outcome ?? null,
+  summary: reading?.summary ?? null,
+});
+
+// Keeps a message, and with `event` logs it in the same transaction, pointing at it by id.
+// Returns the message's id.
 export async function record(
   userId: string,
   actionId: string,
-  message: {
-    direction: "outbound" | "inbound" | "note";
-    to: string;
-    from: string;
-    subject: string;
-    body: string;
-  },
+  message: NewMessage,
   reading: ReplyReading | null,
   client: PrismaClient,
-) {
-  await scopedFor(userId, client).agentMessages.create({
-    data: {
-      userId,
-      actionId,
-      direction: message.direction,
-      toAddress: message.to,
-      fromAddress: message.from,
-      subject: message.subject.slice(0, 300),
-      body: message.body.slice(0, AGENT_MAX_BODY),
-      outcome: reading?.outcome ?? null,
-      summary: reading?.summary ?? null,
+  event?: (messageId: string) => CaseEvent,
+): Promise<string> {
+  const data = messageRow(userId, actionId, message, reading);
+  if (!event) {
+    const { id } = await scopedFor(userId, client).agentMessages.create({
+      data,
+      select: { id: true },
+    });
+    return id;
+  }
+  return withCase(
+    userId,
+    actionId,
+    async (tx, held) => {
+      const { id } = await tx.agentMessage.create({ data, select: { id: true } });
+      if (held) await appendCaseEvent(tx, held, event(id));
+      return id;
     },
-  });
+    client,
+  );
 }
 
 // A step that isn't a message, for the timeline: "Passed to our team: …", "Saw $50.00
