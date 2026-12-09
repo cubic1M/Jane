@@ -92,7 +92,8 @@ function drawPage(doc, spec, page, pageNo, pageCount, answer, state) {
           quote: item.t,
           kind: item.note.kind,
           date: item.note.date ?? "",
-          line_index: item.note.onLast ? answer.lines.length - 1 : -1,
+          // Rows are added to the answer after the page is drawn: count the ones drawn so far.
+          line_index: item.note.onLast ? answer.lines.length + rows.length - 1 : -1,
         });
       }
       y += ROW;
@@ -103,6 +104,7 @@ function drawPage(doc, spec, page, pageNo, pageCount, answer, state) {
     } else if (item.gap) {
       y += item.gap;
     } else if (item.r) {
+      item.r.heading = state.heading;
       rows.push({ item: item.r, y });
       y += item.r.stacked ? ROW * 2 : ROW;
     } else if (item.stub) {
@@ -270,12 +272,12 @@ function cable() {
           { h: "Regular monthly charges" },
           r("Business Internet 300 Mbps", cents(89.99), { svc: 0 }),
           r("New customer promotional discount", cents(-20), { svc: 0 }),
-          r("Voice line (5 lines)", cents(75), { svc: 1 }),
-          r("Cable modem rental", cents(14), { svc: 2 }),
           {
             t: "Promotional price ends Feb 20, 2027",
-            note: { kind: "promo_end", date: "2027-02-20", onLast: false },
+            note: { kind: "promo_end", date: "2027-02-20", onLast: true },
           },
+          r("Voice line (5 lines)", cents(75), { svc: 1 }),
+          r("Cable modem rental", cents(14), { svc: 2 }),
           { gap: 4 },
           { h: "Other charges and credits" },
           r("Outage credit, Oct 29 to Oct 30", cents(-6.25)),

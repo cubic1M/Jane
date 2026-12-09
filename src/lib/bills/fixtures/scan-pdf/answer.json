@@ -40,7 +40,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Other charges and credits",
+      "section_heading": "Regular monthly charges",
       "description": "Business Internet 300 Mbps",
       "quote": "Business Internet 300 Mbps $89.99",
       "amount": "89.99",
@@ -51,7 +51,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Other charges and credits",
+      "section_heading": "Regular monthly charges",
       "description": "New customer promotional discount",
       "quote": "New customer promotional discount -$20.00",
       "amount": "-20.00",
@@ -62,7 +62,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Other charges and credits",
+      "section_heading": "Regular monthly charges",
       "description": "Voice line (5 lines)",
       "quote": "Voice line (5 lines) $75.00",
       "amount": "75.00",
@@ -73,7 +73,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Other charges and credits",
+      "section_heading": "Regular monthly charges",
       "description": "Cable modem rental",
       "quote": "Cable modem rental $14.00",
       "amount": "14.00",
@@ -222,7 +222,7 @@
       "quote": "Promotional price ends Feb 20, 2027",
       "kind": "promo_end",
       "date": "2027-02-20",
-      "line_index": -1
+      "line_index": 3
     }
   ]
 }

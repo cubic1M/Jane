@@ -40,7 +40,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Non-recurring charges (NRC)",
+      "section_heading": "Monthly recurring charges (MRC)",
       "description": "Ethernet access 100 Mbps, circuit 51.L1XX.000447",
       "quote": "Ethernet access 100 Mbps, circuit 51.L1XX.000447 Nov 1 - Nov 30 $420.00",
       "amount": "420.00",
@@ -51,7 +51,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Non-recurring charges (NRC)",
+      "section_heading": "Monthly recurring charges (MRC)",
       "description": "Managed router",
       "quote": "Managed router Nov 1 - Nov 30 $65.00",
       "amount": "65.00",

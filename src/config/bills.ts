@@ -166,3 +166,75 @@ export const VENDORS: readonly Vendor[] = [
   { key: "nextiva", name: "Nextiva", aliases: ["nextiva"] },
   { key: "8x8", name: "8x8", aliases: ["8x8"] },
 ];
+
+// ---------------------------------------------------------------------------------------------
+// Findings (src/lib/bills/findings.ts, classify.ts). The thresholds and the confidence bases are
+// starting values set by rule, NOT measured: nothing here has been checked against real bills yet.
+// A person who reads a confidence percent should read it as "how much of the checking passed", not as
+// a probability. Change one only with the rule's tests beside it.
+
+// Bump when a rule or a threshold changes, so old findings can be told from new ones.
+export const FINDINGS_RULE_VERSION = 1;
+
+// Today is the person's own day ("YYYY-MM-DD", src/lib/today.ts); a window is inclusive at both ends.
+export const PROMO_ENDING_DAYS = 60;
+export const CONTRACT_ENDING_DAYS = 90;
+
+// A recurring charge rose by at least this much AND this share since the earlier bill.
+export const PRICE_ROSE_MIN_CENTS = 100;
+export const PRICE_ROSE_MIN_PERCENT = 2;
+
+// Company-set fees are shown when they add up to at least this much AND this share of the bill's
+// charges before tax.
+export const COMPANY_FEE_MIN_CENTS = 500;
+export const COMPANY_FEE_MIN_PERCENT = 3;
+
+// Two identical lines are a duplicate only at or above this amount.
+export const DUPLICATE_MIN_CENTS = 500;
+// The same one-time charge on the bill before is only a repeat when that bill is this close in time.
+export const REPEAT_WITHIN_DAYS = 45;
+
+export const BILL_CONFIDENCE = {
+  // The rule's own starting percent, before what could not be checked takes some off.
+  base: {
+    late_fee: 90,
+    price_rose: 90,
+    promo_ending: 85,
+    promo_ending_untied: 70,
+    promo_expired: 80,
+    company_fee_listed: 85,
+    // The provider's page was only seen as a search summary.
+    company_fee_listed_unread: 70,
+    // Only the bill's own heading ("Surcharges & fees") says it is a fee.
+    company_fee_heading: 50,
+    duplicate_charge: 65,
+    duplicate_charge_repeat: 70,
+    contract_ending: 85,
+  },
+  // Taken off when the lines could not be held to a stated total (a left-out line can't be seen).
+  noTotal: 15,
+  // Taken off when an evidence line was found on its page but not on its own row.
+  pageOnly: 5,
+  // Taken off when a PDF with a text layer has evidence that was never checked against it.
+  unchecked: 15,
+  // A scan or a picture can't be checked against the file: nothing is above this.
+  capUnchecked: 70,
+  floor: 30,
+  // Below this a finding is not shown: it is counted as "could not tell".
+  showMin: 50,
+} as const;
+
+// Words, as case-insensitive patterns on a line's own label, in the order classify.ts tries them.
+export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fee|charge)|past due (fee|charge)|returned (payment|check)|restoral|reconnect(ion)?( fee| charge)?)\b`;
+export const TAX_WORDS = String.raw`\b(sales tax|excise|gross receipts|9-?1-?1|988|franchise (fee|tax|cost)|relay|telecommunications tax|communications (service )?tax|utility tax|municipal)\b`;
+export const DISCOUNT_WORDS = String.raw`\b(discount|promo|promotion|promotional offer|offer|bundle|autopay|paperless)\b`;
+// ("Other charges" is not here: providers put monthly add-ons under it, so it says nothing about one-time.)
+// A heading that says a line is a company fee, a tax, or recurring, one-time, usage or equipment.
+export const HEADING_WORDS = {
+  fee: String.raw`\b(surcharges?|fees?)\b`,
+  tax: String.raw`\b(tax(es)?|government)\b`,
+  recurring: String.raw`\b(monthly|recurring|mrc|regular|service details)\b`,
+  oneTime: String.raw`\b(one[- ]?time|non[- ]?recurring|nrc|activity since|installation)\b`,
+  usage: String.raw`\b(usage|overage|long distance)\b`,
+  equipment: String.raw`\b(equipment|device|rental|installment)\b`,
+} as const;

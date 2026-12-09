@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { classifyLine } from "./classify";
 import type { PdfText } from "./pdf-text";
 import { readPdfText } from "./pdf-text";
 import { parseReaderAnswer, type ReaderAnswer } from "./schema";
@@ -43,3 +44,48 @@ export const TEXT_FIXTURES = [
   "voip-table",
   "carrier-invoice",
 ] as const;
+
+// A checked reading as the rows the rules take: classified as the job will classify it, with ids made
+// from the bill's own.
+export function toRuleBill(
+  id: string,
+  result: import("./validate").Validated,
+  accountHash: string | null = result.account ? `h1:test:${result.account.normalized}` : null,
+): import("./findings").RuleBill {
+  return {
+    id,
+    billDate: result.billDate ?? "1970-01-01",
+    accountHash,
+    status: result.status === "failed" ? "failed" : result.status,
+    checkLevel: result.checkLevel,
+    sumChecked: result.sumChecked,
+    contractEndDate: result.contractEndDate,
+    serviceCount: result.services.length,
+    lines: result.lines.map((l) => {
+      const c = classifyLine(l, result.vendorKey);
+      return {
+        id: `${id}:line:${l.position}`,
+        position: l.position,
+        description: l.description,
+        sectionHeading: l.sectionHeading,
+        amountCents: l.amountCents,
+        isSubtotal: l.isSubtotal,
+        chargeClass: c.chargeClass,
+        classSource: c.source,
+        pageRead: c.pageRead,
+        periodStart: l.periodStart,
+        periodEnd: l.periodEnd,
+        servicePosition: l.servicePosition,
+        quoteLevel: l.quoteLevel === "missing" ? null : l.quoteLevel,
+      };
+    }),
+    notes: result.notes.map((n) => ({
+      id: `${id}:note:${n.position}`,
+      position: n.position,
+      kind: n.kind,
+      onDate: n.onDate,
+      linePosition: n.linePosition,
+      quoteLevel: n.quoteLevel === "missing" ? null : n.quoteLevel,
+    })),
+  };
+}
