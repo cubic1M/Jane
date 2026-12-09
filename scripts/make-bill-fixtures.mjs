@@ -185,15 +185,33 @@ function build(spec) {
   };
   const { doc, done } = newDoc(spec.name);
   const state = { heading: "" };
-  // Row text as printed, and the new charges as the lines add up.
+  // The new charges are what the detail lines add up to. Rows that restate a total are filled from it, so
+  // a bill prints the totals its own lines make: "later: 'all'" is the whole, "sumPrev" the lines since
+  // the last such row on the page.
   let charges = 0;
+  for (const page of spec.pages) {
+    for (const item of page.items) {
+      if (item.r && !item.r.sub && !item.r.payment) charges += item.r.c;
+    }
+  }
+  for (const page of spec.pages) {
+    let running = 0;
+    for (const item of page.items) {
+      if (!item.r) continue;
+      const r = item.r;
+      if (r.sumPrev) {
+        r.c = running;
+        running = 0;
+      } else if (!r.sub && !r.payment) running += r.c;
+      if (r.later === "all") r.c = charges;
+    }
+  }
   for (const page of spec.pages) {
     for (const item of page.items) {
       if (!item.r) continue;
       const r = item.r;
       r.shown = dollars(r.c, spec.creditStyle ?? "minus");
       r.label = r.wrapFirst ?? (r.numbered ? `${r.numbered}. ${r.d}` : r.d);
-      if (!r.sub && !r.payment) charges += r.c;
     }
   }
   answer.header.new_charges = signed(spec.newChargesOverride ?? charges);
@@ -350,8 +368,6 @@ function blocks() {
         title: "Account summary",
         items: [
           { h: "Service summary" },
-          sub("Total for Internet", 0, { later: "Internet" }),
-          sub("Total for Phone", 0, { later: "Phone" }),
           sub("Total services", 0, { later: "all" }),
           { t: "Your last bill and payment: Payment, Nov 07 - Thank you!" },
           r("Payment, Nov 07 - Thank you!", -cents(110.5), { payment: true, sub: true }),
@@ -374,7 +390,7 @@ function blocks() {
           { h: "Government taxes and fees" },
           r("State 911 service fee", cents(0.75), { numbered: 6 }),
           r("State sales tax", cents(5.22), { numbered: 7 }),
-          sub("Total for Internet", cents(93.31 + 0.0)),
+          sub("Total for Internet", 0, { sumPrev: true }),
           { h: "Activity since last bill: Oct 18 - Nov 17" },
           r("Late payment charge", lateFee, { numbered: 8, per: "Oct 18 - Nov 17" }),
           { gap: 4 },
@@ -403,7 +419,7 @@ function blocks() {
           r("Federal universal service charge", cents(5.9), { numbered: 12 }),
           { h: "Government taxes and fees" },
           r("City sales tax", cents(3.14), { numbered: 13 }),
-          sub("Total for Phone", cents(87.04)),
+          sub("Total for Phone", 0, { sumPrev: true }),
           { h: "Important information" },
           { t: "Late payment: a charge applies to balances not paid by the due date." },
         ],
@@ -556,7 +572,7 @@ function voip() {
       {
         title: "Totals and remit to",
         items: [
-          sub("Invoice subtotal", cents(290.45)),
+          sub("Invoice subtotal", 0, { later: "all" }),
           {
             t: "Contract 1122334: 36 month term ends Nov 04, 2028.",
             note: { kind: "contract_end", date: "2028-11-04" },
@@ -599,6 +615,7 @@ function carrier() {
           { h: "Charge summary" },
           sub("Recurring charges", 0, { later: "mrc" }),
           sub("One-time charges", 0, { later: "nrc" }),
+          sub("Total charges", 0, { later: "all" }),
         ],
       },
       {
