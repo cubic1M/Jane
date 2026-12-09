@@ -67,6 +67,10 @@ const TABLE: { event: Unstamped; allows: string[] }[] = [
     allows: moves(`${open}|${closed} ${taken} > =/=`),
   },
   {
+    event: { type: "send_started", send: "request", via: "resend" },
+    allows: moves(`${open} working|waiting_reply > =/=`),
+  },
+  {
     event: { type: "handed_off", why: "no_reply" },
     allows: moves(`${open} working|waiting_reply|confirming|switching > queued/handed_off`),
   },

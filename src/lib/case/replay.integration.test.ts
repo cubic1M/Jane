@@ -188,6 +188,8 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
   const says = (kind: Parameters<typeof simulatedBody>[0]) =>
     simulatedBody(kind, "request_refund", "Target");
   const SENT = ["started", "request_due", "request_sent"];
+  // The same by email: an email is marked as about to go (src/lib/agent/send-mark.ts).
+  const MAILED = ["started", "request_due", "send_started", "request_sent"];
   const CALLED = ["started", "request_sent"];
   const READ = [...SENT, "reply_taken", "reply_read"];
 
@@ -257,11 +259,14 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
       await agentStep(userId, actionId, { client, now: later(8), notify, send: deliver });
       await runAgentFollowUps({ client, now: later(12), userIds: [userId] });
       await replays(actionId, [
-        ...SENT,
+        ...MAILED,
         "follow_up_due",
+        "send_started",
         "send_failed",
+        "send_started",
         "follow_up_sent",
         "follow_up_due",
+        "send_started",
         "follow_up_sent",
         "follow_up_due",
       ]);
@@ -320,19 +325,21 @@ describe.runIf(url)("a case's log, replayed", { timeout: 120_000 }, () => {
       await agentStep(userId, actionId, { client, notify, send: deliver });
       read.mockRejectedValueOnce(new Error("reader down"));
       await expect(reply(actionId, says("needs_info"))).rejects.toThrow("reader down");
-      await replays(actionId, [...SENT, "reply_taken", "reply_released"]);
+      await replays(actionId, [...MAILED, "reply_taken", "reply_released"]);
       await reply(actionId, says("needs_info"));
       deliver.mockRejectedValueOnce(new Error("mail down"));
       await expect(
         answerCompany(userId, actionId, "The last 4 digits are 4821.", { client, send: deliver }),
       ).rejects.toThrow("mail down");
       await replays(actionId, [
-        ...SENT,
+        ...MAILED,
         "reply_taken",
         "reply_released",
         "reply_taken",
         "reply_read",
         "answer_given",
+        "send_started",
+        "send_failed",
         "answer_released",
       ]);
     } finally {

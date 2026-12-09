@@ -80,6 +80,8 @@ export type OutgoingMail = {
   replyTo: string;
   // The same key is one email, however often it is asked for (Resend, for 24 hours).
   idempotencyKey?: string;
+  // How the provider can be asked afterwards whether it sent this (src/lib/email-lookup.ts).
+  tag?: string;
 };
 
 export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
@@ -94,5 +96,6 @@ export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
       .replaceAll(">", "&gt;")}</pre>`,
     replyTo: mail.replyTo,
     idempotencyKey: mail.idempotencyKey,
+    tag: mail.tag,
   });
 }

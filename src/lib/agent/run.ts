@@ -818,7 +818,7 @@ export async function answerCompany(
   );
   if (!given) throw new AnswerError("Your answer is already on its way.");
   try {
-    await sendAnswer(
+    const result = await sendAnswer(
       userId,
       action,
       `From the account holder: ${words}`,
@@ -831,6 +831,10 @@ export async function answerCompany(
         deliver,
       },
     );
+    // Nothing went: the case moved on while the answer was being sent (the team took it, say).
+    if (result !== "sent") {
+      throw new AnswerError("This one has moved on, so your answer wasn't sent.");
+    }
   } catch (error) {
     await advanceCase(
       userId,

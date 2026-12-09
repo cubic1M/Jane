@@ -25,6 +25,7 @@ export type HandOffWhy =
   | "no_call_script"
   | "script_check"
   | "send_failed"
+  | "send_unknown"
   | "cannot_answer"
   | "unread_reply"
   | "switch_new_service"
@@ -35,6 +36,8 @@ export type HandOffWhy =
   | "payment_failed";
 
 export type SendKind = "request" | "follow_up" | "answer";
+// The mail provider an email was handed to.
+export type SendVia = "resend" | "agentmail";
 export type ReplyOutcome = "done" | "needs_info" | "needs_person" | "refused" | "unclear";
 // What Jane does about a company's question: answers it itself, asks the person, or neither,
 // because it asked for something Jane never shares.
@@ -64,6 +67,9 @@ type Happened =
   // An email that left after the case had moved on from waiting for it.
   | { type: "late_send"; messageId: string }
   | { type: "send_failed"; send: SendKind }
+  // Written before the email is handed to the provider, so a case whose process was lost
+  // in between can tell that an email may have gone (src/lib/agent/send-mark.ts).
+  | { type: "send_started"; send: SendKind; via: SendVia }
   | { type: "handed_off"; why: HandOffWhy }
   // A company that only cancels from the person's own account.
   | { type: "self_cancel_asked"; confirmAfter: string }

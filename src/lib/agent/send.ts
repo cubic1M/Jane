@@ -12,6 +12,7 @@ import { DAY_MS } from "@/lib/dates";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { draftMessage, draftPayload } from "@/lib/drafts";
+import { EmailSendError, sendTag } from "@/lib/email";
 import { checkGuardrails } from "@/lib/guardrails";
 import { holderName } from "@/lib/holder-name";
 import type { JobAttempt, JobPayload } from "@/lib/jobs";
@@ -34,12 +35,14 @@ import {
 } from "./action";
 import { composeAnswer, type KnownFacts } from "./auto-answer";
 import { agentFromAddress, mailMode, replyAddress, sendAgentMail } from "./mail";
+import { failedKey, markBeforeSending } from "./send-mark";
 import { simulatedAddress } from "./simulated-company";
 
 // The agent's emails, each sent once. Deciding to send is one transaction (the event, the case, and
 // a job in the outbox); sending is the job. It carries a key of the action, the step and the
-// attempt: whoever runs it, twice or two at once, one email goes, and the key goes to the mail
-// provider too, so a runner lost between sending and recording doesn't send a second one.
+// attempt: whoever runs it, twice or two at once, one email goes. A runner lost between the
+// provider taking the email and the case saying so is not trusted to have sent nothing: the try
+// logs "about to send" first, and a retry that finds it asks (./send-mark.ts) before it sends.
 
 export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "skipped";
 
@@ -159,7 +162,12 @@ function wanted(send: SendKind, action: LoadedAction): boolean {
 
 type Sending = Required<Pick<Options, "client" | "now" | "notify">> & {
   deliver: typeof sendAgentMail;
+  lookup?: Options["lookup"];
 };
+
+// The errors a try has already logged as the provider's plain "no": the catch around it doesn't
+// log a second one.
+const logged = new WeakSet<object>();
 
 // The job behind a planned send. Two at once wait for each other, and the second finds it sent.
 export async function executeSend(
@@ -170,6 +178,7 @@ export async function executeSend(
     now = new Date(),
     send: deliver = sendAgentMail,
     notify = sendStatusEmail,
+    lookup,
   }: Options = {},
 ): Promise<StepResult> {
   const { userId, actionId, key, send } = payload;
@@ -197,7 +206,7 @@ export async function executeSend(
         );
         return "handed_off";
       }
-      const how = { client, now, notify, deliver };
+      const how = { client, now, notify, deliver, lookup };
       try {
         if (send === "request") return await sendRequest(userId, action, key, how);
         if (send === "follow_up") return await sendFollowUp(userId, action, key, how);
@@ -214,13 +223,15 @@ export async function executeSend(
           );
           return "handed_off";
         }
-        await advanceCase(
-          userId,
-          actionId,
-          { type: "send_failed", at: now, channel: "email", send },
-          {},
-          client,
-        );
+        if (!(typeof error === "object" && error !== null && logged.has(error))) {
+          await advanceCase(
+            userId,
+            actionId,
+            { type: "send_failed", at: now, channel: "email", send },
+            {},
+            client,
+          );
+        }
         throw error;
       }
     },
@@ -229,24 +240,66 @@ export async function executeSend(
   return locked.ran ? locked.value : "skipped";
 }
 
+type Delivered = { message: NewMessage; jobs: CaseJob[] };
+
 // Delivers one email, or hands it to the simulated company: its answer is a job, written with the
-// record of the email, and comes back through the same path a real reply takes.
+// record of the email, and comes back through the same path a real reply takes. A real email is
+// marked first (./send-mark.ts); the result is a string when nothing was sent and the case is not
+// to be recorded as sent: it went to a person, or moved on while this was being decided.
 async function deliverMail(
   userId: string,
   action: LoadedAction,
   mail: { to: string; subject: string; body: string },
-  key: string,
-  { client, deliver }: Pick<Sending, "client" | "deliver">,
-): Promise<{ message: NewMessage; jobs: CaseJob[] }> {
+  { key, send }: { key: string; send: SendKind },
+  { client, now, notify, deliver, lookup }: Sending,
+): Promise<Delivered | "handed_off" | "skipped"> {
   const real = (await mailModeFor(userId, client)) === "email";
   if (real) {
-    await deliver({
-      to: mail.to,
-      subject: mail.subject,
-      text: mail.body,
-      replyTo: replyAddress(action.replyToken ?? ""),
-      idempotencyKey: `agent:${key}`,
-    });
+    const marked = await markBeforeSending(
+      userId,
+      action.id,
+      { key, send, to: mail.to },
+      { client, now, lookup },
+    );
+    if (marked.to === "skip") return "skipped";
+    if (marked.to === "ask_a_person") {
+      await handOff(
+        userId,
+        action,
+        `An email to ${merchantOf(action)} may or may not have gone out, and the mail provider can't say. Check with them before sending it again.`,
+        "send_unknown",
+        { client, now, notify },
+      );
+      return "handed_off";
+    }
+    // "record": the provider has it. Its words are the retry's, as for any retry (the case keeps
+    // what it would have sent), and nothing goes a second time.
+    if (marked.to === "send") {
+      try {
+        await deliver({
+          to: mail.to,
+          subject: mail.subject,
+          text: mail.body,
+          replyTo: replyAddress(action.replyToken ?? ""),
+          idempotencyKey: `agent:${key}`,
+          tag: sendTag(key),
+        });
+      } catch (error) {
+        // The provider's plain "no" means nothing went: a retry is not in doubt. Anything else may
+        // have gone, and the next try asks.
+        if (!(error instanceof EmailSendError && error.maybeSent)) {
+          await advanceCase(
+            userId,
+            action.id,
+            { type: "send_failed", at: now, channel: "email", send },
+            { dedupeKey: failedKey(key, marked.n) },
+            client,
+          );
+          if (typeof error === "object" && error !== null) logged.add(error);
+        }
+        throw error;
+      }
+    }
   }
   return {
     message: { direction: "outbound", from: agentFromAddress(), ...mail },
@@ -314,7 +367,15 @@ async function sendRequest(
     );
     return "handed_off";
   }
-  const { message, jobs } = await deliverMail(userId, action, { to, subject, body }, key, how);
+  const delivered = await deliverMail(
+    userId,
+    action,
+    { to, subject, body },
+    { key, send: "request" },
+    how,
+  );
+  if (typeof delivered === "string") return delivered;
+  const { message, jobs } = delivered;
   await setStatus(
     userId,
     action,
@@ -342,7 +403,7 @@ async function sendFollowUp(
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  const { message, jobs } = await deliverMail(
+  const delivered = await deliverMail(
     userId,
     action,
     {
@@ -350,9 +411,11 @@ async function sendFollowUp(
       subject: replySubject(first.subject),
       body: `Hello again,\n\nFollowing up on my message below. Could you let us know where this stands?\n\nThank you.\n${AGENT_SIGNATURE}\n\n${quoted}`,
     },
-    key,
+    { key, send: "follow_up" },
     how,
   );
+  if (typeof delivered === "string") return delivered;
+  const { message, jobs } = delivered;
   await record(userId, action.id, message, null, client, {
     event: (messageId) => ({ type: "follow_up_sent", at: now, channel: "email", messageId }),
     dedupeKey: sentKey(key),
@@ -370,10 +433,10 @@ export async function sendAnswer(
   key: string,
   by: "jane" | "owner",
   how: Sending,
-): Promise<void> {
+): Promise<"sent" | "handed_off" | "skipped"> {
   const { client, now, notify } = how;
   const first = action.agentMessages[0]!;
-  const { message, jobs } = await deliverMail(
+  const delivered = await deliverMail(
     userId,
     action,
     {
@@ -381,9 +444,11 @@ export async function sendAnswer(
       subject: replySubject(first.subject),
       body: `Hello,\n\nThank you. ${answer}\n\nCould you go ahead with the request?\n\n${AGENT_SIGNATURE}`,
     },
-    key,
+    { key, send: "answer" },
     how,
   );
+  if (typeof delivered === "string") return delivered;
+  const { message, jobs } = delivered;
   await setStatus(
     userId,
     action,
@@ -393,6 +458,7 @@ export async function sendAnswer(
     { message, left: true, dedupeKey: sentKey(key), jobs },
   );
   await audited(userId, action);
+  return "sent";
 }
 
 // The answer Jane writes itself, from the person's own data and the facts the company asked for.
@@ -418,7 +484,15 @@ async function sendOwnAnswer(
     );
     return "handed_off";
   }
-  await sendAnswer(userId, action, `${AUTO_ANSWER_MARK} ${answer}`, key, "jane", how);
+  const result = await sendAnswer(
+    userId,
+    action,
+    `${AUTO_ANSWER_MARK} ${answer}`,
+    key,
+    "jane",
+    how,
+  );
+  if (result !== "sent") return result;
   await note(userId, action.id, `Answered ${merchantOf(action)}'s question: ${answer}`, client);
   await track(userId, "agent_answered_itself", { action_type: action.type });
   return "sent";
