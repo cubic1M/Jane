@@ -31,10 +31,14 @@ describe("the bill file", () => {
     ).toEqual(["src/lib/bills/file.ts", "src/lib/bills/upload.ts"]);
   });
 
-  it("is read only by the job and by its owner's own view", () => {
+  it("is read only by the job, and opened for its owner only by the file route", () => {
     expect(naming(/\breadBillFile\(/)).toEqual([
       "src/lib/bills/file.ts",
       "src/lib/bills/read-job.ts",
+    ]);
+    expect(naming(/\bopenBillFile\(/)).toEqual([
+      "src/app/api/business/bills/[id]/file/route.ts",
+      "src/lib/bills/file.ts",
     ]);
   });
 
