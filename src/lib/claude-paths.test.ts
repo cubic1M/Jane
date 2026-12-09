@@ -61,6 +61,7 @@ const CALLERS: [file: string, shows: RegExp][] = [
   ["src/app/admin/actions/[actionId]/actions.ts", /draftMessage\([^;]*client: meteredClaude/],
   ["src/lib/check-in.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/documents/store.ts", /claude = meteredClaude\(userId\)/],
+  ["src/lib/bills/read-job.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/tax-notices/index.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/draft-return/index.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/prior-return/index.ts", /claude = meteredClaude\(userId\)/],

@@ -13,6 +13,7 @@ import { finishImport } from "@/lib/import/background";
 import { db as defaultClient } from "@/lib/db";
 import { agentStep, handleReply, lookUpSupportFor } from "@/lib/agent/run";
 import { simulatedReply } from "@/lib/agent/simulated-company";
+import { readBillJob } from "@/lib/bills/read-job";
 import { log, logText } from "@/lib/log";
 import { simulatedCallResult } from "@/lib/voice/calls";
 import { explainFindings } from "@/lib/explanations";
@@ -40,8 +41,16 @@ export type JobKind =
   | "controller_run"
   | "controller_step"
   // An upload's work after its rows are saved (src/lib/import/background.ts).
-  | "import_finish";
-export type JobPayload = { userId: string; actionId?: string; step?: string; importRunId?: string };
+  | "import_finish"
+  // A business's bill, read by Claude and checked (src/lib/bills/read-job.ts).
+  | "bill_read";
+export type JobPayload = {
+  userId: string;
+  actionId?: string;
+  step?: string;
+  importRunId?: string;
+  billId?: string;
+};
 // Tests pass only the handlers they need; a job with no handler fails like any error.
 export type Handlers = Partial<Record<JobKind, (payload: JobPayload) => Promise<unknown>>>;
 
@@ -67,6 +76,10 @@ const HANDLERS: Required<Handlers> = {
     const finished = await finishImport(payload.userId, payload.importRunId);
     if (isStatementTrialUser(payload.userId)) await countTry("scan_finished");
     return finished;
+  },
+  bill_read: async (payload) => {
+    if (!payload.billId) throw new Error("This job needs a billId");
+    return readBillJob(payload.userId, payload.billId);
   },
 };
 

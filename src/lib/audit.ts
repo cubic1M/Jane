@@ -263,6 +263,13 @@ export type AuditEvent =
   | "document_viewed"
   | "document_facts_saved"
   | "document_deleted"
+  // The bill check (src/lib/bills): a business's bill uploaded, read by Claude (the model, never the
+  // words), failed (a reason code), opened by its owner, or deleted. Never the file or what it says.
+  | "business_bill_uploaded"
+  | "business_bill_read"
+  | "business_bill_failed"
+  | "business_bill_viewed"
+  | "business_bill_deleted"
   // The tax-time pack downloaded as a CSV (spec step 72).
   | "tax_pack_downloaded"
   // Spec step 171: the audit pack for a year downloaded.
