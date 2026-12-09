@@ -1,0 +1,175 @@
+{
+  "is_bill": true,
+  "header": {
+    "vendor_name": "Lakeside Voice Cloud",
+    "account_number": "3590604",
+    "invoice_number": "40001234567",
+    "bill_date": "2026-11-05",
+    "period_start": "2026-11-05",
+    "period_end": "2026-12-04",
+    "due_date": "2026-12-05",
+    "previous_balance": "0.00",
+    "payments": "0.00",
+    "new_charges": "290.40",
+    "total_due": "290.40",
+    "contract_end_date": "2028-11-04",
+    "page_count": 2
+  },
+  "lines": [
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Business Phone Service Enterprise, 36 month",
+      "quote": "Business Phone Service Enterprise, 36 month 1 $15.95 $15.95",
+      "amount": "15.95",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 0
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Additional users",
+      "quote": "Additional users 10 $15.95 $159.50",
+      "amount": "159.50",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 0
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Auto attendant",
+      "quote": "Auto attendant 1 $10.00 $10.00",
+      "amount": "10.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Call recording",
+      "quote": "Call recording 2 $10.00 $20.00",
+      "amount": "20.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Federal FCC regulatory fee",
+      "quote": "Federal FCC regulatory fee $0.17",
+      "amount": "0.17",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "State communications service tax",
+      "quote": "State communications service tax $7.62",
+      "amount": "7.62",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "State E-911",
+      "quote": "State E-911 $8.25",
+      "amount": "8.25",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Federal FUSF",
+      "quote": "Federal FUSF $10.91",
+      "amount": "10.91",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "E911 fee",
+      "quote": "E911 fee $13.75",
+      "amount": "13.75",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Regulatory recovery fee",
+      "quote": "Regulatory recovery fee $44.25",
+      "amount": "44.25",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Taxes and fees",
+      "description": "Taxes and fees subtotal",
+      "quote": "Taxes and fees subtotal $84.95",
+      "amount": "84.95",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Taxes and fees",
+      "description": "Invoice subtotal",
+      "quote": "Invoice subtotal $290.45",
+      "amount": "290.45",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    }
+  ],
+  "services": [
+    {
+      "page": 1,
+      "quote": "Business Phone Service Enterprise, 36 month: quantity 1 plus 10 additional users",
+      "kind": "phone_line",
+      "name": "Business Phone Service Enterprise",
+      "speed_down_mbps": -1,
+      "speed_up_mbps": -1,
+      "line_count": 11,
+      "phone_number": "",
+      "equipment": "",
+      "service_address": ""
+    }
+  ],
+  "notes": [
+    {
+      "page": 2,
+      "quote": "Contract 1122334: 36 month term ends Nov 04, 2028.",
+      "kind": "contract_end",
+      "date": "2028-11-04",
+      "line_index": -1
+    }
+  ]
+}

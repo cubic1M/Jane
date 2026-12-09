@@ -1,0 +1,264 @@
+{
+  "is_bill": true,
+  "header": {
+    "vendor_name": "Harbor Telecom Services",
+    "account_number": "6620114",
+    "invoice_number": "",
+    "bill_date": "2026-11-17",
+    "period_start": "2026-11-18",
+    "period_end": "2026-12-17",
+    "due_date": "2026-12-14",
+    "previous_balance": "110.50",
+    "payments": "-110.50",
+    "new_charges": "201.84",
+    "total_due": "201.84",
+    "contract_end_date": "",
+    "page_count": 3
+  },
+  "lines": [
+    {
+      "page": 1,
+      "section_heading": "Service summary",
+      "description": "Total for Internet",
+      "quote": "Total for Internet $0.00",
+      "amount": "0.00",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Service summary",
+      "description": "Total for Phone",
+      "quote": "Total for Phone $0.00",
+      "amount": "0.00",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Service summary",
+      "description": "Total services",
+      "quote": "Total services $0.00",
+      "amount": "0.00",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Service summary",
+      "description": "Payment, Nov 07 - Thank you!",
+      "quote": "Payment, Nov 07 - Thank you! ($110.50)",
+      "amount": "-110.50",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Internet 50 Promotional Offer",
+      "quote": "1. Internet 50 Promotional Offer Nov 18 - Dec 17 $64.99",
+      "amount": "64.99",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Static IP 8",
+      "quote": "2. Static IP 8 Nov 18 - Dec 17 $25.00",
+      "amount": "25.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Discount for Internet bundle",
+      "quote": "3. Discount for Internet bundle Nov 18 - Dec 17 ($10.00)",
+      "amount": "-10.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Administrative fee",
+      "quote": "4. Administrative fee $4.50",
+      "amount": "4.50",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Regulatory cost recovery charge",
+      "quote": "5. Regulatory cost recovery charge $2.35",
+      "amount": "2.35",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "State 911 service fee",
+      "quote": "6. State 911 service fee $0.75",
+      "amount": "0.75",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "State sales tax",
+      "quote": "7. State sales tax $5.22",
+      "amount": "5.22",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Total for Internet",
+      "quote": "Total for Internet $93.31",
+      "amount": "93.31",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Late payment charge",
+      "quote": "8. Late payment charge Oct 18 - Nov 17 $9.99",
+      "amount": "9.99",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Equipment",
+      "description": "Static address block, service for the second location",
+      "quote": "9. Static address block, service for the second location $12.00",
+      "amount": "12.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Important information",
+      "description": "Phone Unlimited North America",
+      "quote": "10. Phone Unlimited North America Nov 18 - Dec 17 $39.00",
+      "amount": "39.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Important information",
+      "description": "Phone Unlimited North America",
+      "quote": "11. Phone Unlimited North America Nov 18 - Dec 17 $39.00",
+      "amount": "39.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 1
+    },
+    {
+      "page": 3,
+      "section_heading": "Important information",
+      "description": "Federal universal service charge",
+      "quote": "12. Federal universal service charge $5.90",
+      "amount": "5.90",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Important information",
+      "description": "City sales tax",
+      "quote": "13. City sales tax $3.14",
+      "amount": "3.14",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Important information",
+      "description": "Total for Phone",
+      "quote": "Total for Phone $87.04",
+      "amount": "87.04",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    }
+  ],
+  "services": [
+    {
+      "page": 1,
+      "quote": "Internet 50 Promotional Offer",
+      "kind": "internet",
+      "name": "Internet 50",
+      "speed_down_mbps": 50,
+      "speed_up_mbps": -1,
+      "line_count": -1,
+      "phone_number": "",
+      "equipment": "",
+      "service_address": "88 Quay Street, Harbor Point, WA 98000"
+    },
+    {
+      "page": 1,
+      "quote": "Phone Unlimited North America 206.555.0140",
+      "kind": "phone_line",
+      "name": "Phone Unlimited North America",
+      "speed_down_mbps": -1,
+      "speed_up_mbps": -1,
+      "line_count": 2,
+      "phone_number": "206.555.0140",
+      "equipment": "",
+      "service_address": ""
+    }
+  ],
+  "notes": [
+    {
+      "page": 2,
+      "quote": "Your bundle discount ends Jan 31, 2027.",
+      "kind": "promo_end",
+      "date": "2027-01-31",
+      "line_index": 3
+    }
+  ]
+}
