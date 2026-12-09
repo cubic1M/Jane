@@ -87,6 +87,8 @@ export function stepChange(event: CaseEvent, after: CaseState): StepChange | nul
     case "started":
     case "start_failed":
     case "late_send":
+    // Only before an email goes: the attempt already says what it is doing.
+    case "send_started":
     case "reply_kept":
     case "resumed":
     case "saving_checked":

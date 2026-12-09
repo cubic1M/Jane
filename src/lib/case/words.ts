@@ -1,6 +1,6 @@
 import { TEAM_STATUS_LABELS } from "@/lib/action-status";
 import { formatCents } from "@/lib/money";
-import type { CallRead, CaseEvent, HandOffWhy, ReplyKept, SavingState } from "./events";
+import type { CallRead, CaseEvent, HandOffWhy, ReplyKept, SavingState, SendKind } from "./events";
 
 // A case's event in plain words, for the team's timeline. Pure. Every event, reason and outcome
 // has its words, or this doesn't compile.
@@ -20,6 +20,7 @@ const HANDED: Record<HandOffWhy, string> = {
   no_call_script: "no call script for this request",
   script_check: "the call script didn't pass the checks",
   send_failed: "the email didn't send after every try",
+  send_unknown: "an email may have gone out and the mail provider can't say",
   cannot_answer: "the detail the company asked for is gone",
   unread_reply: "the reply couldn't be read",
   switch_new_service: "the new service started; the old one is to be cancelled",
@@ -28,6 +29,12 @@ const HANDED: Record<HandOffWhy, string> = {
   no_partner: "no insurance partner can bind it",
   payment_late: "no first payment was confirmed",
   payment_failed: "the first payment failed",
+};
+
+const SENDS: Record<SendKind, string> = {
+  request: "the request",
+  follow_up: "a follow-up",
+  answer: "an answer",
 };
 
 const KEPT: Record<ReplyKept, string> = {
@@ -72,6 +79,8 @@ export function eventWords(event: CaseEvent): string {
       return "Sent a follow-up";
     case "late_send":
       return "An email left after the case had moved on";
+    case "send_started":
+      return `About to send ${SENDS[event.send]}`;
     case "send_failed":
       return "The email didn't send; it will be tried again";
     case "handed_off":

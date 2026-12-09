@@ -6,3 +6,8 @@ export const CASE_REPLAY_DAYS = 30;
 export const CASE_JOB_OVERDUE_MINUTES = 60;
 // Most ids listed per check on /admin/health.
 export const CASE_IDS_SHOWN = 20;
+
+// How long Resend keeps an idempotency key (24 hours, per its docs), less an hour: a send retried
+// inside this time with its key is the same email whatever happened to the first try. After it,
+// the provider has to be asked (src/lib/agent/send-mark.ts).
+export const RESEND_KEY_WINDOW_HOURS = 23;

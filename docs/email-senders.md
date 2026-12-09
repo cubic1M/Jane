@@ -52,6 +52,25 @@ How he can tell, by the names of the settings only (never copy a value into a ch
 - **Deliverability.** The free plan sends from a shared domain and IPs; expect spam folders more
   often than from a domain of our own.
 
+## When an agent email may have gone out twice (src/lib/agent/send-mark.ts)
+
+The agent's emails (not the reports) carry a tag the provider keeps: a Resend tag `agent_send`, an
+AgentMail label, both the send's key. Before an email goes the case logs `send_started`. A retry that
+finds one with no outcome knows an email may be out there:
+
+- **Resend**, inside 23 hours (its key lasts 24): sent again with the same Idempotency-Key, which is
+  the same email.
+- **Resend** later, and **AgentMail** always (it takes no key): the provider is asked
+  (src/lib/email-lookup.ts). Resend: `GET /emails` newest first, then `GET /emails/:id` for the tag of
+  each email to the same address; the list has no filters. AgentMail: `GET /v0/inboxes/{id}/messages`
+  with `labels` and `after`. A hit is recorded as sent and nothing goes. No hit is not "not sent":
+  neither doc says its list is complete or how soon a send shows, so the case goes to the team
+  (`send_unknown`) and nothing is sent again.
+- A provider's plain "no" (a 4xx) is logged as the outcome, so that retry is not in doubt.
+
+Not checked against the live providers (no keys here); the lookups are as the docs describe, read
+2026-12-09.
+
 ## What the founder does (we create no account)
 
 1. Sign up at the AgentMail console (Free, no card) and create an inbox, for example

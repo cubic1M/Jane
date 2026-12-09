@@ -19,6 +19,7 @@ import {
 import { writeJob, type CaseJob } from "@/lib/case/outbox";
 import { transition } from "@/lib/case/transition";
 import { PLACEHOLDERS } from "@/lib/drafts";
+import type { wasEmailSent } from "@/lib/email-lookup";
 import { holderName } from "@/lib/holder-name";
 import type { sendAgentMail } from "./mail";
 import type { readReply, ReplyReading } from "./read-reply";
@@ -33,6 +34,8 @@ export type Options = {
   send?: typeof sendAgentMail;
   read?: typeof readReply;
   notify?: typeof sendStatusEmail;
+  // Asks the mail provider whether it sent an email (src/lib/agent/send-mark.ts).
+  lookup?: typeof wasEmailSent;
 };
 
 // Statuses the agent may work in: approved and not finished.

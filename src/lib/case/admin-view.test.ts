@@ -21,6 +21,7 @@ describe("what the team reads of a case", () => {
     // Every field any event's words read.
     const all = {
       at: now,
+      send: "follow_up",
       why: "no_reply",
       outcome: "done",
       result: "offer",
@@ -52,6 +53,12 @@ describe("what the team reads of a case", () => {
     const said = (event: Unstamped) => eventWords({ ...event, at: now } as CaseEvent);
     expect(said({ type: "reply_read", outcome: "needs_info", next: "answer" })).toBe(
       "Read: they asked for a detail Jane can answer",
+    );
+    expect(said({ type: "send_started", send: "request", via: "resend" })).toBe(
+      "About to send the request",
+    );
+    expect(said({ type: "handed_off", why: "send_unknown" })).toBe(
+      "Passed to the team: an email may have gone out and the mail provider can't say",
     );
     expect(said({ type: "handed_off", why: "send_failed" })).toBe(
       "Passed to the team: the email didn't send after every try",

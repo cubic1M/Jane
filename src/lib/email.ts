@@ -21,7 +21,20 @@ type Email = {
   // Resend remembers it for 24 hours: the same key is one email, however often it is asked for
   // (docs: Idempotency-Key, 1 to 256 characters). Only the Resend sender uses it.
   idempotencyKey?: string;
+  // A mark the provider keeps on the email (a Resend tag, an AgentMail label), so that a send
+  // whose answer was lost can be found again afterwards (src/lib/email-lookup.ts). Only the agent's
+  // emails carry one.
+  tag?: string;
 };
+
+export type EmailProvider = "resend" | "agentmail";
+export const emailProvider = (): EmailProvider =>
+  process.env.EMAIL_PROVIDER === "agentmail" ? "agentmail" : "resend";
+
+// The tag's name at Resend. Its value may hold only ASCII letters, digits, underscores and dashes
+// (up to 256), so a send's key is cut down to those.
+export const SEND_TAG_NAME = "agent_send";
+export const sendTag = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 256);
 
 // A send that failed. `maybeSent` is true when the provider may still have accepted the email
 // (no answer, a timeout, a 5xx): the caller must not make a fresh email of it, only retry with
@@ -66,27 +79,35 @@ export type SentEmail = { id: string | null };
 // so the one-click unsubscribe works. docs/email-senders.md says what it costs and keeps.
 const AGENTMAIL_ENDPOINT = "https://api.agentmail.to/v0/inboxes";
 
-async function sendViaAgentMail({ to, subject, html, text, headers, replyTo }: Email) {
+async function sendViaAgentMail({ to, subject, html, text, headers, replyTo, tag }: Email) {
   const apiKey = process.env.AGENTMAIL_API_KEY;
   const inbox = process.env.AGENTMAIL_INBOX_ID;
   if (!apiKey || !inbox) throw new Error("AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID must be set");
-  const response = await fetch(`${AGENTMAIL_ENDPOINT}/${encodeURIComponent(inbox)}/messages/send`, {
-    method: "POST",
-    signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
-    redirect: "error",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      to,
-      subject,
-      html,
-      text,
-      ...(headers ? { headers } : {}),
-      ...(replyTo ? { reply_to: replyTo } : {}),
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${AGENTMAIL_ENDPOINT}/${encodeURIComponent(inbox)}/messages/send`, {
+      method: "POST",
+      signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
+      redirect: "error",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        to,
+        subject,
+        html,
+        text,
+        ...(headers ? { headers } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(tag ? { labels: [tag] } : {}),
+      }),
+    });
+  } catch (error) {
+    // No answer: the message may be on its way. AgentMail takes no idempotency key.
+    throw new EmailSendError(`AgentMail did not answer: ${safeDetail(String(error))}`, true);
+  }
   if (!response.ok) {
-    throw new Error(
+    throw new EmailSendError(
       `AgentMail rejected the email (${response.status}): ${safeDetail(await response.text())}`,
+      response.status >= 500,
     );
   }
   const body = (await response.json().catch(() => null)) as { message_id?: unknown } | null;
@@ -101,6 +122,7 @@ export async function sendEmail({
   headers,
   replyTo,
   idempotencyKey,
+  tag,
 }: Email): Promise<SentEmail | void> {
   // Spec step 138: a trial person's address can never receive mail; nothing is sent.
   if (isTrialEmail(to)) return;
@@ -108,7 +130,7 @@ export async function sendEmail({
   await freshSwitches();
   if (killed("email")) throw new Error("Email is paused (KILL_EMAIL)");
   if (process.env.EMAIL_PROVIDER === "agentmail") {
-    return sendViaAgentMail({ to, subject, html, text, headers, replyTo });
+    return sendViaAgentMail({ to, subject, html, text, headers, replyTo, tag });
   }
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
@@ -133,6 +155,7 @@ export async function sendEmail({
         text,
         ...(headers ? { headers } : {}),
         ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(tag ? { tags: [{ name: SEND_TAG_NAME, value: tag }] } : {}),
       }),
     });
   } catch (error) {

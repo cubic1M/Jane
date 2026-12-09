@@ -191,6 +191,8 @@ const RULES: { [T in CaseEventType]: Row<T> } = {
   // A follow-up that has left is on record whatever the case did while it went.
   follow_up_sent:      row(no,       same,         same,           same,          same,       same,       same),
   send_failed:         row(no,       same,         same,           same,          same,       same,       same),
+  // Only where an email can be decided on: a request or an answer (working), a follow-up (waiting).
+  send_started:        row(no,       same,         same,           no,            no,         no,         no),
   late_send:           row(no,       same,         same,           same,          same,       same,       same),
   handed_off:          row(no,       handOff,      handOff,        handOff,       handOff,    no,         no),
   self_cancel_asked:   row(no,       (s) => to(s, { status: "waiting_on_user", agent: "confirming" }), no, no, no, no, no),
