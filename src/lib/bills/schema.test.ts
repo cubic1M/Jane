@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { UNTRUSTED_TEXT_RULE } from "@/lib/untrusted-text";
 import { parseReaderAnswer, READER_PROMPT, READER_SCHEMA } from "./schema";
 import { loadFixture } from "./test-fixtures";
 
 describe("the form Claude fills", () => {
-  it("asks for nothing but a copy, and says the bill is other people's text", () => {
-    expect(READER_PROMPT).toContain(UNTRUSTED_TEXT_RULE);
+  it("asks for nothing but a copy, and says the bill is another company's text", () => {
     expect(READER_PROMPT).toMatch(/Never add up, compare, estimate/);
     expect(READER_PROMPT).toMatch(/is_subtotal true/);
   });

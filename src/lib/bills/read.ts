@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { BILL_READ_MAX_TOKENS } from "@/config/bills";
 import { anthropic, finishedText, llmEnabled, llmModel } from "@/lib/anthropic";
+import { UNTRUSTED_TEXT_RULE } from "@/lib/untrusted-text";
 import { parseReaderAnswer, READER_PROMPT, READER_SCHEMA, type ReaderAnswer } from "./schema";
 
 // Claude reads one bill into the form in schema.ts: the file is sent as it is, the answer is held to a
@@ -46,7 +47,10 @@ export async function readBill(
       messages: [
         {
           role: "user",
-          content: [fileBlock(file), { type: "text", text: READER_PROMPT }],
+          content: [
+            fileBlock(file),
+            { type: "text", text: `${READER_PROMPT}\n${UNTRUSTED_TEXT_RULE}` },
+          ],
         },
       ],
       output_config: { effort: "low", format: { type: "json_schema", schema: READER_SCHEMA } },
