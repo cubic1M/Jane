@@ -351,6 +351,13 @@ model User {
   balanceSnapshots       BalanceSnapshot[]
   checkIns               CheckIn[]
   documents              Document[]
+  businesses             Business[]
+  businessBills          BusinessBill[]
+  businessBillFiles      BusinessBillFile[]
+  businessBillLines      BusinessBillLine[]
+  businessBillServices   BusinessBillService[]
+  businessBillNotes      BusinessBillNote[]
+  businessBillFindings   BusinessBillFinding[]
   // Insurance (spec Phase X).
   insurancePolicies      InsurancePolicy[]
   insuranceProfile       InsuranceProfile?
@@ -2682,6 +2689,215 @@ model Document {
 
   @@index([userId, uploadedAt])
   @@map("documents")
+}
+
+// The bill check (src/lib/bills, behind BUSINESS=1): a business gives Jane one phone or internet
+// bill; Claude reads every line into these rows, plain code checks the reading, and pure functions
+// derive findings. One owner per business for now, so every row carries user_id (row-level
+// security reaches it unchanged). Money is integer cents; a bill's own dates are plain dates.
+// Statuses, classes and codes are in src/config/bills.ts. Never log a row's text: it is a
+// company's bill.
+model Business {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bills BusinessBill[]
+
+  @@index([userId])
+  @@map("businesses")
+}
+
+// One uploaded bill and what was stated at its top. The file itself is in BusinessBillFile, so a
+// list or a report can never carry it along.
+model BusinessBill {
+  id                   String    @id @default(cuid())
+  userId               String    @map("user_id")
+  businessId           String    @map("business_id")
+  // uploaded, reading, read, needs_review or failed.
+  status               String    @default("uploaded")
+  // A short code, never free text: sum_mismatch, quote_missing, too_long, not_a_bill...
+  statusReason         String?   @map("status_reason")
+  // text_checked (a PDF with a text layer), scan (a PDF without one) or image.
+  checkLevel           String    @default("image") @map("check_level")
+  // From the vendor list in src/config/bills.ts, or "other".
+  vendorKey            String?   @map("vendor_key")
+  vendorNameOnBill     String?   @map("vendor_name_on_bill")
+  // "h1:" + a keyed hash of the account number with dashes and spaces dropped; the number itself is
+  // only in the encrypted file.
+  accountHash          String?   @map("account_hash")
+  accountLast4         String?   @map("account_last4")
+  invoiceNumber        String?   @map("invoice_number")
+  billDate             DateTime? @map("bill_date") @db.Date
+  periodStart          DateTime? @map("period_start") @db.Date
+  periodEnd            DateTime? @map("period_end") @db.Date
+  dueDate              DateTime? @map("due_date") @db.Date
+  contractEndDate      DateTime? @map("contract_end_date") @db.Date
+  // As the bill states them.
+  previousBalanceCents Int?      @map("previous_balance_cents")
+  paymentsCents        Int?      @map("payments_cents")
+  newChargesCents      Int?      @map("new_charges_cents")
+  totalDueCents        Int?      @map("total_due_cents")
+  pageCount            Int       @default(0) @map("page_count")
+  fileName             String    @map("file_name")
+  contentType          String    @map("content_type")
+  sizeBytes            Int       @map("size_bytes")
+  // SHA-256 of the file: the same file twice opens the first.
+  fileSha256           String    @map("file_sha256")
+  // Which model read it, never what it said.
+  readerModel          String?   @map("reader_model")
+  readAt               DateTime? @map("read_at") @db.Timestamptz(3)
+  // "Let Jane handle it": a note of interest, nothing else happens.
+  handleClickedAt      DateTime? @map("handle_clicked_at") @db.Timestamptz(3)
+  uploadedAt           DateTime  @default(now()) @map("uploaded_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  file     BusinessBillFile?
+  lines    BusinessBillLine[]
+  services BusinessBillService[]
+  notes    BusinessBillNote[]
+  findings BusinessBillFinding[]
+
+  @@unique([userId, fileSha256])
+  @@index([userId, billDate])
+  @@index([businessId])
+  @@map("business_bills")
+}
+
+// The uploaded file, encrypted ("v1" + iv + auth tag + ciphertext, src/lib/crypto.ts); never the
+// plain file. Its own table so that no list of bills selects it.
+model BusinessBillFile {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  billId         String   @unique @map("bill_id")
+  encryptedBytes Bytes    @map("encrypted_bytes")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill BusinessBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("business_bill_files")
+}
+
+// One line of the bill as printed: its quote, page and amount are what the reader copied; the
+// class is worked out by code (src/lib/bills/classify.ts).
+model BusinessBillLine {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  billId          String    @map("bill_id")
+  position        Int
+  page            Int
+  sectionHeading  String    @map("section_heading")
+  description     String
+  quote           String
+  amountCents     Int       @map("amount_cents")
+  // A printed subtotal or total: kept, never added in a sum.
+  isSubtotal      Boolean   @default(false) @map("is_subtotal")
+  periodStart     DateTime? @map("period_start") @db.Date
+  periodEnd       DateTime? @map("period_end") @db.Date
+  // The position of the service row it belongs to, when the bill says.
+  servicePosition Int?      @map("service_position")
+  chargeClass     String    @map("charge_class")
+  // label_list, heading, amount or words: which step of the classification decided.
+  classSource     String    @map("class_source")
+  // row or page: how far the quote was found in the PDF's text; null: not checkable (scan, image).
+  quoteLevel      String?   @map("quote_level")
+  // The vendor's own page that says what this fee is, when the list had one.
+  sourceUrl       String?   @map("source_url")
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill BusinessBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, position])
+  @@index([userId])
+  @@map("business_bill_lines")
+}
+
+// What the bill says is being bought: the plan, its speed, how many lines, which numbers, which
+// equipment. These are what a vendor must not quietly lower.
+model BusinessBillService {
+  id             String  @id @default(cuid())
+  userId         String  @map("user_id")
+  billId         String  @map("bill_id")
+  position       Int
+  page           Int
+  quote          String
+  // internet, phone_line, mobile_line, tv, equipment or other.
+  kind           String
+  name           String?
+  speedDownMbps  Int?    @map("speed_down_mbps")
+  speedUpMbps    Int?    @map("speed_up_mbps")
+  lineCount      Int?    @map("line_count")
+  phoneNumber    String? @map("phone_number")
+  equipment      String?
+  serviceAddress String? @map("service_address")
+  quoteLevel     String? @map("quote_level")
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill BusinessBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, position])
+  @@index([userId])
+  @@map("business_bill_services")
+}
+
+// A sentence on the bill about a promotion ending, a contract ending or a price changing.
+model BusinessBillNote {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  billId       String    @map("bill_id")
+  position     Int
+  page         Int
+  quote        String
+  // The charge line it sits beside, when it is printed on or under one.
+  linePosition Int?      @map("line_position")
+  // promo_end, contract_end, price_change or other.
+  kind         String
+  onDate       DateTime? @map("on_date") @db.Date
+  quoteLevel   String?   @map("quote_level")
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill BusinessBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, position])
+  @@index([userId])
+  @@map("business_bill_notes")
+}
+
+// What the pure rules found on a bill. Rebuilt, never edited: whenever a bill finishes reading, is
+// deleted, or another bill of the same account arrives, the account's findings are deleted and
+// made again in one transaction. Facts hold the figures the sentence is built from, never text from
+// the bill.
+model BusinessBillFinding {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  billId        String   @map("bill_id")
+  code          String
+  // saving_possible, cost_ahead or check.
+  kind          String
+  amountCents   Int      @default(0) @map("amount_cents")
+  // month, once or none.
+  per           String
+  confidencePct Int      @map("confidence_pct")
+  // Ids of the lines and notes it rests on (they can be on an earlier bill).
+  lineIds       String[] @map("line_ids")
+  noteIds       String[] @map("note_ids")
+  facts         Json     @default("{}")
+  ruleVersion   Int      @map("rule_version")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bill BusinessBill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([billId])
+  @@map("business_bill_findings")
 }
 
 // One insurance policy on the person's profile (spec step 102): typed, read from a policy

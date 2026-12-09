@@ -312,6 +312,14 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     // What Jane knows about the person (src/lib/memory/).
     userFacts: scoped.userFact,
     documents: scoped.document,
+    // The bill check (src/lib/bills). The file's bytes are read only through src/lib/bills/file.ts.
+    businesses: scoped.business,
+    businessBills: scoped.businessBill,
+    businessBillFiles: scoped.businessBillFile,
+    businessBillLines: scoped.businessBillLine,
+    businessBillServices: scoped.businessBillService,
+    businessBillNotes: scoped.businessBillNote,
+    businessBillFindings: scoped.businessBillFinding,
     deadlines: scoped.deadline,
     lifeEvents: scoped.lifeEvent,
     // Taxes (spec steps 118–127).
