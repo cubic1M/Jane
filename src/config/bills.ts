@@ -100,7 +100,12 @@ export const MIN_TEXT_CHARS_PER_PAGE = 40;
 export const ROW_TOLERANCE_OF_FONT = 0.6;
 
 // A stated amount, in dollars: at most this many whole-dollar digits.
-export const MAX_AMOUNT_CENTS = 999_999_999;
+export const MAX_AMOUNT_CENTS = 99_999_999;
+// The largest a whole number can be in an integer column of the database. A sum or a count that could
+// pass it is capped (findings) or the reading is not used (validation): it can never overflow a column.
+export const INT4_MAX = 2_147_483_647;
+// A label shorter than this many letters and digits can not be told apart on a page: it verifies nothing.
+export const MIN_LABEL_CHARS = 4;
 
 // Dates on a bill that are out of these ranges are dropped, and a bill with no usable bill date
 // is `needs_review`.
@@ -111,6 +116,8 @@ export const CONTRACT_END_YEARS = { back: 1, ahead: 10 } as const;
 
 // Account numbers: letters and digits, dashes and spaces dropped.
 export const ACCOUNT_LENGTH = { min: 4, max: 24 } as const;
+// An account number holds at least this many digits.
+export const MIN_ACCOUNT_DIGITS = 4;
 
 // How close the lines' total must be to the total the bill states, in cents.
 export const SUM_TOLERANCE_CENTS = 1;
@@ -140,7 +147,14 @@ export const VENDORS: readonly Vendor[] = [
   {
     key: "spectrum_business",
     name: "Spectrum Business",
-    aliases: ["spectrumbusiness", "spectrum", "charter", "charterbusiness", "spectrumenterprise"],
+    aliases: [
+      "spectrumbusiness",
+      "spectrum",
+      "charter",
+      "chartercommunications",
+      "charterbusiness",
+      "spectrumenterprise",
+    ],
   },
   {
     key: "cox_business",
