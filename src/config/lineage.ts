@@ -65,6 +65,15 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   CryptoConnection: "source",
   CryptoHolding: "source",
   Document: "source",
+  // The bill check (src/lib/bills): a bill is an upload, and what is read off it goes with it.
+  Business: "entered",
+  BusinessBill: "source",
+  BusinessBillFile: "source",
+  BusinessBillLine: "source",
+  BusinessBillService: "source",
+  BusinessBillNote: "source",
+  // Worked out again whenever a bill of the account arrives or goes.
+  BusinessBillFinding: rescan,
   TaxDocument: "source",
   HsaReceipt: "source",
 
@@ -260,6 +269,7 @@ export const KEPT_WITHOUT_DATA: Readonly<Record<string, string>> = {
   InsuranceRisk: "from the person's policies and profile",
   InsuranceSaving: "from the person's policies and quotes",
   PolicyReading: "read from a document the person uploaded",
+  BusinessBillFinding: "worked out from the bills the person uploaded, not from bank data",
   PracticeOpportunity: "from market data, on the simulated practice account",
   JaneMessage: "the open ones are put away below, as history",
   JanePreference: "the saved numbers for the chat go below; the person's own settings stay",
