@@ -10,13 +10,14 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import type { Finding } from "./findings";
+import { endStuckBill } from "./stuck";
 import { buildReport, reportItem, type Report, type ReportItem } from "./report";
 
 // What the pages show: the person's bills and one bill's report, read through their own scoped client.
 // The file is never read here (src/lib/bills/file.ts). Every word that came from a bill stays in
 // `evidence`, shown as a quote; the report's own sentences hold only numbers and dates.
 
-type Options = { client?: PrismaClient };
+type Options = { client?: PrismaClient; now?: Date };
 
 const day = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : null);
 const vendorName = (key: string | null) => VENDORS.find((v) => v.key === key)?.name ?? null;
@@ -149,8 +150,10 @@ const level = (value: string | null): Evidence["checked"] =>
 export async function loadBillView(
   userId: string,
   billId: string,
-  { client = defaultClient }: Options = {},
+  { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<BillView | null> {
+  // A bill whose job never finished is ended here, so the page offers "try again" instead of waiting.
+  await endStuckBill(userId, billId, { client, now });
   const db = scopedFor(userId, client);
   const bill = await db.businessBills.findFirst({
     where: { id: billId },
@@ -328,8 +331,9 @@ export async function loadBillView(
 export async function billStatus(
   userId: string,
   billId: string,
-  { client = defaultClient }: Options = {},
+  { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<{ status: BillStatus; reason: string | null } | null> {
+  await endStuckBill(userId, billId, { client, now });
   const bill = await scopedFor(userId, client).businessBills.findFirst({
     where: { id: billId },
     select: { status: true, statusReason: true },

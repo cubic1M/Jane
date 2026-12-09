@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BILL_READING_MAX_MINUTES } from "@/config/bills";
 import { PrismaClient } from "@/generated/prisma/client";
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
@@ -56,12 +57,16 @@ describe.runIf(url)("what the bill pages read", () => {
   const month = (date: string, bump = 0) => {
     const raw = structuredClone(loadFixture("scan-pdf").raw) as {
       header: Record<string, string>;
-      lines: { description: string; amount: string; is_subtotal: boolean }[];
+      lines: { description: string; amount: string; quote: string; is_subtotal: boolean }[];
     };
     Object.assign(raw.header, { bill_date: date, period_start: "", period_end: "", due_date: "" });
     for (const line of raw.lines) {
-      if (line.description === "Business Internet 300 Mbps")
+      if (line.description === "Business Internet 300 Mbps") {
+        const was = line.amount;
         line.amount = (89.99 + bump / 100).toFixed(2);
+        // The bill that printed this amount prints it in its own line.
+        line.quote = line.quote.replace(`$${was}`, `$${line.amount}`);
+      }
     }
     const sum = raw.lines
       .filter((l) => !l.is_subtotal)
@@ -208,5 +213,76 @@ describe.runIf(url)("what the bill pages read", () => {
     );
     expect((await loadBillView(userId, id, { client }))?.handleClicked).toBe(true);
     expect(await billStatus(userId, id, { client })).toEqual({ status: "read", reason: null });
+  });
+
+  it("shows an earlier bill's own quote, amount and check level on its line, not this bill's", async () => {
+    const userId = await person();
+    // October read from a scan (nothing to check it against), $79.99; November a PDF found in its file, $89.99.
+    const oct = await bill(userId, "scan-pdf", month("2026-10-12", -1000));
+    const nov = await bill(userId, "cable-three-page");
+    const view = await loadBillView(userId, nov, { client });
+    const [item] = view!.items;
+    expect(item.code).toBe("price_rose");
+    const [now, was] = item.evidence;
+    expect(now).toMatchObject({ kind: "line", amountCents: 8999, onBillDated: null });
+    expect(now.kind === "line" && now.quote).toContain("$89.99");
+    expect(["row", "page"]).toContain(now.checked);
+    expect(was).toMatchObject({
+      kind: "line",
+      amountCents: 7999,
+      onBillDated: "2026-10-12",
+      checked: "none",
+    });
+    expect(was.kind === "line" && was.quote).toContain("$79.99");
+    expect(was.kind === "line" && was.quote).not.toContain("$89.99");
+    // It is the very row saved for the earlier bill.
+    const row = await client.businessBillLine.findFirstOrThrow({
+      where: { billId: oct, description: "Business Internet 300 Mbps" },
+    });
+    expect(was).toMatchObject({ id: row.id, quote: row.quote, page: row.page });
+    expect(row.quoteLevel).toBeNull();
+  });
+
+  it("gives every line a fee list decided the provider's own page, in the evidence too", async () => {
+    const userId = await person();
+    const raw = structuredClone(loadFixture("blocks-three-col").raw) as {
+      header: Record<string, string>;
+    };
+    raw.header.vendor_name = "AT&T Mobility LLC";
+    const id = await bill(userId, "blocks-three-col", raw);
+    const lines = await client.businessBillLine.findMany({ where: { billId: id } });
+    const listed = lines.filter((l) => l.classSource === "label_list");
+    expect(listed.length).toBeGreaterThanOrEqual(5);
+    for (const line of listed) {
+      expect(line.sourceUrl, line.description).toMatch(/^https:\/\/www\.att\.com\//);
+    }
+    // And none that no list decided has one.
+    for (const line of lines.filter((l) => l.classSource !== "label_list")) {
+      expect(line.sourceUrl).toBeNull();
+    }
+    const view = await loadBillView(userId, id, { client });
+    const fees = view!.items.find((i) => i.code === "company_fee")!;
+    expect(fees.evidence).toHaveLength(3);
+    for (const e of fees.evidence) expect(e.kind === "line" && e.sourceUrl).toMatch(/att\.com/);
+  });
+
+  it("ends a bill that has read too long when its page or its status is asked for", async () => {
+    const userId = await person();
+    const id = await bill(userId, "cable-three-page");
+    const stale = (minutes: number) =>
+      client.$executeRaw`UPDATE business_bills SET status = 'reading', updated_at = now() - make_interval(mins => ${minutes}) WHERE id = ${id}`;
+    await stale(BILL_READING_MAX_MINUTES - 1);
+    expect(await billStatus(userId, id, { client })).toEqual({ status: "reading", reason: null });
+    await stale(BILL_READING_MAX_MINUTES + 1);
+    expect(await billStatus(userId, id, { client })).toEqual({
+      status: "failed",
+      reason: "read_failed",
+    });
+    await stale(BILL_READING_MAX_MINUTES + 1);
+    const view = await loadBillView(userId, id, { client });
+    expect(view).toMatchObject({ status: "failed", report: { state: "failed" } });
+    expect(view?.report.headline).toBe(
+      "Jane could not read this file. Try again later, or upload a clearer copy.",
+    );
   });
 });

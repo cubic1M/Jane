@@ -29,6 +29,7 @@ test("pictures of every page of the bill check", async ({ context, page, baseURL
         vendorName: "AT&T Mobility LLC",
         billDate: "2026-10-17",
         asPicture: true,
+        quoteChanges: [["Nov 18 - Dec 17", "Oct 18 - Nov 17"]],
         change: (a) => {
           const line = a.lines.find((l) => l.description === "Internet 50 Promotional Offer")!;
           line.amount = "54.99";

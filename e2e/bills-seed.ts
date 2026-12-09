@@ -22,6 +22,8 @@ export type SeedSpec = {
   change?: Change;
   // A picture, not a PDF: nothing can be checked against its file.
   asPicture?: boolean;
+  // What a different bill would print: [from, to] in every line's quote, besides the amount.
+  quoteChanges?: [string, string][];
 };
 
 async function reading(
@@ -32,6 +34,14 @@ async function reading(
   if (spec.billDate) answer.header.billDate = spec.billDate;
   if (spec.vendorName) answer.header.vendorName = spec.vendorName;
   spec.change?.(answer);
+  // A line whose amount was changed prints the new amount in its quote, as that bill would have.
+  answer.lines.forEach((line, i) => {
+    const was = fixture.answer.lines[i];
+    if (was && was.amount !== line.amount) {
+      line.quote = line.quote.replace(`$${was.amount}`, `$${line.amount}`);
+    }
+    for (const [from, to] of spec.quoteChanges ?? []) line.quote = line.quote.replace(from, to);
+  });
   // A picture is one page: the reader says page 1 for everything on it.
   if (spec.asPicture) {
     for (const row of [...answer.lines, ...answer.services, ...answer.notes]) row.page = 1;
@@ -158,8 +168,8 @@ export async function seedBills(
         const src = v.lines.find((x) => x.position === l.position)!;
         await client.query(
           `INSERT INTO business_bill_lines (id, user_id, bill_id, position, page, section_heading, description, quote,
-             amount_cents, is_subtotal, period_start, period_end, service_position, charge_class, class_source, quote_level)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+             amount_cents, is_subtotal, period_start, period_end, service_position, charge_class, class_source, quote_level, source_url)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
           [
             l.id,
             userId,
@@ -177,6 +187,8 @@ export async function seedBills(
             l.chargeClass,
             l.classSource,
             src.quoteLevel,
+            // The provider's own page, when its fee list decided what the line is (as the job saves it).
+            classifyLine(src, v.vendorKey).sourceUrl,
           ],
         );
       }

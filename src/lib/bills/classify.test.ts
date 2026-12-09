@@ -93,6 +93,32 @@ describe("classifyLine: the provider's own list", () => {
     expect(c("State E-911", "Taxes and fees", 825, "nextiva").chargeClass).toBe("tax");
   });
 
+  it("always gives a line the fee list decided the provider's own page, and a line no list decided none", () => {
+    for (const [vendor, entries] of Object.entries(VENDOR_FEES)) {
+      for (const entry of entries) {
+        // As the list has it, and as a bill closes the same name with another word.
+        const bare = entry.label.replace(/\s+(fee|charge|surcharge)$/i, "");
+        for (const label of [entry.label, `${bare} Fee`, `${bare} Charge`, bare]) {
+          expect(c(label, "Surcharges and fees", 500, vendor), `${vendor}: ${label}`).toMatchObject(
+            {
+              source: "label_list",
+              sourceUrl: entry.url,
+              pageRead: entry.read,
+            },
+          );
+        }
+      }
+    }
+    for (const result of [
+      c("Cost thing", "Surcharges and fees", 500, "att_business"),
+      c("Late fee", "", 500, null),
+      c("Premium support", "Monthly charges", 500, "att_business"),
+    ]) {
+      expect(result.source).not.toBe("label_list");
+      expect(result.sourceUrl).toBeNull();
+    }
+  });
+
   it("has only known vendors, one entry per label, a page and a day for every entry", () => {
     const keys = new Set(VENDORS.map((v) => v.key));
     for (const [vendor, entries] of Object.entries(VENDOR_FEES)) {

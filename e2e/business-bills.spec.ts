@@ -30,6 +30,7 @@ const TWO_MONTHS = [
     vendorName: "AT&T Mobility LLC",
     billDate: "2026-10-17",
     asPicture: true,
+    quoteChanges: [["Nov 18 - Dec 17", "Oct 18 - Nov 17"]],
     change: (a: { header: object; lines: { description: string; amount: string }[] }) => {
       const internet = a.lines.find((l) => l.description === "Internet 50 Promotional Offer")!;
       internet.amount = "54.99";
