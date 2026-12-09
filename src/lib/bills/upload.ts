@@ -66,6 +66,9 @@ export async function addBill(
     billId = await personTransaction(
       userId,
       async (tx) => {
+        // The person's one business is found or made under a lock held to the end of this transaction:
+        // two first uploads at the same moment would otherwise each find none and each make one.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`business:${userId}`}, 0))::text`;
         const business =
           (await tx.business.findFirst({ where: { userId }, select: { id: true } })) ??
           (await tx.business.create({

@@ -36,7 +36,88 @@ const toDate = (day: string | null) => (day ? new Date(`${day}T00:00:00.000Z`) :
 // last try ends in `failed` instead of a bill that reads forever.
 const tryCount = (reason: string | null) => Number(/^retrying_(\d+)$/.exec(reason ?? "")?.[1] ?? 0);
 
+// A bill ends as `failed` with a reason code (never a message: it could quote the bill), so that its
+// owner is offered "try again". Written with the audit row and the findings of its account made again.
+export async function failBill(
+  userId: string,
+  billId: string,
+  reason: string,
+  {
+    client = defaultClient,
+    now = new Date(),
+    today: given,
+  }: Pick<Options, "client" | "now" | "today"> = {},
+): Promise<"failed"> {
+  const code = reason === "too_long" || reason === "not_a_bill" ? reason : "read_failed";
+  const today = given ?? (await todayOf(userId, { client, now }));
+  await personTransaction(
+    userId,
+    async (tx) => {
+      const bill = await tx.businessBill.findFirst({
+        where: { id: billId, userId },
+        select: { accountHash: true },
+      });
+      await tx.businessBill.update({
+        where: { id: billId, userId },
+        data: { status: "failed", statusReason: code, readAt: now },
+      });
+      await rebuildFindingsIn(
+        tx,
+        userId,
+        { accountHash: bill?.accountHash ?? null, billId },
+        today,
+      );
+    },
+    client,
+  );
+  await logAudit(
+    { type: "user", id: userId },
+    "business_bill_failed",
+    { type: "business_bill", id: billId },
+    { reason },
+  );
+  await trackQuietly(userId, "business_read_failed", { reason });
+  return "failed";
+}
+
+// A read that is meant to be asked again (a rate limit, a server error): the job runner tries after a wait.
+class AskAgain extends Error {}
+
 export async function readBillJob(
+  userId: string,
+  billId: string,
+  options: Options = {},
+): Promise<ReadJobResult> {
+  try {
+    return await readBillOnce(userId, billId, options);
+  } catch (error) {
+    if (error instanceof AskAgain) throw error;
+    // Anything else (the database, the PDF parser, a bug) counts as a try too: on the job's last one the
+    // bill ends as failed, instead of reading for ever. Only a reason code is kept or logged.
+    const client = options.client ?? defaultClient;
+    const bill = await scopedFor(userId, client)
+      .businessBills.findFirst({
+        where: { id: billId },
+        select: { status: true, statusReason: true },
+      })
+      .catch(() => null);
+    if (!bill || (bill.status !== "reading" && bill.status !== "uploaded")) throw error;
+    const tries = tryCount(bill.statusReason) + 1;
+    if (tries >= JOB_MAX_ATTEMPTS) {
+      await failBill(userId, billId, "unexpected_error", options).catch(() => undefined);
+      return "failed";
+    }
+    await scopedFor(userId, client)
+      .businessBills.update({
+        where: { id: billId },
+        data: { status: "reading", statusReason: `retrying_${tries}` },
+      })
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
+async function readBillOnce(
   userId: string,
   billId: string,
   {
@@ -59,23 +140,7 @@ export async function readBillJob(
   const actor = { type: "user" as const, id: userId };
   const target = { type: "business_bill", id: billId };
 
-  const fail = async (reason: string, status: "failed" = "failed"): Promise<ReadJobResult> => {
-    const code = reason === "too_long" || reason === "not_a_bill" ? reason : "read_failed";
-    await personTransaction(
-      userId,
-      async (tx) => {
-        await tx.businessBill.update({
-          where: { id: billId, userId },
-          data: { status, statusReason: code, readAt: now },
-        });
-        await rebuildFindingsIn(tx, userId, { accountHash: bill.accountHash, billId }, today);
-      },
-      client,
-    );
-    await logAudit(actor, "business_bill_failed", target, { reason });
-    await trackQuietly(userId, "business_read_failed", { reason });
-    return "failed";
-  };
+  const fail = (reason: string) => failBill(userId, billId, reason, { client, now, today });
 
   const file = await readBillFile(userId, billId, { client });
   if (!file) return fail("no_file");
@@ -97,7 +162,7 @@ export async function readBillJob(
         data: { status: "reading", statusReason: `retrying_${tries + 1}` },
       });
       // The runner tries again after a wait. Only a reason code is in the error.
-      throw new Error(`Reading a bill failed: ${outcome.reason}`);
+      throw new AskAgain(`Reading a bill failed: ${outcome.reason}`);
     }
     return fail(outcome.reason);
   }

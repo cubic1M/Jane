@@ -2,9 +2,21 @@ import { createHash, randomBytes } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import Anthropic from "@anthropic-ai/sdk";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { BILL_READING_MAX_MINUTES } from "@/config/bills";
 import { JOB_MAX_ATTEMPTS } from "@/config/jobs";
 import { PrismaClient } from "@/generated/prisma/client";
 
+const broken = vi.hoisted(() => ({ classify: false }));
+vi.mock("./classify", async (original) => {
+  const real = await original<typeof import("./classify")>();
+  return {
+    ...real,
+    classifyLine: (...args: Parameters<typeof real.classifyLine>) => {
+      if (broken.classify) throw new Error("something unexpected broke");
+      return real.classifyLine(...args);
+    },
+  };
+});
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/track-quietly", () => ({ trackQuietly: vi.fn() }));
@@ -16,6 +28,7 @@ import { trackQuietly } from "@/lib/track-quietly";
 import { deleteBill } from "./delete";
 import { readBillFile } from "./file";
 import { readBillJob } from "./read-job";
+import { endStuckBill } from "./stuck";
 import { addBill, retryBill } from "./upload";
 import { loadFixture } from "./test-fixtures";
 
@@ -514,6 +527,111 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
       await upload(userId, loadFixture("corrupt-pdf").bytes);
       expect(await client.business.count({ where: { userId } })).toBe(1);
     });
+  });
+
+  describe("a bill never reads for ever", () => {
+    afterEach(() => {
+      broken.classify = false;
+    });
+
+    it("ends as failed on the job's last try when something unexpected breaks every time", async () => {
+      const userId = await person();
+      const fixture = loadFixture("cable-three-page");
+      const added = await upload(userId, fixture.bytes);
+      if (!added.ok) throw new Error("upload");
+      broken.classify = true;
+      const { claude } = answerOf(fixture.raw);
+      const state = () =>
+        client.businessBill.findUniqueOrThrow({
+          where: { id: added.id },
+          select: { status: true, statusReason: true },
+        });
+      for (let attempt = 1; attempt < JOB_MAX_ATTEMPTS; attempt++) {
+        await expect(
+          readBillJob(userId, added.id, { client, claude, today: TODAY }),
+        ).rejects.toThrow("something unexpected broke");
+        expect(await state()).toEqual({ status: "reading", statusReason: `retrying_${attempt}` });
+      }
+      expect(await readBillJob(userId, added.id, { client, claude, today: TODAY })).toBe("failed");
+      expect(await state()).toEqual({ status: "failed", statusReason: "read_failed" });
+      // Nothing half written, and the owner can try again.
+      expect(await client.businessBillLine.count({ where: { billId: added.id } })).toBe(0);
+      expect(
+        vi
+          .mocked(logAudit)
+          .mock.calls.some(
+            ([, event, , meta]) =>
+              event === "business_bill_failed" &&
+              (meta as { reason: string }).reason === "unexpected_error",
+          ),
+      ).toBe(true);
+      expect((await retryBill(userId, added.id, { client })).ok).toBe(true);
+      broken.classify = false;
+      expect(await readBillJob(userId, added.id, { client, claude, today: TODAY })).toBe("read");
+    });
+
+    it("tries again after an unexpected break, and reads when it works", async () => {
+      const userId = await person();
+      const fixture = loadFixture("cable-three-page");
+      const added = await upload(userId, fixture.bytes);
+      if (!added.ok) throw new Error("upload");
+      broken.classify = true;
+      const { claude } = answerOf(fixture.raw);
+      await expect(
+        readBillJob(userId, added.id, { client, claude, today: TODAY }),
+      ).rejects.toThrow();
+      broken.classify = false;
+      expect(await readBillJob(userId, added.id, { client, claude, today: TODAY })).toBe("read");
+    });
+
+    it("ends a bill that has read past the limit, and no sooner, whatever became of its job", async () => {
+      const userId = await person();
+      const added = await upload(userId, loadFixture("cable-three-page").bytes);
+      if (!added.ok) throw new Error("upload");
+      const [soon, late] = [BILL_READING_MAX_MINUTES - 1, BILL_READING_MAX_MINUTES + 1];
+      const idle = async (minutes: number, status: string) =>
+        client.$executeRaw`UPDATE business_bills SET status = ${status}, updated_at = now() - make_interval(mins => ${minutes}) WHERE id = ${added.id}`;
+      const state = () =>
+        client.businessBill.findUniqueOrThrow({
+          where: { id: added.id },
+          select: { status: true, statusReason: true },
+        });
+
+      await idle(soon, "reading");
+      expect(await endStuckBill(userId, added.id, { client })).toBe(false);
+      expect((await state()).status).toBe("reading");
+      await idle(late, "reading");
+      expect(await endStuckBill(userId, added.id, { client })).toBe(true);
+      expect(await state()).toEqual({ status: "failed", statusReason: "read_failed" });
+      // Once: a bill that is failed, or finished, is left alone.
+      expect(await endStuckBill(userId, added.id, { client })).toBe(false);
+      await idle(late, "read");
+      expect(await endStuckBill(userId, added.id, { client })).toBe(false);
+      await idle(late, "uploaded");
+      expect(await endStuckBill(userId, added.id, { client })).toBe(true);
+      // Someone else's bill is not theirs to end.
+      await idle(late, "reading");
+      expect(await endStuckBill(await person(), added.id, { client })).toBe(false);
+    });
+  });
+
+  it("makes one business when a person's first two uploads arrive at the same moment", async () => {
+    for (let round = 0; round < 5; round++) {
+      const userId = await person();
+      const [a, b] = [loadFixture("scan-pdf"), loadFixture("corrupt-pdf")];
+      const [first, second] = await Promise.all([
+        upload(userId, a.bytes),
+        upload(userId, b.bytes, "other.pdf"),
+      ]);
+      expect(first.ok && second.ok).toBe(true);
+      expect(await client.business.count({ where: { userId } })).toBe(1);
+      const businesses = await client.businessBill.findMany({
+        where: { userId },
+        select: { businessId: true },
+      });
+      expect(new Set(businesses.map((x) => x.businessId)).size).toBe(1);
+      expect(businesses).toHaveLength(2);
+    }
   });
 
   it("runs from the job queue: the job's own handler reads the bill (and with no key, fails it plainly)", async () => {
