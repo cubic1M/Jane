@@ -5,7 +5,7 @@ import type { CallRead, CaseEvent, HandOffWhy, ReplyKept, SavingState, SendKind 
 // A case's event in plain words, for the team's timeline. Pure. Every event, reason and outcome
 // has its words, or this doesn't compile.
 
-const HANDED: Record<HandOffWhy, string> = {
+export const HANDED: Record<HandOffWhy, string> = {
   real_account: "the account has real data now",
   email_off: "the agent's email isn't set up",
   no_company: "there's no one company to write to",
@@ -37,7 +37,7 @@ const SENDS: Record<SendKind, string> = {
   answer: "an answer",
 };
 
-const KEPT: Record<ReplyKept, string> = {
+export const KEPT: Record<ReplyKept, string> = {
   unverified: "the sender couldn't be verified",
   other_sender: "not from the company written to",
   not_waiting: "the case wasn't waiting for it",

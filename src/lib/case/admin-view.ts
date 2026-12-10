@@ -4,6 +4,15 @@ import type { ActionStatus, AgentState, PrismaClient } from "@/generated/prisma/
 import { db as defaultClient } from "@/lib/db";
 import { logQueueView, type Admin } from "@/lib/concierge";
 import { systemDb } from "@/lib/system-db";
+import {
+  effectWords,
+  REASONS,
+  shownDecision,
+  stateWords,
+  type ShownDecision,
+} from "./decision-words";
+import { isChoiceEvent } from "./decisions";
+import { explainCase, type Step } from "./explain";
 import { wakeUps, type WakingJob } from "./invariants";
 import { eventOf } from "./replay";
 import { eventWords } from "./words";
@@ -22,12 +31,18 @@ export const CHANNEL_WORDS: Record<string, string> = {
 };
 
 export type TimelineEntry = {
-  seq: number;
+  // The event's number; null for a choice that no event came of.
+  seq: number | null;
   at: Date;
   words: string;
   channel: string | null;
   step: number | null;
   messageId: string | null;
+  // What the rule table made of the event. Worked out from the log, so every case has it.
+  rule: { before: string; after: string; setOff: string[]; reason: string } | null;
+  decision: ShownDecision | null;
+  // A choice from before records were kept.
+  noRecord: boolean;
 };
 
 export type TimelineStep = {
@@ -48,13 +63,23 @@ function wordsOf(row: Row): string {
   }
 }
 
+const ruleOf = (step: Step): TimelineEntry["rule"] => ({
+  before: stateWords(step.before),
+  after: stateWords(step.after),
+  setOff: step.effects.map(effectWords),
+  reason: step.reason ? REASONS[step.reason] : "This version doesn't know this event",
+});
+
+// One action's case: every event in order, each with what the rules made of it and the decision
+// behind it, and between them the choices no event came of. The page's view is logged by the page
+// (getActionForAdmin, src/lib/concierge.ts).
 export async function caseTimeline(
   _admin: Admin,
   actionId: string,
   { client = defaultClient }: { client?: PrismaClient } = {},
 ): Promise<{ entries: TimelineEntry[]; steps: TimelineStep[] }> {
   const db = systemDb(WHY, client);
-  const [events, steps] = await Promise.all([
+  const [events, steps, decisions] = await Promise.all([
     db.caseEvent.findMany({
       where: { actionId },
       orderBy: { seq: "asc" },
@@ -72,20 +97,59 @@ export async function caseTimeline(
       orderBy: { position: "asc" },
       select: { id: true, position: true, channel: true, status: true, result: true },
     }),
+    db.caseDecision.findMany({
+      where: { actionId },
+      orderBy: { seq: "asc" },
+      select: {
+        point: true,
+        options: true,
+        chosen: true,
+        why: true,
+        decidedBy: true,
+        facts: true,
+        ai: true,
+        eventSeq: true,
+        createdAt: true,
+      },
+    }),
   ]);
   const position = new Map(steps.map((s) => [s.id, s.position]));
+  const explained = new Map(explainCase(events).map((s) => [s.seq, s]));
+  const behind = new Map(decisions.map((d) => [d.eventSeq, d]));
+  const entries: TimelineEntry[] = events.map((row) => {
+    const messageId = (row.payload as { messageId?: unknown } | null)?.messageId;
+    const decision = behind.get(row.seq);
+    return {
+      seq: row.seq,
+      at: row.createdAt,
+      words: wordsOf(row),
+      channel: row.channel,
+      step: row.stepId ? (position.get(row.stepId) ?? null) : null,
+      messageId: typeof messageId === "string" ? messageId : null,
+      rule: ruleOf(explained.get(row.seq)!),
+      decision: decision ? shownDecision(decision) : null,
+      noRecord: !decision && isChoiceEvent(row.type),
+    };
+  });
+  // A choice no event came of goes where it was made: after the last event by then.
+  for (const decision of decisions.filter((d) => d.eventSeq === null)) {
+    const shown = shownDecision(decision);
+    let after = entries.length;
+    while (after > 0 && entries[after - 1]!.at > decision.createdAt) after -= 1;
+    entries.splice(after, 0, {
+      seq: null,
+      at: decision.createdAt,
+      words: `Decided: ${shown.chosen.charAt(0).toLowerCase()}${shown.chosen.slice(1)}`,
+      channel: null,
+      step: null,
+      messageId: null,
+      rule: null,
+      decision: shown,
+      noRecord: false,
+    });
+  }
   return {
-    entries: events.map((row) => {
-      const messageId = (row.payload as { messageId?: unknown } | null)?.messageId;
-      return {
-        seq: row.seq,
-        at: row.createdAt,
-        words: wordsOf(row),
-        channel: row.channel,
-        step: row.stepId ? (position.get(row.stepId) ?? null) : null,
-        messageId: typeof messageId === "string" ? messageId : null,
-      };
-    }),
+    entries,
     steps: steps.map(({ position, channel, status, result }) => ({
       position,
       channel,
