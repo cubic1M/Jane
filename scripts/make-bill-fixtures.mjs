@@ -674,6 +674,75 @@ function carrier() {
   };
 }
 
+// The same account two months apart, each line printing its period and tied to a service, and the
+// internet charge $10 higher the second time: what a price rise looks like when both bills can be read
+// completely.
+function monthly(month) {
+  const m = {
+    september: {
+      billDate: "2026-09-03",
+      billDateText: "Sep 3, 2026",
+      periodStart: "2026-09-01",
+      periodEnd: "2026-09-30",
+      per: "Sep 1 - Sep 30",
+      dueDate: "2026-09-23",
+      internet: 89.99,
+    },
+    november: {
+      billDate: "2026-11-03",
+      billDateText: "Nov 3, 2026",
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      per: "Nov 1 - Nov 30",
+      dueDate: "2026-11-23",
+      internet: 99.99,
+    },
+  }[month];
+  return {
+    name: `monthly-${month}`,
+    vendor: "Harbor Telecom Services",
+    account: "5510092",
+    billDate: m.billDate,
+    billDateText: m.billDateText,
+    periodStart: m.periodStart,
+    periodEnd: m.periodEnd,
+    dueDate: m.dueDate,
+    previous: 0,
+    payments: 0,
+    columns: "three",
+    creditStyle: "minus",
+    pages: [
+      {
+        title: "Monthly bill",
+        items: [
+          { h: "Monthly charges" },
+          r("Business Internet 300", cents(m.internet), { per: m.per, svc: 0 }),
+          r("Static address", cents(15), { per: m.per, svc: 0 }),
+          r("Voice lines", cents(75), { per: m.per, svc: 1 }),
+          { h: "Government taxes and fees" },
+          r("State sales tax", cents(8.31)),
+          sub("Total charges", 0, { later: "all" }),
+        ],
+      },
+    ],
+    services: [
+      {
+        kind: "internet",
+        name: "Business Internet 300",
+        down: 300,
+        up: 30,
+        quote: "Business Internet 300: up to 300 Mbps down, 30 Mbps up",
+      },
+      {
+        kind: "phone_line",
+        name: "Voice lines",
+        count: 5,
+        quote: "Voice lines: 5 lines on this account",
+      },
+    ],
+  };
+}
+
 async function scan(answer) {
   // A page of shapes only: what a scan looks like to a text extractor. Same reading as the cable bill.
   const { doc, done } = newDoc("scan");
@@ -698,7 +767,15 @@ const PNG = Buffer.from(
 async function make() {
   const files = new Map();
   const put = (name, file, data) => files.set(`${name}/${file}`, data);
-  const bills = [cable(), blocks(), wireless(), voip(), carrier()];
+  const bills = [
+    cable(),
+    blocks(),
+    wireless(),
+    voip(),
+    carrier(),
+    monthly("september"),
+    monthly("november"),
+  ];
   const answers = {};
   for (const spec of bills) {
     spec.postFix?.(spec);

@@ -156,9 +156,17 @@ describe("review 7: what counts as a price rise", () => {
   it("is nothing when either line prints no period, or a part month stands against a whole one", () => {
     expect(rise({ periodStart: null, periodEnd: null }, {})).toEqual([]);
     expect(rise({}, { periodStart: null, periodEnd: null })).toEqual([]);
+    // 12 days, and 27: part months against November's 30.
     expect(rise({ periodStart: "2026-10-20", periodEnd: "2026-10-31" }, {})).toEqual([]);
-    // Not even two days apart: the same length means the same length.
-    expect(rise({ periodStart: "2026-10-01", periodEnd: "2026-10-31" }, {})).toEqual([]);
+    expect(rise({ periodStart: "2026-10-05", periodEnd: "2026-10-31" }, {})).toEqual([]);
+    expect(rise({}, { periodStart: "2026-11-01", periodEnd: "2026-11-15" })).toEqual([]);
+    // Two months of 45 days is not "a month" either unless they are exactly as long.
+    expect(rise({ periodStart: "2026-09-01", periodEnd: "2026-10-15" }, {})).toEqual([]);
+  });
+
+  it("takes two whole months as the same length, whatever their days", () => {
+    expect(rise({ periodStart: "2026-10-18", periodEnd: "2026-11-17" }, {})).toHaveLength(1);
+    expect(rise({ periodStart: "2026-02-01", periodEnd: "2026-02-28" }, {})).toHaveLength(1);
   });
 
   it("never matches a blank label", () => {

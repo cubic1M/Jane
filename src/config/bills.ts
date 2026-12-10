@@ -200,6 +200,8 @@ export const CONTRACT_ENDING_DAYS = 90;
 // A recurring charge rose by at least this much AND this share since the earlier bill.
 export const PRICE_ROSE_MIN_CENTS = 100;
 export const PRICE_ROSE_MIN_PERCENT = 2;
+// A bill's month: two periods this long are the same length, whatever their exact days.
+export const WHOLE_MONTH_DAYS = { min: 28, max: 31 } as const;
 
 // Company-set fees are shown when they add up to at least this much AND this share of the bill's
 // charges before tax.

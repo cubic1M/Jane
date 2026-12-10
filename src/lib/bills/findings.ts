@@ -10,6 +10,7 @@ import {
   PRICE_ROSE_MIN_PERCENT,
   PROMO_ENDING_DAYS,
   REPEAT_WITHIN_DAYS,
+  WHOLE_MONTH_DAYS,
   type BillStatus,
   type ChargeClass,
   type CheckLevel,
@@ -306,6 +307,11 @@ export function promoExpired(bill: RuleBill, earlier: RuleBill | undefined): Fin
 const RECURRING: ChargeClass[] = ["recurring", "equipment"];
 const periodDays = (line: RuleLine) =>
   line.periodStart && line.periodEnd ? daysBetween(line.periodStart, line.periodEnd) + 1 : null;
+// Two periods of the same length: the same number of days, or both a whole month (a bill's month is 28
+// to 31 days long, so Oct 18 to Nov 17 and Nov 18 to Dec 17 are both one month). A part month against a
+// whole one is not.
+const wholeMonth = (days: number) => days >= WHOLE_MONTH_DAYS.min && days <= WHOLE_MONTH_DAYS.max;
+const sameLength = (a: number, b: number) => a === b || (wholeMonth(a) && wholeMonth(b));
 
 // What a bill says a line is for, to be the same on both bills: its service, as printed.
 function serviceOf(bill: RuleBill, line: RuleLine): RuleService | null | undefined {
@@ -338,7 +344,7 @@ export function priceRose(bill: RuleBill, earlier: RuleBill | undefined): Findin
     if (old.length !== 1 || now.filter(same).length !== 1) continue;
     const [was] = old;
     const [a, b] = [periodDays(line), periodDays(was)];
-    if (a === null || b === null || a !== b) continue;
+    if (a === null || b === null || !sameLength(a, b)) continue;
     if (bill.services.length > 0 || earlier.services.length > 0) {
       const [mine, theirs] = [serviceOf(bill, line), serviceOf(earlier, was)];
       if (!mine || !theirs || !sameService(mine, theirs)) continue;

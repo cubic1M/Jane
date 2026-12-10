@@ -121,6 +121,23 @@ describe("a made-up bill, end to end", () => {
   });
 });
 
+describe("two completely read bills of one account", () => {
+  it("find the price that rose, from the bills as drawn, as sure as the rule gets", async () => {
+    const [september, november] = await Promise.all([
+      rows("monthly-september"),
+      rows("monthly-november"),
+    ]);
+    for (const { result } of [september, november]) {
+      expect(result).toMatchObject({ status: "read", sumChecked: true, totalInFile: true });
+    }
+    const found = buildFindings([september.rule, november.rule], "2026-12-09");
+    expect(
+      found.get("monthly-november")?.findings.map((f) => [f.code, f.amountCents, f.confidencePct]),
+    ).toEqual([["price_rose", 1000, 90]]);
+    expect(found.get("monthly-september")?.findings).toEqual([]);
+  });
+});
+
 describe("what the person is shown", () => {
   it("is 'nothing to flag' only for what was checked, on a clean bill from an unknown company", async () => {
     const { rule, result } = await rows("cable-three-page");
