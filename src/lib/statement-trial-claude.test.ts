@@ -34,6 +34,9 @@ const NOT_REACHED = new Set([
   "src/lib/jane-agent/checks/grader.ts",
   "src/lib/jane-agent/checks/run.ts",
   "src/lib/jane-agent/checks/proof.ts",
+  // The bill check's reader: nothing calls it yet. The upload that will (a later change) refuses a
+  // temporary person, and it moves to the gated list with that.
+  "src/lib/bills/read.ts",
 ]);
 
 function sourceFiles(dir: string): string[] {
