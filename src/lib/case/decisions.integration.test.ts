@@ -82,6 +82,7 @@ import { answerOffer, handleCallResult } from "@/lib/voice/calls";
 import type { CallResult } from "@/lib/voice/provider";
 import { checkResults } from "@/lib/worked";
 import { assertDecision, isChoiceEvent, type Decision, type Option } from "./decisions";
+import { decisionChecks } from "./invariants";
 
 // Every place the agent chooses, driven against a real database: each event that is a choice comes
 // with exactly one record of it, holding what else could have been done, and nothing in a record is
@@ -1087,5 +1088,16 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
     // Not due yet: the agent does nothing, and records nothing.
     expect(await step(userId, actionId)).toBe("waiting");
     expect(await records(actionId)).toEqual(before);
+  });
+
+  // Last: every case above, held to what the health page checks.
+  it("leaves every case it ran passing the decision checks", async () => {
+    for (const only of created) {
+      expect(await decisionChecks({ client, only, now: new Date() })).toEqual({
+        unrecorded: [],
+        choseRuledOut: [],
+        numberGaps: [],
+      });
+    }
   });
 });
