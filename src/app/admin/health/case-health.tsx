@@ -77,6 +77,11 @@ export function CaseHealth({
               ids={decisions.numberGaps}
               ok="every case's records run 1, 2, 3"
             />
+            <Check
+              title="A record had to be trimmed"
+              ids={decisions.trimmed}
+              ok="every record was kept whole"
+            />
           </>
         )}
         {checks.manyWakeUps.length > 0 && (

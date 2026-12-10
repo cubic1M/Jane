@@ -4,7 +4,7 @@ import { TRIAL_ID_PREFIX } from "@/config/trial";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { systemDb } from "@/lib/system-db";
-import { isChoiceEvent, type ChoiceEventType, type Option } from "./decisions";
+import { isChoiceEvent, TRIMMED, type ChoiceEventType, type Option } from "./decisions";
 import type { CaseEventOf, CaseState } from "./events";
 import { eventOf, replay, type LoggedEvent } from "./replay";
 
@@ -138,7 +138,8 @@ type Row = Omit<LoggedEvent, "createdAt"> & { createdAt: string };
 //
 // Every event that is a choice has exactly one record, and what the record says was chosen is what
 // the event says happened. A record chooses one of its open options. A case's records are numbered
-// 1, 2, 3.
+// 1, 2, 3. And none had to be trimmed: something the engine put in a record that a record may not
+// hold is a fault to fix, even though the case went on.
 //
 // Cases are older than their records, so a case is held to the first rule from the first event it
 // has a record for: before that, none were being kept.
@@ -199,6 +200,7 @@ export type DecisionFaults = {
   unrecorded: boolean;
   choseRuledOut: boolean;
   numberGaps: boolean;
+  trimmed: boolean;
 };
 
 // What is wrong with one case's records, against its log.
@@ -227,6 +229,7 @@ export function decisionFaults(
       (d) => !((d.options ?? []) as Option[]).some((o) => o.code === d.chosen && o.open),
     ),
     numberGaps: inOrder.some((d, i) => d.seq !== i + 1),
+    trimmed: inOrder.some((d) => Array.isArray(d.why) && d.why.includes(TRIMMED)),
   };
 }
 
@@ -255,7 +258,12 @@ export async function decisionChecks({
       AND (a.status::text IN ('queued', 'in_progress', 'waiting_on_user')
         OR a.updated_at > ${new Date(now.getTime() - CASE_REPLAY_DAYS * DAY_MS)})
     ORDER BY a.id`);
-  const found: DecisionChecks = { unrecorded: [], choseRuledOut: [], numberGaps: [] };
+  const found: DecisionChecks = {
+    unrecorded: [],
+    choseRuledOut: [],
+    numberGaps: [],
+    trimmed: [],
+  };
   for (const { id, log, decisions } of cases) {
     const events = (log ?? []).map((e) => ({ ...e, createdAt: new Date(e.createdAt) }));
     let faults: DecisionFaults;
@@ -263,7 +271,7 @@ export async function decisionChecks({
       faults = decisionFaults(events, decisions);
     } catch {
       // An event this code doesn't know can't be checked.
-      faults = { unrecorded: true, choseRuledOut: false, numberGaps: false };
+      faults = { unrecorded: true, choseRuledOut: false, numberGaps: false, trimmed: false };
     }
     for (const key of Object.keys(found) as (keyof DecisionFaults)[]) {
       if (faults[key]) found[key].push(id);

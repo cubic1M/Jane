@@ -1097,6 +1097,7 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
         unrecorded: [],
         choseRuledOut: [],
         numberGaps: [],
+        trimmed: [],
       });
     }
   });

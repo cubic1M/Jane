@@ -4,7 +4,7 @@ import type { Decision } from "./decisions";
 import { decisionFaults, type RecordedDecision } from "./invariants";
 import type { LoggedEvent } from "./replay";
 
-// The three things that must hold of a case's decision records.
+// The four things that must hold of a case's decision records.
 
 const event = (seq: number, type: string, payload: Record<string, unknown> = {}): LoggedEvent => ({
   seq,
@@ -36,7 +36,7 @@ const records = [
   record(3, 3, choices.messagePassed()),
   record(4, 4, choices.timer(0, 2, "follow_up")),
 ];
-const fine = { unrecorded: false, choseRuledOut: false, numberGaps: false };
+const fine = { unrecorded: false, choseRuledOut: false, numberGaps: false, trimmed: false };
 
 describe("a case's decision records", () => {
   it("hold when each choice has its record and a plain fact has none", () => {
@@ -82,6 +82,14 @@ describe("a case's decision records", () => {
   it("show a choice that was ruled out", () => {
     const ruledOut = { ...records[3]!, chosen: "team" };
     expect(decisionFaults(log, [...records.slice(0, 3), ruledOut]).choseRuledOut).toBe(true);
+  });
+
+  it("show a record that had to be trimmed", () => {
+    const trimmed = { ...records[3]!, why: ["follow_ups_left", "record_trimmed"] };
+    expect(decisionFaults(log, [...records.slice(0, 3), trimmed])).toEqual({
+      ...fine,
+      trimmed: true,
+    });
   });
 
   it("show a number skipped", () => {

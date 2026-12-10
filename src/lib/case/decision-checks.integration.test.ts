@@ -20,14 +20,15 @@ import { readReplyByRules } from "@/lib/agent/read-reply";
 import { simulatedBody } from "@/lib/agent/simulated-company";
 import { CARD_SELECT, buildCard, cardHash } from "@/lib/cards";
 import { recordDecision } from "@/lib/decisions";
+import { noLongerWanted } from "./choices";
 import { decisionChecks } from "./invariants";
-import { advanceCase } from "./log";
+import { advanceCase, recordDecision as recordDecisionOfCase, withCase } from "./log";
 
 // The decision checks over real rows: clean after the engine's own work, and each fault found by
 // the case's id. Against a real, migrated Postgres, logged in as the app is.
 
 const url = process.env.TEST_DATABASE_URL;
-const clean = { unrecorded: [], choseRuledOut: [], numberGaps: [] };
+const clean = { unrecorded: [], choseRuledOut: [], numberGaps: [], trimmed: [] };
 
 describe.runIf(url)("the checks on decision records", { timeout: 60_000 }, () => {
   let client: PrismaClient;
@@ -129,10 +130,25 @@ describe.runIf(url)("the checks on decision records", { timeout: 60_000 }, () =>
       },
     });
     expect(await checks(userId)).toEqual({
-      unrecorded: [],
+      ...clean,
       choseRuledOut: [actionId],
       numberGaps: [actionId],
     });
+  });
+
+  it("list a case holding a record that had to be trimmed", async () => {
+    const { userId, actionId } = await worked();
+    await withCase(
+      userId,
+      actionId,
+      async (tx, held) =>
+        recordDecisionOfCase(tx, held!, {
+          ...noLongerWanted("follow_up"),
+          facts: { note: "a sentence no record may hold" },
+        }),
+      client,
+    );
+    expect(await checks(userId)).toEqual({ ...clean, trimmed: [actionId] });
   });
 
   it("pass over a case from before records were kept", async () => {
