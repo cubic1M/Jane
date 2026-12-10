@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { logAudit } from "@/lib/audit";
 import { decryptBytes } from "@/lib/crypto";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
@@ -24,4 +25,19 @@ export async function readBillFile(
   });
   if (!file) return null;
   return { ...bill, bytes: decryptBytes(file.encryptedBytes) };
+}
+
+// The file for its owner to see (the file route): opened, and the opening written to the audit log.
+export async function openBillFile(
+  userId: string,
+  billId: string,
+  options: { client?: PrismaClient } = {},
+) {
+  const file = await readBillFile(userId, billId, options);
+  if (!file) return null;
+  await logAudit({ type: "user", id: userId }, "business_bill_viewed", {
+    type: "business_bill",
+    id: billId,
+  });
+  return file;
 }

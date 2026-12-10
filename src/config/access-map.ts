@@ -59,6 +59,8 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/api/digest/click/route.ts": public_(
     "An emailed link: its id is the secret, and it only marks that digest opened and redirects.",
   ),
+  "src/app/api/business/bills/[id]/file/route.ts": "signed-in",
+  "src/app/api/business/bills/[id]/status/route.ts": "signed-in",
   "src/app/api/documents/[documentId]/route.ts": "signed-in",
   "src/app/api/email/webhook/route.ts": "webhook",
   "src/app/api/events/route.ts": public_(
@@ -122,6 +124,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/connect/demo-actions.ts": "signed-in",
   "src/app/deadlines/actions.ts": "signed-in",
   "src/app/debt/actions.ts": "signed-in",
+  "src/app/business/actions.ts": "signed-in",
   "src/app/documents/actions.ts": "signed-in",
   "src/app/figures/actions.ts": "signed-in",
   "src/app/goals/actions.ts": "signed-in",
@@ -229,6 +232,8 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/connect/page.tsx": "signed-in",
   "src/app/deadlines/page.tsx": "signed-in",
   "src/app/debt/page.tsx": "signed-in",
+  "src/app/business/bills/[id]/page.tsx": "signed-in",
+  "src/app/business/page.tsx": "signed-in",
   "src/app/documents/page.tsx": "signed-in",
   "src/app/figures/[id]/page.tsx": "signed-in",
   "src/app/fill/[entry]/[ref]/page.tsx": "signed-in",
