@@ -239,11 +239,11 @@ export const FACTS: Record<string, string> = {
   earlierTries: "Earlier tries",
   refusedTries: "Tries the provider refused",
   tries: "Tries",
-  factsAsked: "Details asked for",
   verified: "Sender verified",
   fromTheCompany: "From the company",
   outcome: "Read as",
   asked: "They asked for",
+  factsAsked: "Details asked for",
   knowsThem: "Jane has them",
   answersSoFar: "Answers Jane has sent",
   answerLimit: "Most answers allowed",
@@ -270,8 +270,13 @@ export const FACTS: Record<string, string> = {
   agentHadIt: "Jane had it",
 };
 
+// The order facts are read in: the database keeps them in its own.
+const ORDER = Object.keys(FACTS);
+const place = (key: string) => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length);
+
 // Values that are codes and read better in other words.
 const VALUES: Record<string, string> = {
+  needs_info: "a question",
   card: "the card",
   plan: "Jane's plan",
   rule: "a standing rule",
@@ -380,10 +385,9 @@ export function shownDecision(row: DecisionRow): ShownDecision {
       chosen: o.code === row.chosen,
       ruledOutBy: o.open ? null : word(RULES, o.blockedBy ?? ""),
     })),
-    facts: Object.entries((row.facts ?? {}) as Record<string, Fact>).map(([key, value]) => ({
-      label: word(FACTS, key),
-      value: factValue(key, value),
-    })),
+    facts: Object.entries((row.facts ?? {}) as Record<string, Fact>)
+      .sort(([a], [b]) => place(a) - place(b))
+      .map(([key, value]) => ({ label: word(FACTS, key), value: factValue(key, value) })),
     ai: ai
       ? {
           model: ai.model,

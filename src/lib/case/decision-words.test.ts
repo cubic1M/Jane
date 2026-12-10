@@ -63,7 +63,8 @@ describe("a decision in plain words", () => {
         chosen: "done",
         why: ["company_did_it", "read_by_ai"],
         by: "ai",
-        facts: { monthlyCents: 7_999, knowsThem: false, factsAsked: ["card_last4"] },
+        // As the database may hand them back: shown in one reading order whatever it does.
+        facts: { knowsThem: false, factsAsked: ["card_last4"], monthlyCents: 7_999 },
         ai: {
           model: "claude-opus-5-5",
           ms: 1_240,
@@ -76,7 +77,7 @@ describe("a decision in plain words", () => {
       }),
     );
     expect(shown.by).toBe("The AI");
-    expect(shown.facts.map((f) => f.value)).toEqual(["$79.99", "no", "last 4 card digits"]);
+    expect(shown.facts.map((f) => f.value)).toEqual(["$79.99", "last 4 card digits", "no"]);
     expect(shown.ai).toEqual({
       model: "claude-opus-5-5",
       took: "1.2 seconds",

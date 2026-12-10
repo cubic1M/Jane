@@ -18,11 +18,13 @@ export function TimelineRows({ rows, openAt = null }: { rows: Row[]; openAt?: nu
   const items = useRef<(HTMLLIElement | null)[]>([]);
   const step = (to: number) => {
     setOpen(to);
-    items.current[to]?.scrollIntoView({ block: "nearest" });
+    // The row's own top, just under the buttons.
+    requestAnimationFrame(() => items.current[to]?.scrollIntoView({ block: "start" }));
   };
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Stays at the top while a long case is stepped through, on a phone especially. */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 bg-background py-2">
         <button
           type="button"
           className={BUTTON}
@@ -50,7 +52,7 @@ export function TimelineRows({ rows, openAt = null }: { rows: Row[]; openAt?: nu
             ref={(el) => {
               items.current[i] = el;
             }}
-            className="flex scroll-my-16 flex-col gap-1 py-2"
+            className="flex scroll-mt-16 flex-col gap-1 py-2"
           >
             <button
               type="button"
@@ -96,7 +98,11 @@ function Detail({ row }: { row: Row }) {
             <dt className={MUTED}>After</dt>
             <dd>{row.rule.after}</dd>
             <dt className={MUTED}>Set off</dt>
-            <dd>{row.rule.setOff.length ? row.rule.setOff.join(", ") : "Nothing"}</dd>
+            <dd className="flex flex-col">
+              {row.rule.setOff.length
+                ? row.rule.setOff.map((effect) => <span key={effect}>{effect}</span>)
+                : "Nothing"}
+            </dd>
           </dl>
         </div>
       )}
