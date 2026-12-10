@@ -291,6 +291,7 @@ model User {
   mfaBackupCodes         MfaBackupCode[]
   standingRules          StandingRule[]
   agentMessages          AgentMessage[]
+  caseDecisions          CaseDecision[]
   caseEvents             CaseEvent[]
   caseSteps              CaseStep[]
   planProposals          PlanProposal[]
@@ -2631,6 +2632,40 @@ model CaseEvent {
   @@unique([actionId, seq])
   @@index([userId])
   @@map("case_events")
+}
+
+// One choice made on an action: what was being decided, every option considered (and the rule that
+// ruled one out), the one chosen, why, and who decided (code, the AI, the person or the team). It
+// holds codes, ids, whole-number figures and days only, like the log: never a sentence, a prompt,
+// an answer or anything a company or the person wrote. Never changed afterwards, as CaseEvent.
+model CaseDecision {
+  id        String   @id @default(cuid())
+  actionId  String   @map("action_id")
+  userId    String   @map("user_id")
+  // 1, 2, 3 per action.
+  seq       Int
+  // Which decision this is, as a code.
+  point     String
+  // [{ code, open, blockedBy }]: open false means the rule in blockedBy ruled it out.
+  options   Json
+  chosen    String
+  // A list of codes.
+  why       Json     @default("[]")
+  // "code", "ai", "owner" or "team".
+  decidedBy String   @map("decided_by")
+  // The situation the choice was made in.
+  facts     Json     @default("{}")
+  // Set only where an AI step took part: model, time, tokens, checks, and whether it was used.
+  ai        Json?
+  // The CaseEvent (same action, this seq) it led to; empty when it led to none.
+  eventSeq  Int?     @map("event_seq")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([actionId, seq])
+  @@index([userId])
+  @@map("case_decisions")
 }
 
 // One attempt at a case, in the order they are made: today the email thread (or the call) is the

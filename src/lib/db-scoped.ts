@@ -311,6 +311,12 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
       typeof scoped.caseEvent,
       "findMany" | "findFirst" | "count" | "create"
     >,
+    // What was chosen on an action, and what else could have been: added to and read only, as the
+    // log is.
+    caseDecisions: scoped.caseDecision as Pick<
+      typeof scoped.caseDecision,
+      "findMany" | "findFirst" | "count" | "create"
+    >,
     planProposals: scoped.planProposal,
     planLinks: scoped.planLink,
     // Jane's chat (spec step 81).
