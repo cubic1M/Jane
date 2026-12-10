@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { EVERY_DECISION } from "./__fixtures__/every-decision";
+import { DECISIONS, FACTS, RULES, shownDecision } from "./decision-words";
+import type { Decision } from "./decisions";
+
+// The records hold codes; the team reads words. Every code the engine writes has them.
+
+const row = (d: Decision) => ({ ...d, decidedBy: d.by });
+
+describe("a decision in plain words", () => {
+  it("has words for every question, option, rule and fact the engine writes", () => {
+    const missing: string[] = [];
+    for (const d of EVERY_DECISION) {
+      const known = DECISIONS[d.point];
+      if (!known) missing.push(`point ${d.point}`);
+      for (const o of d.options) {
+        if (!known?.options[o.code]) missing.push(`option ${d.point}.${o.code}`);
+        if (o.blockedBy && !RULES[o.blockedBy]) missing.push(`rule ${o.blockedBy}`);
+      }
+      for (const code of d.why) if (!RULES[code]) missing.push(`why ${code}`);
+      for (const key of Object.keys(d.facts)) if (!FACTS[key]) missing.push(`fact ${key}`);
+    }
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("says what was asked, what was chosen, why, and by whom", () => {
+    const shown = shownDecision(
+      row({
+        point: "timer",
+        options: [
+          { code: "follow_up", open: false, blockedBy: "follow_ups_spent" },
+          { code: "team", open: true, blockedBy: null },
+        ],
+        chosen: "team",
+        why: ["no_reply"],
+        by: "code",
+        facts: { sentSoFar: 2, limit: 2 },
+        ai: null,
+      }),
+    );
+    expect(shown).toEqual({
+      question: "No reply yet: follow up?",
+      chosen: "Pass it to the team",
+      by: "Jane's rules",
+      why: ["no reply after the follow-ups"],
+      options: [
+        { words: "Send a follow-up", chosen: false, ruledOutBy: "every follow-up has been sent" },
+        { words: "Pass it to the team", chosen: true, ruledOutBy: null },
+      ],
+      facts: [
+        { label: "Follow-ups sent", value: "2" },
+        { label: "Most allowed", value: "2" },
+      ],
+      ai: null,
+    });
+  });
+
+  it("writes money as money and an AI step with its model, time, tokens and checks", () => {
+    const shown = shownDecision(
+      row({
+        point: "reading",
+        options: [{ code: "done", open: true, blockedBy: null }],
+        chosen: "done",
+        why: ["company_did_it", "read_by_ai"],
+        by: "ai",
+        facts: { monthlyCents: 7_999, knowsThem: false, factsAsked: ["card_last4"] },
+        ai: {
+          model: "claude-opus-5-5",
+          ms: 1_240,
+          inputTokens: 412,
+          outputTokens: 38,
+          passed: ["answered"],
+          failed: [],
+          used: true,
+        },
+      }),
+    );
+    expect(shown.by).toBe("The AI");
+    expect(shown.facts.map((f) => f.value)).toEqual(["$79.99", "no", "last 4 card digits"]);
+    expect(shown.ai).toEqual({
+      model: "claude-opus-5-5",
+      took: "1.2 seconds",
+      tokens: "412 in, 38 out",
+      used: "Its answer was used",
+      passed: ["it answered"],
+      failed: [],
+    });
+  });
+
+  it("shows a code written by newer code as itself, spaced out", () => {
+    const shown = shownDecision(
+      row({
+        point: "make_offer",
+        options: [{ code: "counter_offer", open: true, blockedBy: null }],
+        chosen: "counter_offer",
+        why: ["under_their_floor"],
+        by: "ai",
+        facts: {},
+        ai: null,
+      }),
+    );
+    expect(shown).toMatchObject({
+      question: "make offer",
+      chosen: "counter offer",
+      why: ["under their floor"],
+    });
+  });
+});
