@@ -1,8 +1,9 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction, type PersonTx } from "@/lib/db-scoped";
+import { log } from "@/lib/log";
 import type { SystemTx } from "@/lib/system-db";
-import { decisionRow, type Decision } from "./decisions";
+import { decisionRow, keepDecision, type Decision } from "./decisions";
 import type { CaseEvent, CaseState } from "./events";
 import { writeJob, type CaseJob } from "./outbox";
 import { rowOf } from "./replay";
@@ -83,7 +84,8 @@ async function stepOf(tx: CaseTx, held: LockedCase, event: CaseEvent): Promise<s
   return (open ?? latest)?.id ?? null;
 }
 
-// Adds the next numbered decision to a held case; eventSeq is the event it led to, if any.
+// Adds the next numbered decision to a held case; eventSeq is the event it led to, if any. A record
+// that fails its own check is written trimmed, or left out: it never takes the move down with it.
 async function writeDecision(
   tx: CaseTx,
   held: LockedCase,
@@ -91,6 +93,15 @@ async function writeDecision(
   { at, eventSeq }: { at: Date; eventSeq: number | null },
 ): Promise<void> {
   const { userId, actionId } = held;
+  const { kept, failed } = keepDecision(decision);
+  if (failed.length > 0) {
+    // The keys only: a value that failed is what must not be repeated anywhere.
+    log.error(kept ? "A decision record was trimmed" : "A decision record couldn't be kept", {
+      actionId,
+      key: failed.join(","),
+    });
+  }
+  if (!kept) return;
   const decisions = behindDoor(tx).caseDecision;
   const last = await decisions.findFirst({
     where: { actionId, userId },
@@ -102,7 +113,7 @@ async function writeDecision(
       userId,
       actionId,
       seq: (last?.seq ?? 0) + 1,
-      ...decisionRow(decision),
+      ...decisionRow(kept),
       eventSeq,
       createdAt: at,
     },

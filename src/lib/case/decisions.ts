@@ -109,7 +109,11 @@ function assertLeaves(value: unknown, path: string): void {
   if (Array.isArray(value)) {
     value.forEach((item, i) => assertLeaves(item, `${path}.${i}`));
   } else if (typeof value === "object" && value !== null) {
-    for (const [key, item] of Object.entries(value)) assertLeaves(item, `${path}.${key}`);
+    for (const [key, item] of Object.entries(value)) {
+      // A name is held to the rule too, and isn't repeated if it fails.
+      assertPayload({ [`${path}.?`]: key });
+      assertLeaves(item, `${path}.${key}`);
+    }
   } else {
     assertPayload({ [path]: value });
   }
@@ -120,6 +124,70 @@ export function assertDecision(decision: Decision): void {
   const open = decision.options.filter((o) => o.open).map((o) => o.code);
   if (!open.includes(decision.chosen)) {
     throw new Error(`A decision's choice is one of its open options (${decision.point})`);
+  }
+}
+
+// Added to a record's reasons when part of it couldn't be kept.
+export const TRIMMED = "record_trimmed";
+
+function passes(value: unknown): boolean {
+  try {
+    assertLeaves(value, "leaf");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type Keepable = {
+  // The record to write; null when not even the choice can be kept.
+  kept: Decision | null;
+  // What was left out, by key only, never by value.
+  failed: string[];
+};
+
+function trim(decision: Decision): Keepable {
+  const failed: string[] = [];
+  const keep = (key: string, value: unknown) => {
+    const ok = passes(value);
+    if (!ok) failed.push(key);
+    return ok;
+  };
+  const options = decision.options.filter((option, i) => keep(`options.${i}`, option));
+  const why = decision.why.filter((code, i) => keep(`why.${i}`, code));
+  const facts = Object.fromEntries(
+    Object.entries(decision.facts).filter(([key, value]) =>
+      // A key that is no code is not repeated either.
+      passes(key) ? keep(`facts.${key}`, value) : keep("facts.?", key),
+    ),
+  );
+  const ai = decision.ai && keep("ai", decision.ai) ? decision.ai : null;
+  const { point, chosen, by } = decision;
+  const essentials = [keep("point", point), keep("chosen", chosen), keep("by", by)];
+  if (essentials.includes(false)) return { kept: null, failed };
+  if (!options.some((o) => o.open && o.code === chosen)) {
+    return { kept: null, failed: [...failed, "chosen"] };
+  }
+  return {
+    kept: { point, options, chosen, why: [...why, TRIMMED], by, facts, ai },
+    failed,
+  };
+}
+
+// What of a decision can be kept. A record must never be what stops a case, so one that fails its
+// own check isn't refused where it is written: what fails is left out and the record says it was
+// trimmed. Never throws.
+export function keepDecision(decision: Decision): Keepable {
+  try {
+    assertDecision(decision);
+    return { kept: decision, failed: [] };
+  } catch {
+    // Taken apart below.
+  }
+  try {
+    return trim(decision);
+  } catch {
+    return { kept: null, failed: ["decision"] };
   }
 }
 
