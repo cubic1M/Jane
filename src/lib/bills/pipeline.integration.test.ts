@@ -20,6 +20,14 @@ vi.mock("./classify", async (original) => {
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/track-quietly", () => ({ trackQuietly: vi.fn() }));
+// The job's own handler reads through the app's client: here, the test database's. CI has no database
+// behind DATABASE_URL.
+const app = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return app.client;
+  },
+}));
 
 import { logAudit } from "@/lib/audit";
 import { decryptBytes } from "@/lib/crypto";
@@ -82,6 +90,7 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
 
   beforeAll(() => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
+    app.client = client;
   });
   const keys = () => {
     vi.stubEnv("TOKEN_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
