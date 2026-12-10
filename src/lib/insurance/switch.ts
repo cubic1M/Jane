@@ -5,6 +5,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail } from "@/lib/action-emails";
 import { handOff, loadAction, note, setStatus, type LoadedAction } from "@/lib/agent/action";
 import { track } from "@/lib/analytics";
+import { goAhead, switchSeen, switchToTeam, toTeam } from "@/lib/case/choices";
 import { SYSTEM_ACTOR, logAudit } from "@/lib/audit";
 import { encryptBytes } from "@/lib/crypto";
 import { db as defaultClient } from "@/lib/db";
@@ -134,6 +135,7 @@ export async function startInsuranceSwitch(
       "The policy or the quote to switch to isn't there anymore.",
       "policy_gone",
       step,
+      { decision: toTeam("insurance_switch", "policy_gone") },
     );
     return "handed_off";
   }
@@ -144,6 +146,7 @@ export async function startInsuranceSwitch(
       `No insurance partner can bind ${shop.pick.carrier.name} for this person; switch by hand. Keep ${old.carrier} until the new policy is paid.`,
       "no_partner",
       step,
+      { decision: toTeam("insurance_switch", "no_partner") },
     );
     return "handed_off";
   }
@@ -183,6 +186,7 @@ export async function startInsuranceSwitch(
     { type: "switch_bound" },
     { agentNextAt: null, userTodo: null },
     step,
+    { decision: goAhead("insurance_switch", { facts: { sampleQuote: pick.demo } }) },
   );
   await note(
     userId,
@@ -253,6 +257,12 @@ export async function confirmInsuranceSwitches({
             `No first payment confirmed for ${fresh.carrier} ${SWITCH_PAYMENT_DAYS} days after it started. The old policy is still in place.`,
             "payment_late",
             step,
+            {
+              decision: switchToTeam("payment_late", {
+                payment: status,
+                daysAllowed: SWITCH_PAYMENT_DAYS,
+              }),
+            },
           );
           counts.handedOff += 1;
         }
@@ -266,6 +276,7 @@ export async function confirmInsuranceSwitches({
           `The first payment for ${fresh.carrier} didn't go through, so the old policy is still in place.`,
           "payment_failed",
           step,
+          { decision: switchToTeam("payment_failed", { payment: status }) },
         );
         counts.handedOff += 1;
         continue;
@@ -308,6 +319,7 @@ export async function confirmInsuranceSwitches({
         { type: "switch_confirmed", ...(saved !== null ? { annualCents: saved } : {}) },
         { userTodo: null, ...(saved !== null ? { confirmedAnnualCents: saved } : {}) },
         step,
+        { decision: switchSeen({ payment: status, yearlySavingCents: saved }) },
       );
       await note(
         userId,

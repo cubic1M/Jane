@@ -3,8 +3,18 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail } from "@/lib/action-emails";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
+import {
+  detailGone,
+  messagePassed,
+  messageStopped,
+  noLongerWanted,
+  realAccount,
+  sendGaveUp,
+} from "@/lib/case/choices";
+import type { Decision } from "@/lib/case/decisions";
+import { draftAiPart } from "@/lib/case/draft-ai";
 import type { CaseEvent, SendKind, Unstamped } from "@/lib/case/events";
-import { advanceCase, moveCase, withCase, type CaseColumns } from "@/lib/case/log";
+import { advanceCase, moveCase, recordDecision, withCase, type CaseColumns } from "@/lib/case/log";
 import { writeJob, type CaseJob } from "@/lib/case/outbox";
 import { meteredClaude } from "@/lib/claude-budget";
 import { conciergeMode, onSampleDataOnly } from "@/lib/concierge-mode";
@@ -16,6 +26,7 @@ import { EmailSendError, sendTag } from "@/lib/email";
 import { checkGuardrails } from "@/lib/guardrails";
 import { holderName } from "@/lib/holder-name";
 import type { JobAttempt, JobPayload } from "@/lib/jobs";
+import { log } from "@/lib/log";
 import { companyFacts } from "@/lib/merchants";
 import { withPersonLock } from "@/lib/person-lock";
 import { systemDb } from "@/lib/system-db";
@@ -77,6 +88,8 @@ export type PlannedSend = {
 
 type Plan = {
   event: CaseEvent;
+  // Why this email: the choice its event records.
+  decision: Decision;
   send: SendKind;
   facts?: string[];
   data?: CaseColumns;
@@ -92,7 +105,7 @@ type Plan = {
 export function planSend(
   userId: string,
   actionId: string,
-  { event, send, facts, data, where, dedupeKey, inRequest = false }: Plan,
+  { event, decision, send, facts, data, where, dedupeKey, inRequest = false }: Plan,
   { client = defaultClient, now = new Date() }: Pick<Options, "client" | "now"> = {},
 ): Promise<PlannedSend | null> {
   return withCase(
@@ -100,7 +113,7 @@ export function planSend(
     actionId,
     async (tx, held) => {
       if (!held) return null;
-      if (!(await moveCase(tx, held, event, { data, where, dedupeKey }))) return null;
+      if (!(await moveCase(tx, held, event, { data, where, dedupeKey, decision }))) return null;
       const decided = await tx.caseEvent.findFirst({
         where: { actionId, userId },
         orderBy: { seq: "desc" },
@@ -193,7 +206,11 @@ export async function executeSend(
         return "skipped";
       }
       const action = await loadAction(userId, actionId, client);
-      if (!action || !wanted(send, action)) return "skipped";
+      if (!action) return "skipped";
+      if (!wanted(send, action)) {
+        await noteSkipped(userId, actionId, noLongerWanted(send), { client, now });
+        return "skipped";
+      }
       // Asked again at the moment of sending: an email decided for the demo bank and tried again
       // later mustn't reach a real company once the person has real data.
       if (!(await conciergeMode(userId, { client }))) {
@@ -203,6 +220,7 @@ export async function executeSend(
           "This account has real data now, and the agent doesn't act on it.",
           "real_account",
           { client, now, notify },
+          { decision: realAccount(send) },
         );
         return "handed_off";
       }
@@ -220,6 +238,7 @@ export async function executeSend(
             `The email to ${merchantOf(action)} didn't send after ${attempt.attempts} tries.`,
             "send_failed",
             { client, now, notify },
+            { decision: sendGaveUp(send, attempt.attempts, attempt.maxAttempts) },
           );
           return "handed_off";
         }
@@ -238,6 +257,24 @@ export async function executeSend(
     { client, wait: true },
   );
   return locked.ran ? locked.value : "skipped";
+}
+
+// A choice not to send, which no event comes of. Never what stops the send path: a record that
+// can't be written is logged.
+async function noteSkipped(
+  userId: string,
+  actionId: string,
+  decision: Decision,
+  { client, now }: { client: PrismaClient; now: Date },
+): Promise<void> {
+  await withCase(
+    userId,
+    actionId,
+    async (tx, held) => {
+      if (held) await recordDecision(tx, held, decision, { at: now });
+    },
+    client,
+  ).catch((error) => log.error("A decision wasn't recorded", { actionId, error: String(error) }));
 }
 
 type Delivered = { message: NewMessage; jobs: CaseJob[] };
@@ -269,6 +306,7 @@ async function deliverMail(
         `An email to ${merchantOf(action)} may or may not have gone out, and the mail provider can't say. Check with them before sending it again.`,
         "send_unknown",
         { client, now, notify },
+        { decision: marked.decision },
       );
       return "handed_off";
     }
@@ -339,11 +377,13 @@ async function sendRequest(
         : undefined;
   const request =
     (typeof choice === "string" ? AGENT_REQUESTS[action.type]?.[choice] : null) ?? undefined;
+  const asked = Date.now();
   const draft = await draftMessage(action.type, finding, {
     request,
     useClaude: !isTrialUser(userId),
     client: meteredClaude(userId),
   });
+  const ai = draftAiPart(draft, Date.now() - asked);
   const prepared = draftPayload(action.type, finding, { request });
   if (!draft || !prepared || draft.draft.channel !== "email") {
     await handOff(
@@ -352,18 +392,26 @@ async function sendRequest(
       "This kind of request needs a call, not an email.",
       "not_email",
       options,
+      { decision: messageStopped("not_email", { ai }) },
     );
     return "handed_off";
   }
   const subject = fill(draft.draft.subject, action) || `Request about ${merchantOf(action)}`;
   const body = `${fill(draft.draft.body, action)}\n\nReplies to this email reach us.\n${AGENT_SIGNATURE}`;
-  if (!checkGuardrails(`${subject}\n${body}`, prepared.allowedCents).ok) {
+  const checked = checkGuardrails(`${subject}\n${body}`, prepared.allowedCents);
+  if (!checked.ok) {
     await handOff(
       userId,
       action,
       "The message didn't pass Jane's checks; it needs a person.",
       "message_check",
       options,
+      {
+        decision: messageStopped("message_check", {
+          facts: { draftedBy: draft.kind, failedChecks: checked.issues },
+          ai,
+        }),
+      },
     );
     return "handed_off";
   }
@@ -382,7 +430,13 @@ async function sendRequest(
     (messageId) => ({ type: "request_sent", channel: "email", messageId }),
     { agentNextAt: waitUntil(now), userTodo: null },
     options,
-    { message, left: true, dedupeKey: sentKey(key), jobs },
+    {
+      message,
+      left: true,
+      dedupeKey: sentKey(key),
+      jobs,
+      decision: messagePassed({ facts: { draftedBy: draft.kind, channel: "email" }, ai }),
+    },
   );
   await audited(userId, action);
   await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
@@ -452,7 +506,12 @@ export async function sendAnswer(
   await setStatus(
     userId,
     action,
-    (messageId): Unstamped => ({ type: "answer_sent", channel: "email", messageId, by }),
+    (messageId): Unstamped<"answer_sent"> => ({
+      type: "answer_sent",
+      channel: "email",
+      messageId,
+      by,
+    }),
     { userTodo: null, agentNextAt: waitUntil(now) },
     { client, now, notify },
     { message, left: true, dedupeKey: sentKey(key), jobs },
@@ -481,6 +540,7 @@ async function sendOwnAnswer(
       "The company asked for a detail Jane no longer has.",
       "cannot_answer",
       { client, now, notify },
+      { decision: detailGone(facts) },
     );
     return "handed_off";
   }

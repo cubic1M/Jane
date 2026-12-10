@@ -18,7 +18,51 @@ export type Effect =
 // "status": it is, but the case's status says otherwise.
 export type Refusal = "closed" | "agent" | "status";
 
-export type Transition = { state: CaseState; effects: readonly Effect[]; refused: Refusal | null };
+// Which branch of the table was taken, as a code (its words: ./decision-words.ts).
+export type Reason =
+  | `refused_${Refusal}`
+  | "nothing_changes"
+  | "agent_takes_it"
+  | "agent_gives_it_back"
+  | "agent_takes_it_back"
+  | "write_to_company"
+  | "wait_for_reply"
+  | "follow_ups_left"
+  | "follow_ups_spent"
+  | "team_takes_it"
+  | "person_cancels"
+  | "watch_for_charge"
+  | "no_further_charge"
+  | "charged_again"
+  | "person_still_to_cancel"
+  | "person_switches"
+  | "partner_bound_it"
+  | "switch_showed"
+  | "reply_being_read"
+  | "company_did_it"
+  | "jane_answers"
+  | "secret_asked"
+  | "person_asked"
+  | "company_wants_person"
+  | "company_said_no"
+  | "reply_unclear"
+  | "wait_again"
+  | "send_persons_answer"
+  | "back_with_person"
+  | "price_lowered"
+  | "offer_for_person"
+  | "nobody_answered"
+  | "price_needs_check"
+  | "offer_accepted"
+  | "offer_declined"
+  | "money_came_back"
+  | "money_after_done"
+  | "saving_looked_at"
+  | "team_set_status"
+  | "finished";
+
+type Outcome = { state: CaseState; effects: readonly Effect[]; refused: Refusal | null };
+export type Transition = Outcome & { reason: Reason };
 
 type Rule<T extends CaseEventType> = (state: CaseState, event: CaseEventOf<T>) => Transition;
 
@@ -51,17 +95,16 @@ function row<T extends CaseEventType>(
 
 const NOTHING: readonly Effect[] = [];
 
-const stay = (state: CaseState, ...effects: Effect[]): Transition => ({
+const stay = (state: CaseState, ...effects: Effect[]): Outcome => ({
   state,
   effects,
   refused: null,
 });
 
-const refused = (state: CaseState, why: Refusal): Transition => ({
-  state,
-  effects: NOTHING,
-  refused: why,
-});
+const because = (reason: Reason, outcome: Outcome): Transition => ({ ...outcome, reason });
+
+const refused = (state: CaseState, why: Refusal): Transition =>
+  because(`refused_${why}`, { state, effects: NOTHING, refused: why });
 
 // The next state, and the person told when the status changed (back to queued says nothing: that
 // is a case waiting on the team).
@@ -80,7 +123,7 @@ function to(
 }
 
 const no = (state: CaseState) => refused(state, "agent");
-const same = (state: CaseState) => stay(state);
+const same = (state: CaseState) => because("nothing_changes", stay(state));
 
 const when =
   <T extends CaseEventType>(statuses: readonly ActionStatus[], rule: Rule<T>): Rule<T> =>
@@ -89,40 +132,54 @@ const when =
 
 const handOff = (state: CaseState) => to(state, { status: "queued", agent: "handed_off" });
 const finish = (state: CaseState) => to(state, { status: "done", agent: "finished" });
+// The case waits on the person, and the team has it.
+const toPerson = (state: CaseState) =>
+  to(state, { status: "waiting_on_user", agent: "handed_off" });
 
-const started: Rule<"started"> = (state) => to(state, { agent: "working" });
+const started: Rule<"started"> = (state) =>
+  because("agent_takes_it", to(state, { agent: "working" }));
 
 const requestSent: Rule<"request_sent"> = (state) =>
-  to(state, { status: "in_progress", agent: "waiting_reply" }, { kind: "wake" });
+  because(
+    "wait_for_reply",
+    to(state, { status: "in_progress", agent: "waiting_reply" }, { kind: "wake" }),
+  );
 
 // The timer on a case waiting for a reply: follow up, or, with the follow-ups spent, pass it on.
 const followUpDue: Rule<"follow_up_due"> = (state, event) =>
   event.sentSoFar >= AGENT_MAX_FOLLOW_UPS
-    ? handOff(state)
-    : stay(state, { kind: "send", message: "follow_up" }, { kind: "wake" });
+    ? because("follow_ups_spent", handOff(state))
+    : because(
+        "follow_ups_left",
+        stay(state, { kind: "send", message: "follow_up" }, { kind: "wake" }),
+      );
 
 const replyRead: Rule<"reply_read"> = (state, event) => {
   switch (event.outcome) {
     case "done":
-      return finish(state);
+      return because("company_did_it", finish(state));
     case "needs_info":
       switch (event.next) {
         // The answer goes out and the case waits again once it has (answer_sent).
         case "answer":
-          return stay(state, { kind: "send", message: "answer" });
+          return because("jane_answers", stay(state, { kind: "send", message: "answer" }));
         case "never_share":
-          return to(state, { status: "waiting_on_user", agent: "handed_off" });
+          return because("secret_asked", toPerson(state));
         case "ask":
         case undefined:
-          return to(state, { status: "waiting_on_user", agent: "waiting_reply" });
+          return because(
+            "person_asked",
+            to(state, { status: "waiting_on_user", agent: "waiting_reply" }),
+          );
         default:
           return unreachable(event.next);
       }
     case "needs_person":
-      return to(state, { status: "waiting_on_user", agent: "handed_off" });
+      return because("company_wants_person", toPerson(state));
     case "refused":
+      return because("company_said_no", handOff(state));
     case "unclear":
-      return handOff(state);
+      return because("reply_unclear", handOff(state));
     default:
       return unreachable(event.outcome);
   }
@@ -131,16 +188,22 @@ const replyRead: Rule<"reply_read"> = (state, event) => {
 const callRead: Rule<"call_read"> = (state, event) => {
   switch (event.result) {
     case "lowered":
-      return finish(state);
+      return because("price_lowered", finish(state));
     case "offer":
-      return to(state, { status: "waiting_on_user", agent: "confirming" });
+      return because(
+        "offer_for_person",
+        to(state, { status: "waiting_on_user", agent: "confirming" }),
+      );
     case "needs_person":
-      return to(state, { status: "waiting_on_user", agent: "handed_off" });
+      return because("company_wants_person", toPerson(state));
     case "refused":
+      return because("company_said_no", handOff(state));
     case "no_answer":
+      return because("nobody_answered", handOff(state));
     case "price_check":
+      return because("price_needs_check", handOff(state));
     case "unclear":
-      return handOff(state);
+      return because("reply_unclear", handOff(state));
     default:
       return unreachable(event.result);
   }
@@ -149,43 +212,91 @@ const callRead: Rule<"call_read"> = (state, event) => {
 const answerSent: Rule<"answer_sent"> = (state, event) => {
   const next = to(state, { status: "in_progress", agent: "waiting_reply" }, { kind: "wake" });
   // Their own answer moved the status as it was taken (answer_given): they are told once it left.
-  return event.by === "owner" && !next.effects.some((e) => e.kind === "tell_person")
-    ? { ...next, effects: [...next.effects, { kind: "tell_person" }] }
-    : next;
+  return because(
+    "wait_for_reply",
+    event.by === "owner" && !next.effects.some((e) => e.kind === "tell_person")
+      ? { ...next, effects: [...next.effects, { kind: "tell_person" }] }
+      : next,
+  );
 };
 
 const answerGiven: Rule<"answer_given"> = when(["waiting_on_user"], (state) =>
-  stay({ ...state, status: "in_progress" }, { kind: "send", message: "answer" }),
+  because(
+    "send_persons_answer",
+    stay({ ...state, status: "in_progress" }, { kind: "send", message: "answer" }),
+  ),
 );
 
 const answerReleased: Rule<"answer_released"> = when(["in_progress"], (state) =>
-  stay({ ...state, status: "waiting_on_user" }),
+  because("back_with_person", stay({ ...state, status: "waiting_on_user" })),
 );
 
 const refundSeen: Rule<"refund_seen"> = (state) =>
   state.status === "done"
-    ? stay(state)
-    : to(state, { status: "done", agent: state.agent === null ? null : "finished" });
+    ? because("money_after_done", stay(state))
+    : because(
+        "money_came_back",
+        to(state, { status: "done", agent: state.agent === null ? null : "finished" }),
+      );
 
 // The team has it now: moving the status takes it off the agent.
 const teamChanged: Rule<"team_changed"> = (state, event) =>
-  stay({
-    status: event.to,
-    agent: event.to !== state.status && state.agent !== null ? "handed_off" : state.agent,
-  });
+  because(
+    "team_set_status",
+    stay({
+      status: event.to,
+      agent: event.to !== state.status && state.agent !== null ? "handed_off" : state.agent,
+    }),
+  );
 
-const savingChecked: Rule<"saving_checked"> = when(["done"], same);
+const savingChecked: Rule<"saving_checked"> = when(["done"], (state) =>
+  because("saving_looked_at", stay(state)),
+);
 
 // Facts that change nothing and can be true of any case: a reply kept unread.
 const kept = <T extends CaseEventType>(): Row<T> =>
   row<T>(same, same, same, same, same, same, same);
 
+// What the rows below do, where one line says it.
+const givenBack: Rule<"start_failed"> = (s) =>
+  because("agent_gives_it_back", to(s, { agent: null }));
+const writeRequest: Rule<"request_due"> = (s) =>
+  because("write_to_company", stay(s, { kind: "send", message: "request" }));
+const handedOver: Rule<"handed_off"> = (s) => because("team_takes_it", handOff(s));
+const personCancels: Rule<"self_cancel_asked"> = (s) =>
+  because("person_cancels", to(s, { status: "waiting_on_user", agent: "confirming" }));
+const saidCancelled: Rule<"self_cancel_reported"> = when(["waiting_on_user"], (s) =>
+  because("watch_for_charge", to(s, { status: "in_progress" })),
+);
+const confirmed: Rule<"cancel_confirmed"> = (s) => because("no_further_charge", finish(s));
+const chargedAgain: Rule<"cancel_charged"> = (s) => because("charged_again", toPerson(s));
+const reminded: Rule<"cancel_reminded"> = (s) =>
+  because("person_still_to_cancel", to(s, { status: "waiting_on_user" }));
+const switchAsked: Rule<"switch_asked"> = (s) =>
+  because("person_switches", to(s, { status: "waiting_on_user", agent: "switching" }));
+const switchBound: Rule<"switch_bound"> = (s) =>
+  because("partner_bound_it", to(s, { status: "in_progress", agent: "switching" }));
+const switched: Rule<"switch_confirmed"> = (s) => because("switch_showed", finish(s));
+const takenToRead: Rule<"reply_taken"> = (s) =>
+  because("reply_being_read", to(s, { agent: "working" }));
+const releasedUnread: Rule<"reply_released"> = (s) =>
+  because("wait_again", to(s, { agent: "waiting_reply" }));
+const offerAnswered: Rule<"offer_answered"> = when(["waiting_on_user"], (s, e) =>
+  e.accepted
+    ? because("offer_accepted", handOff(s))
+    : because("offer_declined", to(s, { status: "failed", agent: "finished" })),
+);
+const resumed: Rule<"resumed"> = when(["queued"], (s) =>
+  because("agent_takes_it_back", to(s, { agent: "working" })),
+);
+const finished: Rule<"finished"> = (s) => because("finished", finish(s));
+
 // prettier-ignore
 const RULES: { [T in CaseEventType]: Row<T> } = {
   //                       none      working       waiting_reply   confirming     switching   handed_off  finished
   started:             row(started,  no,           no,             no,            no,         no,         no),
-  start_failed:        row(no,       (s) => to(s, { agent: null }), no, no,       no,         no,         no),
-  request_due:         row(no,       (s) => stay(s, { kind: "send", message: "request" }), no, no, no, no, no),
+  start_failed:        row(no,       givenBack,    no,             no,            no,         no,         no),
+  request_due:         row(no,       writeRequest, no,             no,            no,         no,         no),
   request_sent:        row(no,       requestSent,  no,             no,            no,         no,         no),
   follow_up_due:       row(no,       no,           when(["in_progress"], followUpDue), no, no, no,        no),
   // A follow-up that has left is on record whatever the case did while it went.
@@ -194,29 +305,29 @@ const RULES: { [T in CaseEventType]: Row<T> } = {
   // Only where an email can be decided on: a request or an answer (working), a follow-up (waiting).
   send_started:        row(no,       same,         same,           no,            no,         no,         no),
   late_send:           row(no,       same,         same,           same,          same,       same,       same),
-  handed_off:          row(no,       handOff,      handOff,        handOff,       handOff,    no,         no),
-  self_cancel_asked:   row(no,       (s) => to(s, { status: "waiting_on_user", agent: "confirming" }), no, no, no, no, no),
-  self_cancel_reported: row(no,      no,           no,             when(["waiting_on_user"], (s) => to(s, { status: "in_progress" })), no, no, no),
-  cancel_confirmed:    row(no,       no,           no,             finish,        no,         no,         no),
-  cancel_charged:      row(no,       no,           no,             (s) => to(s, { status: "waiting_on_user", agent: "handed_off" }), no, no, no),
-  cancel_reminded:     row(no,       no,           no,             (s) => to(s, { status: "waiting_on_user" }), no, no, no),
-  switch_asked:        row(no,       (s) => to(s, { status: "waiting_on_user", agent: "switching" }), no, no, no, no, no),
-  switch_bound:        row(no,       (s) => to(s, { status: "in_progress", agent: "switching" }), no, no, no, no, no),
-  switch_confirmed:    row(no,       no,           no,             no,            finish,     no,         no),
+  handed_off:          row(no,       handedOver,   handedOver,     handedOver,    handedOver, no,         no),
+  self_cancel_asked:   row(no,       personCancels, no,            no,            no,         no,         no),
+  self_cancel_reported: row(no,      no,           no,             saidCancelled, no,         no,         no),
+  cancel_confirmed:    row(no,       no,           no,             confirmed,     no,         no,         no),
+  cancel_charged:      row(no,       no,           no,             chargedAgain,  no,         no,         no),
+  cancel_reminded:     row(no,       no,           no,             reminded,      no,         no,         no),
+  switch_asked:        row(no,       switchAsked,  no,             no,            no,         no,         no),
+  switch_bound:        row(no,       switchBound,  no,             no,            no,         no,         no),
+  switch_confirmed:    row(no,       no,           no,             no,            switched,   no,         no),
   reply_kept:          kept(),
-  reply_taken:         row(no,       no,           (s) => to(s, { agent: "working" }), no, no, no,       no),
+  reply_taken:         row(no,       no,           takenToRead,    no,            no,         no,         no),
   reply_read:          row(no,       replyRead,    no,             no,            no,         no,         no),
-  reply_released:      row(no,       (s) => to(s, { agent: "waiting_reply" }), no, no, no,    no,         no),
+  reply_released:      row(no,       releasedUnread, no,           no,            no,         no,         no),
   answer_given:        row(no,       answerGiven,  answerGiven,    no,            no,         no,         no),
   answer_released:     row(no,       answerReleased, answerReleased, no,          no,         no,         no),
   answer_sent:         row(no,       answerSent,   answerSent,     no,            no,         no,         no),
   call_read:           row(no,       callRead,     no,             no,            no,         no,         no),
-  offer_answered:      row(no,       no,           no,             when(["waiting_on_user"], (s, e) => e.accepted ? handOff(s) : to(s, { status: "failed", agent: "finished" })), no, no, no),
-  resumed:             row(no,       no,           no,             no,            no,         when(["queued"], (s) => to(s, { agent: "working" })), no),
+  offer_answered:      row(no,       no,           no,             offerAnswered, no,         no,         no),
+  resumed:             row(no,       no,           no,             no,            no,         resumed,    no),
   refund_seen:         row(refundSeen, refundSeen, refundSeen,     refundSeen,    refundSeen, refundSeen, refundSeen),
   saving_checked:      row(savingChecked, savingChecked, savingChecked, savingChecked, savingChecked, savingChecked, savingChecked),
   team_changed:        row(teamChanged, teamChanged, teamChanged,  teamChanged,   teamChanged, teamChanged, teamChanged),
-  finished:            row(finish,   finish,       no,             no,            no,         no,         no),
+  finished:            row(finished, finished,     no,             no,            no,         no,         no),
 };
 
 export const CASE_EVENT_TYPES = Object.keys(RULES) as CaseEventType[];

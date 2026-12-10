@@ -8,6 +8,7 @@ import type { ActionStatus, ActionType, PrismaClient } from "@/generated/prisma/
 import { sendStatusEmail, statusEmail } from "@/lib/action-emails";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
+import { teamSet } from "@/lib/case/choices";
 import { lockCase, moveCase } from "@/lib/case/log";
 import { logAudit } from "@/lib/audit";
 import { isOverdue } from "@/lib/business-days";
@@ -151,7 +152,11 @@ export async function changeActionStatus(
               tx,
               held,
               { type: "team_changed", at: now, to: change.status },
-              { where, data: { ...data, ...(held.state.agent ? { agentNextAt: null } : {}) } },
+              {
+                where,
+                data: { ...data, ...(held.state.agent ? { agentNextAt: null } : {}) },
+                decision: teamSet(held.state.status, change.status, held.state.agent !== null),
+              },
             )) !== null
           : (await tx.action.updateMany({ where: { ...where, id: action.id }, data })).count > 0;
       if (!changed) throw new ConciergeError(CHANGED_MEANWHILE);

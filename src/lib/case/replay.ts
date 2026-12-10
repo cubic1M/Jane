@@ -43,7 +43,8 @@ export function eventOf(row: LoggedEvent): CaseEvent {
   } as CaseEvent;
 }
 
-function startOf(first: LoggedEvent | undefined): CaseState {
+// How the case stood before its first logged event.
+export function startOf(first: LoggedEvent | undefined): CaseState {
   const { fromStatus, fromAgent } = facts(first?.payload);
   return typeof fromStatus === "string"
     ? ({ status: fromStatus, agent: fromAgent ?? null } as CaseState)

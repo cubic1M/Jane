@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { messageRow, type NewMessage } from "@/lib/agent/action";
+import { taken } from "./choices";
 import { moveCase, withCase } from "./log";
 import { writeJob } from "./outbox";
 
@@ -69,7 +70,10 @@ export function takeReply(
         tx,
         held,
         { type: "reply_taken", at: now, channel: "email", messageId },
-        known ? {} : { dedupeKey: arrival },
+        {
+          ...(known ? {} : { dedupeKey: arrival }),
+          decision: taken("email", { again: Boolean(known) }),
+        },
       );
       if (!moved) return { kind: "busy" };
       const payload = { userId, actionId, messageId, key: arrival };
@@ -110,7 +114,12 @@ export function holdReply(
         (last.payload as { messageId?: string }).messageId === messageId;
       if (holds) return true;
       return Boolean(
-        await moveCase(tx, held, { type: "reply_taken", at: now, channel: "email", messageId }),
+        await moveCase(
+          tx,
+          held,
+          { type: "reply_taken", at: now, channel: "email", messageId },
+          { decision: taken("email", { again: true }) },
+        ),
       );
     },
     client,
