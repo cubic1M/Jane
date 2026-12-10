@@ -7,6 +7,14 @@ import { PrismaClient } from "@/generated/prisma/client";
 const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getCurrentUser: mocks.getCurrentUser, requireUser: vi.fn() }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
+// The routes read through the app's own client: here, the test database's. CI has no database behind
+// DATABASE_URL.
+const app = vi.hoisted(() => ({ client: null as unknown }));
+vi.mock("@/lib/db", () => ({
+  get db() {
+    return app.client;
+  },
+}));
 
 import { logAudit } from "@/lib/audit";
 import { DOCUMENT_FILE_CSP } from "@/lib/security-headers";
@@ -37,6 +45,7 @@ describe.runIf(url)("the bill routes", () => {
 
   beforeAll(async () => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
+    app.client = client;
     const make = async () => {
       const user = await client.user.create({
         data: { email: `routes-${crypto.randomUUID()}@example.com` },
