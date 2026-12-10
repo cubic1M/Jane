@@ -71,6 +71,8 @@ export default defineConfig({
           // A fixed test-only key for encrypting secrets (admin two-factor, Plaid tokens).
           TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
           ANTHROPIC_API_KEY: "",
+          // The bill check (src/lib/bills) is on for its own specs; no Claude key, so a bill is never read.
+          BUSINESS: "1",
           // Jane's chat answers a few scripted messages with a fake Claude (no key, no cost):
           // src/lib/jane-agent/fake-chat-claude.ts.
           CHAT_FAKE_CLAUDE: "1",

@@ -20,6 +20,8 @@ export const ACTION_UPLOAD_PAGES: readonly string[] = [
   "/",
   "/import",
   "/documents",
+  // The bill check: a bill is a file.
+  "/business",
   "/report-a-problem",
 ];
 
@@ -80,6 +82,8 @@ export const RATE_LIMITS = {
   mfa: { limit: 5, windowSeconds: 10 * 60 },
   // Uploading documents (each may be read by Claude), per user.
   documents: { limit: 20, windowSeconds: 60 * 60 },
+  // Uploading business bills (each is read by Claude), per user.
+  businessBills: { limit: 20, windowSeconds: 60 * 60 },
   // Tax-time pack CSV downloads, per user (spec step 72).
   taxPack: { limit: 30, windowSeconds: 60 * 60 },
   auditPack: { limit: 30, windowSeconds: 60 * 60 },

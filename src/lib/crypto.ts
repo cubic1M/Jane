@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { LEGACY_KEY_ID, currentKey, keyFor, keyring } from "@/lib/keyring";
 
 // AES-256-GCM for secrets at rest (Plaid access tokens, two-factor secrets, uploaded files),
@@ -218,4 +218,18 @@ export function keyIdOfBytes(head: Uint8Array): string {
 export function rotateBytes(payload: Uint8Array): Uint8Array<ArrayBuffer> | null {
   const rotated = rotateEnvelope(parseBytes(payload));
   return rotated && formatBytes(rotated);
+}
+
+// --- Keyed hashes: to tell two values are the same without keeping either ---
+
+export type HashKey = { id: string; key: Buffer };
+
+// "h1:<key id>:<hex>": an HMAC of the value, under a key derived from the master key with a fixed label
+// (so no other use of the master key makes the same hash). The key's id is in the result, so a rotation
+// is seen: the hashes made under the old key no longer equal the new ones, instead of silently
+// splitting what was one thing in two. Used for the account number of a business's bill
+// (src/lib/bills/account.ts): the number itself is only in the encrypted file.
+export function keyedHash(label: string, value: string, key: HashKey = currentKey()): string {
+  const derived = createHmac("sha256", key.key).update(label).digest();
+  return `h1:${key.id}:${createHmac("sha256", derived).update(value).digest("hex")}`;
 }

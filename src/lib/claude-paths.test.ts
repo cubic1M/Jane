@@ -35,6 +35,8 @@ const LIMITED_BY: Record<string, string> = {
   "src/lib/agent/read-reply.ts": "metered by its callers",
   "src/lib/check-in.ts": "metered by its callers",
   "src/lib/documents/extract.ts": "metered by its callers",
+  // The bill check reads a bill; its job hands it meteredClaude (src/lib/bills).
+  "src/lib/bills/read.ts": "metered by its callers",
   "src/lib/drafts.ts": "metered by its callers",
   "src/lib/explain.ts": "metered by its callers",
   "src/lib/read-fields.ts": "metered by its callers",
@@ -59,6 +61,7 @@ const CALLERS: [file: string, shows: RegExp][] = [
   ["src/app/admin/actions/[actionId]/actions.ts", /draftMessage\([^;]*client: meteredClaude/],
   ["src/lib/check-in.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/documents/store.ts", /claude = meteredClaude\(userId\)/],
+  ["src/lib/bills/read-job.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/tax-notices/index.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/draft-return/index.ts", /claude = meteredClaude\(userId\)/],
   ["src/lib/prior-return/index.ts", /claude = meteredClaude\(userId\)/],

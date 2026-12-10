@@ -16,6 +16,7 @@ import { executeSend } from "@/lib/agent/send";
 import { writeJob } from "@/lib/case/outbox";
 import type { PersonTx } from "@/lib/db-scoped";
 import { simulatedReply } from "@/lib/agent/simulated-company";
+import { readBillJob } from "@/lib/bills/read-job";
 import { log, logText } from "@/lib/log";
 import { simulatedCallResult } from "@/lib/voice/calls";
 import { explainFindings } from "@/lib/explanations";
@@ -47,12 +48,15 @@ export type JobKind =
   | "controller_run"
   | "controller_step"
   // An upload's work after its rows are saved (src/lib/import/background.ts).
-  | "import_finish";
+  | "import_finish"
+  // A business's bill, read by Claude and checked (src/lib/bills/read-job.ts).
+  | "bill_read";
 export type JobPayload = {
   userId: string;
   actionId?: string;
   step?: string;
   importRunId?: string;
+  billId?: string;
   // A send's own key (action, step, attempt), what it sends, and for an answer Jane writes itself,
   // which facts it was asked for.
   // A reply's reading: the delivery's key, and the message as kept.
@@ -101,6 +105,10 @@ const HANDLERS: Required<Handlers> = {
     const finished = await finishImport(payload.userId, payload.importRunId);
     if (isStatementTrialUser(payload.userId)) await countTry("scan_finished");
     return finished;
+  },
+  bill_read: async (payload) => {
+    if (!payload.billId) throw new Error("This job needs a billId");
+    return readBillJob(payload.userId, payload.billId);
   },
 };
 
