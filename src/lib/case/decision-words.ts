@@ -215,6 +215,7 @@ export const RULES: Record<string, string> = {
   it_showed_before: "it showed before",
   team_chose_it: "the team chose it",
   already_that: "it already had it",
+  record_trimmed: "part of this record couldn't be kept",
 };
 
 export const FACTS: Record<string, string> = {

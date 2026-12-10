@@ -87,6 +87,14 @@ describe("a decision in plain words", () => {
     });
   });
 
+  it("says when part of a record couldn't be kept", () => {
+    const trimmed = { ...EVERY_DECISION[0]!, why: ["approved_in_app", "record_trimmed"] };
+    expect(shownDecision(row(trimmed)).why).toEqual([
+      "the yes was given in the app",
+      "part of this record couldn't be kept",
+    ]);
+  });
+
   it("shows a code written by newer code as itself, spaced out", () => {
     const shown = shownDecision(
       row({
