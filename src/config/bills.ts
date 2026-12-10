@@ -257,3 +257,9 @@ export const HEADING_WORDS = {
   usage: String.raw`\b(usage|overage|long distance)\b`,
   equipment: String.raw`\b(equipment|device|rental|installment)\b`,
 } as const;
+
+// A bill that has been "uploaded" or "reading" this long ends as failed, whatever became of its job, so
+// its owner is offered "try again" (src/lib/bills/stuck.ts). Longer than all the job runner's waits
+// between tries together (1, 5, 30, 120 and 720 minutes: about 14.6 hours), so a read still being
+// asked again is never cut off.
+export const BILL_READING_MAX_MINUTES = 16 * 60;

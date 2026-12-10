@@ -50,6 +50,14 @@ export function feeKey(label: string): string {
     .replace(/(surcharges?|charges?|fees?)$/, "");
 }
 
+// The provider's own entry for a label, if its list has one.
+export function feeEntryFor(vendorKey: string | null, label: string) {
+  const key = feeKey(label);
+  return key && vendorKey
+    ? (VENDOR_FEES[vendorKey] ?? []).find((e) => feeKey(e.label) === key)
+    : undefined;
+}
+
 const own = (chargeClass: ChargeClass, source: ClassSource): Classified => ({
   chargeClass,
   source,

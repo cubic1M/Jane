@@ -280,6 +280,12 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
   document_viewed: own,
   document_facts_saved: own,
   document_deleted: own,
+  business_bill_uploaded: own,
+  // Claude reads a bill the person uploads, as part of their upload.
+  business_bill_read: own,
+  business_bill_failed: own,
+  business_bill_viewed: own,
+  business_bill_deleted: own,
   tax_pack_downloaded: own,
   audit_pack_downloaded: own,
   tax_return_read_confirmed: own,
