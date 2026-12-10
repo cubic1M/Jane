@@ -19,6 +19,8 @@ const GATED = {
   // Everything that reads an uploaded document: the upload action refuses them.
   "src/lib/documents/extract.ts": "src/app/documents/actions.ts",
   "src/lib/read-fields.ts": "src/app/documents/actions.ts",
+  // Reading a business's bill: the upload refuses a temporary person, so they have no bill to read.
+  "src/lib/bills/read.ts": "src/lib/bills/upload.ts",
 } as const;
 
 // Reached only through the agent, the team, or a cron with no person in it. A temporary person's
@@ -34,9 +36,6 @@ const NOT_REACHED = new Set([
   "src/lib/jane-agent/checks/grader.ts",
   "src/lib/jane-agent/checks/run.ts",
   "src/lib/jane-agent/checks/proof.ts",
-  // The bill check's reader: nothing calls it yet. The upload that will (a later change) refuses a
-  // temporary person, and it moves to the gated list with that.
-  "src/lib/bills/read.ts",
 ]);
 
 function sourceFiles(dir: string): string[] {
