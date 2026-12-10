@@ -92,8 +92,10 @@ export function classifyLine(line: ClassifyInput, vendorKey: string | null): Cla
 
   if (late.test(description)) return own("late_fee", "words");
   if (tax.test(description)) return own("tax", "words");
+  // The bill's own heading is its word, not the provider's: a line under "Fees" or "Surcharges" is not
+  // called a company fee on that alone (it is counted as one Jane could not place).
   if (heading.fee.test(sectionHeading) && !heading.tax.test(sectionHeading)) {
-    return own("company_fee", "heading");
+    return own("unlisted_fee", "heading");
   }
   // A heading that says only "Taxes ..." (a bill that groups its fees under it) does not make a
   // government tax of what the provider's own list or words did not say.

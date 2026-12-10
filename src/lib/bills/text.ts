@@ -21,3 +21,19 @@ export function squash(text: string): string {
     .replace(/\p{Cf}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
+
+// The words of a text, for finding a label on a page: lower case, runs of letters and digits, nothing
+// else. "Line 1-2" is ["line", "1", "2"] and "Line 12" is ["line", "12"], so they stay different; a
+// word is never found inside another ("fee" is not in "coffee"). Matching a label is matching a run of
+// these words, never a substring.
+export function tokens(text: string): string[] {
+  return (
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+// How many letters and digits a text holds: what a label has to tell it apart.
+export const charCount = (text: string): number => tokens(text).join("").length;

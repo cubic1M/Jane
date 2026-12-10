@@ -73,13 +73,31 @@ describe("the lines must add up to the new charges, within one cent", () => {
     answer.header.newCharges = ((stated + cents) / 100).toFixed(2);
   };
 
-  it("passes at 1 cent over and under, and fails at 2", async () => {
-    expect((await run("voip-table", nudge(1))).status).toBe("read");
-    expect((await run("voip-table", nudge(-1))).status).toBe("read");
-    const two = await run("voip-table", nudge(2));
+  it("passes at 1 cent over and under, and fails at 2 (on a bill with no text layer to find the total in)", async () => {
+    expect((await run("scan-pdf", nudge(1))).status).toBe("read");
+    expect((await run("scan-pdf", nudge(-1))).status).toBe("read");
+    const two = await run("scan-pdf", nudge(2));
     expect(two.status).toBe("needs_review");
     expect(two.reason).toBe("sum_mismatch");
-    expect((await run("voip-table", nudge(-2))).reason).toBe("sum_mismatch");
+    expect((await run("scan-pdf", nudge(-2))).reason).toBe("sum_mismatch");
+  });
+
+  it("(review 8) needs the stated total to be in the file's own text: a total the bill doesn't print is not one", async () => {
+    // Even one cent off, a total that is not printed means the lines were held to something made up.
+    for (const cents of [1, -1, 2]) {
+      const result = await run("voip-table", nudge(cents));
+      expect(result.status, `${cents}`).toBe("needs_review");
+      expect(result.reasons).toContain("total_not_found");
+      expect(result.totalInFile).toBe(false);
+    }
+    const printed = await run("voip-table");
+    expect(printed).toMatchObject({ status: "read", totalInFile: true, sumChecked: true });
+    // A scan can't be looked in: the total is checked against the lines, but not found in a file.
+    expect(await run("scan-pdf")).toMatchObject({
+      status: "read",
+      totalInFile: false,
+      sumChecked: true,
+    });
   });
 
   it("fails when a line the reader left out, which the quote check cannot see, is missing", async () => {
@@ -215,19 +233,67 @@ describe("what is not a bill", () => {
 });
 
 describe("amounts", () => {
-  it("drops an amount that is not one, and trusts nothing past two", async () => {
+  it("(review 11) never drops a line silently: a bill that loses one is not used", async () => {
+    const one = await run("cable-three-page", (a) => {
+      a.lines[2].amount = "n/a";
+    });
+    expect(one.dropped.amounts).toBe(1);
+    expect(one.status).toBe("needs_review");
+    expect(one.reasons).toContain("dropped_lines");
     const two = await run("cable-three-page", (a) => {
       a.lines[2].amount = "n/a";
       a.lines[4].amount = "";
     });
-    expect(two.dropped.amounts).toBe(2);
-    expect(two.reasons).not.toContain("unreadable_amounts");
-    const three = await run("cable-three-page", (a) => {
-      for (const i of [2, 4, 5]) a.lines[i].amount = "n/a";
+    expect(two.reasons).toContain("dropped_lines");
+    // A line on a page the bill doesn't have is dropped too.
+    const page = await run("cable-three-page", (a) => {
+      a.lines[3].page = 9;
     });
-    expect(three.dropped.amounts).toBe(3);
-    expect(three.reasons).toContain("unreadable_amounts");
-    expect(three.status).toBe("needs_review");
+    expect(page.reasons).toContain("dropped_lines");
+  });
+
+  it("(review 11) forgives a dropped row only when the total still adds up without it", async () => {
+    // A restated total whose amount can't be read adds nothing to the sum: nothing is lost.
+    const restated = await run("cable-three-page", (a) => {
+      a.lines.find((l) => l.isSubtotal)!.amount = "n/a";
+    });
+    expect(restated.dropped.amounts).toBe(1);
+    expect(restated.status).toBe("read");
+    // A charge line that can't be read is lost, and the sum shows it.
+    const charge = await run("cable-three-page", (a) => {
+      a.lines.find((l) => !l.isSubtotal)!.amount = "n/a";
+    });
+    expect(charge.status).toBe("needs_review");
+  });
+
+  it("(review 11) records a header total that doesn't parse as a reason", async () => {
+    for (const field of ["newCharges", "totalDue"] as const) {
+      const result = await run("cable-three-page", (a) => void (a.header[field] = "see page 2"));
+      expect(result.reasons, field).toContain("unreadable_total");
+      expect(result.status).toBe("needs_review");
+    }
+    // The other header amounts only matter when they are used.
+    expect(
+      (await run("cable-three-page", (a) => void (a.header.previousBalance = "n/a"))).status,
+    ).toBe("read");
+  });
+
+  it("(review 11) reads a Unicode minus, an en dash, $-25.00 and 25.00 DR", async () => {
+    const minus = String.fromCharCode(0x2212);
+    const en = String.fromCharCode(0x2013);
+    for (const written of [`${minus}6.25`, `${en}6.25`, "$-6.25", `-$6.25`, "6.25 CR", "(6.25)"]) {
+      const result = await run("scan-pdf", (a) => {
+        a.lines.find((l) => l.description.startsWith("Outage credit"))!.amount = written;
+      });
+      expect(result.status, written).toBe("read");
+      expect(result.lines.find((l) => l.description.startsWith("Outage credit"))?.amountCents).toBe(
+        -625,
+      );
+    }
+    const debit = await run("scan-pdf", (a) => {
+      a.lines.find((l) => l.description.startsWith("Static IP"))!.amount = "15.00 DR";
+    });
+    expect(debit.lines.find((l) => l.description.startsWith("Static IP"))?.amountCents).toBe(1500);
   });
 
   it("reads a credit however the reader wrote it", async () => {
@@ -313,12 +379,22 @@ describe("dates", () => {
     expect(await due("2026-11-11")).toBeNull();
   });
 
-  it("takes a contract end from a year ago to ten years ahead", async () => {
-    const end = (d: string) => withDates({ contractEndDate: d }).then((r) => r.contractEndDate);
-    expect(await end("2036-12-09")).toBe("2036-12-09");
-    expect(await end("2036-12-10")).toBeNull();
-    expect(await end("2025-12-09")).toBe("2025-12-09");
-    expect(await end("2025-12-08")).toBeNull();
+  it("(review 1) keeps a contract end only when a sentence in the file prints that date", async () => {
+    // A scan, so the sentences need no text layer; what is tested is the date, in range and in the quote.
+    const end = (d: string, quote = `This agreement ends on ${d}.`) =>
+      run("scan-pdf", (a) => {
+        a.header.contractEndDate = d;
+        a.notes[0].kind = "contract_end";
+        a.notes[0].quote = quote;
+        a.notes[0].date = d;
+      }).then((r) => r.contractEndDate);
+    expect(await end("2036-12-09", "This agreement ends on Dec 9, 2036.")).toBe("2036-12-09");
+    expect(await end("2036-12-10", "This agreement ends on Dec 10, 2036.")).toBeNull();
+    expect(await end("2025-12-09", "This agreement ended on Dec 9, 2025.")).toBe("2025-12-09");
+    expect(await end("2025-12-08", "This agreement ended on Dec 8, 2025.")).toBeNull();
+    // No sentence says it: the header's date alone is nothing.
+    expect(await end("2027-03-15", "Your agreement continues.")).toBeNull();
+    expect((await withDates({ contractEndDate: "2027-03-15" })).contractEndDate).toBeNull();
   });
 });
 

@@ -25,11 +25,19 @@ async function ruleBills(tx: PersonTx, userId: string, where: object): Promise<R
       accountHash: true,
       billDate: true,
       vendorKey: true,
-      contractEndDate: true,
       newChargesCents: true,
       lines: true,
       notes: true,
-      services: { select: { id: true } },
+      services: {
+        select: {
+          position: true,
+          kind: true,
+          name: true,
+          speedDownMbps: true,
+          speedUpMbps: true,
+          lineCount: true,
+        },
+      },
     },
   });
   return bills.map((bill) => ({
@@ -40,8 +48,11 @@ async function ruleBills(tx: PersonTx, userId: string, where: object): Promise<R
     checkLevel: bill.checkLevel as CheckLevel,
     // Lines are held to a stated total only when the bill states one.
     sumChecked: bill.newChargesCents !== null,
-    contractEndDate: day(bill.contractEndDate),
-    serviceCount: bill.services.length,
+    // The checks end a bill with a text layer as needs_review unless the total it states is printed in
+    // the file (validate.ts), so for a bill that passed them the total was found. A scan or a picture has
+    // no text to find it in.
+    totalInFile: bill.checkLevel === "text_checked" && bill.newChargesCents !== null,
+    services: bill.services,
     lines: bill.lines.map((l) => ({
       id: l.id,
       position: l.position,

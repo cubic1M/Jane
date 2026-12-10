@@ -170,7 +170,9 @@ async function readBillOnce(
   const checked = validateReading({ answer: outcome.answer, pdf, contentType, today });
   if (checked.status === "failed") return fail(checked.reason ?? "not_a_bill");
 
-  const hash = checked.account ? accountHash(checked.account.normalized) : null;
+  const hash = checked.account
+    ? accountHash(checked.account.normalized, checked.vendorKey ?? "unknown")
+    : null;
   // The same bill uploaded twice (a file saved again, not the same bytes): the second makes no findings.
   const twin =
     checked.billDate && (hash || checked.invoiceNumber)

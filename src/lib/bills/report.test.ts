@@ -148,43 +148,127 @@ const read: BillSummary = {
   reason: null,
   checkLevel: "text_checked",
   sumChecked: true,
+  complete: true,
   hasEarlier: true,
-  hasContractDate: true,
+  hasFeeList: true,
+  hasContractSentence: true,
+  unusedDates: 0,
+  hasServiceLinks: true,
 };
+const NOTHING = { findings: [], hidden: 0 };
 
 describe("the report", () => {
-  it("says plainly that nothing is wrong, and what it looked at", () => {
-    const report = buildReport(read, { findings: [], hidden: 0 });
+  it("says plainly that nothing is wrong, and what it looked at, when every check could run", () => {
+    const report = buildReport(read, NOTHING);
     expect(report).toMatchObject({
       state: "nothing",
       headline: "Jane checked this bill and found nothing to flag.",
       items: [],
       hidden: 0,
     });
-    expect(report.checked).toContain("The lines add up to the charges the bill states.");
-    expect(report.checked).toContain("No monthly charge higher than on the bill before.");
+    expect(report.checked).toEqual([
+      "The lines add up to the charges the bill states.",
+      "No late fee.",
+      "No company-set fees large enough to stand out.",
+      "The bill states no promotion ending in the next 60 days.",
+      "The bill states no agreement ending in the next 90 days.",
+      "No charge listed twice for the same service.",
+      "No monthly charge higher than on the bill before.",
+    ]);
     expect(report.notChecked).toEqual([]);
   });
 
-  it("says what it could not look at, and why", () => {
+  it("(review 9) says it was read from a picture, and lists nothing it could not have checked", () => {
     const report = buildReport(
       {
         ...read,
         checkLevel: "image",
         sumChecked: false,
+        complete: false,
         hasEarlier: false,
-        hasContractDate: false,
+        hasFeeList: false,
+        hasContractSentence: false,
       },
-      { findings: [], hidden: 2 },
+      NOTHING,
     );
-    expect(report.notChecked).toEqual([
-      "The file is a picture or a scan, so the lines could not be checked against it. Nothing below is more than 70% sure.",
-      "The bill states no total to hold the lines against, so a missed line can't be ruled out.",
-      "Price changes and ended discounts need an earlier bill from the same account.",
-      "The bill shows no end date for an agreement, so that could not be checked.",
-      "2 possible findings were left out: less than 50% sure.",
+    expect(report.headline).toBe("Jane read this bill from a picture and found nothing to flag.");
+    expect(report.checked).toEqual([
+      "No late fee.",
+      "The bill states no promotion ending in the next 60 days.",
     ]);
-    expect(report.checked).not.toContain("No monthly charge higher than on the bill before.");
+    expect(report.notChecked.join(" ")).toMatch(/picture or a scan/);
+    expect(report.notChecked.join(" ")).toMatch(/states no total/);
+    expect(report.notChecked.join(" ")).toMatch(
+      /Price changes, ended discounts and charges listed twice/,
+    );
+    expect(report.notChecked.join(" ")).toMatch(/no list of this provider's fees/);
+    expect(report.notChecked.join(" ")).toMatch(/no end date for an agreement/);
+  });
+
+  it("(review 9) never says 'nothing to flag' when something could not be confirmed", () => {
+    for (const hidden of [1, 3]) {
+      const report = buildReport(read, { findings: [], hidden });
+      expect(report.headline).toBe("Jane found nothing it was sure enough to flag.");
+      expect(report.headline).not.toContain("nothing to flag");
+      expect(report.notChecked.at(-1)).toMatch(/could not be confirmed/);
+    }
+    // Even from a picture.
+    expect(buildReport({ ...read, checkLevel: "scan" }, { findings: [], hidden: 1 }).headline).toBe(
+      "Jane found nothing it was sure enough to flag.",
+    );
+  });
+
+  it.each([
+    [
+      "the reading is not complete",
+      { complete: false },
+      [/No charge listed twice/, /higher than on the bill before/],
+    ],
+    ["no line is tied to a service", { hasServiceLinks: false }, [/No charge listed twice/]],
+    ["there is no earlier bill", { hasEarlier: false }, [/higher than on the bill before/]],
+    ["the vendor has no fee list", { hasFeeList: false }, [/company-set fees/]],
+    [
+      "no sentence gives an agreement's end",
+      { hasContractSentence: false },
+      [/no agreement ending/],
+    ],
+  ])("(review 9) does not list a check that did not run: %s", (_, over, absent) => {
+    const report = buildReport({ ...read, ...over }, NOTHING);
+    for (const pattern of absent) expect(report.checked.join(" ")).not.toMatch(pattern);
+    expect(report.notChecked.length).toBeGreaterThan(0);
+  });
+
+  it("says when a date on the bill was not used", () => {
+    expect(buildReport({ ...read, unusedDates: 1 }, NOTHING).notChecked).toEqual([
+      "1 date on the bill was printed without a year, or as a range, so it was not used.",
+    ]);
+    expect(buildReport({ ...read, unusedDates: 2 }, NOTHING).notChecked[0]).toMatch(
+      /^2 dates .* were/,
+    );
+  });
+
+  it("says nothing it must not in any sentence it can produce", () => {
+    const flags = [
+      "sumChecked",
+      "complete",
+      "hasEarlier",
+      "hasFeeList",
+      "hasContractSentence",
+      "hasServiceLinks",
+    ] as const;
+    for (let mask = 0; mask < 2 ** flags.length; mask++) {
+      const summary: BillSummary = {
+        ...read,
+        unusedDates: mask % 3,
+        checkLevel: mask % 2 ? "scan" : "text_checked",
+      };
+      flags.forEach((flag, i) => (summary[flag] = Boolean(mask & (1 << i))));
+      const report = buildReport(summary, { findings: [], hidden: mask % 3 });
+      for (const text of [report.headline, ...report.checked, ...report.notChecked]) {
+        expect(checkGuardrails(text, []), text).toEqual({ ok: true });
+        for (const banned of FORBIDDEN) expect(text).not.toMatch(banned);
+      }
+    }
   });
 
   it("lists findings with their percent, in the order given", () => {

@@ -376,95 +376,88 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
   });
 
   describe("findings across the bills of one account", () => {
-    // A scan and a corrupt PDF are two different files; both read as unchecked, so the answers below
-    // can differ without the quote check getting in the way.
-    const month = (raw: Record<string, unknown>, date: string, bumpInternet = 0) => {
-      const copy = structuredClone(raw) as {
-        header: Record<string, string>;
-        lines: { description: string; amount: string; is_subtotal: boolean }[];
-      };
-      copy.header.bill_date = date;
-      copy.header.period_start = "";
-      copy.header.period_end = "";
-      copy.header.due_date = "";
-      for (const line of copy.lines) {
-        if (line.description === "Business Internet 300 Mbps") {
-          line.amount = ((Math.round(parseFloat(line.amount) * 100) + bumpInternet) / 100).toFixed(
-            2,
-          );
-        }
-      }
-      const charges = copy.lines
-        .filter((l) => !l.is_subtotal && !/^Payment/.test(l.description))
-        .reduce((sum, l) => sum + Math.round(parseFloat(l.amount) * 100), 0);
-      copy.header.new_charges = (charges / 100).toFixed(2);
-      return copy;
-    };
-
     async function twoMonths() {
       const userId = await person();
-      const [a, b] = [loadFixture("scan-pdf"), loadFixture("corrupt-pdf")];
-      const oct = await upload(userId, a.bytes);
-      const nov = await upload(userId, b.bytes, "nov.pdf");
-      if (!oct.ok || !nov.ok) throw new Error("upload");
-      return { userId, oct: oct.id, nov: nov.id, raw: a.raw };
+      const [september, november] = [
+        loadFixture("monthly-september"),
+        loadFixture("monthly-november"),
+      ];
+      const sep = await upload(userId, september.bytes, "september.pdf");
+      const nov = await upload(userId, november.bytes, "november.pdf");
+      if (!sep.ok || !nov.ok) throw new Error("upload");
+      const read = (id: string, fixture: typeof september, raw: unknown = fixture.raw) =>
+        readBillJob(userId, id, { client, claude: answerOf(raw).claude, today: TODAY });
+      return { userId, sep: sep.id, nov: nov.id, september, november, read };
     }
     const codes = async (billId: string) =>
       (await client.businessBillFinding.findMany({ where: { billId } })).map((f) => f.code);
 
     it("finds a price that rose once the second bill is read, and drops it when the first is deleted", async () => {
-      const { userId, oct, nov, raw } = await twoMonths();
-      await readBillJob(userId, oct, {
-        client,
-        claude: answerOf(month(raw, "2026-10-12")).claude,
-        today: TODAY,
-      });
-      await readBillJob(userId, nov, {
-        client,
-        claude: answerOf(month(raw, "2026-11-12", 1000)).claude,
-        today: TODAY,
-      });
+      const { userId, sep, nov, september, november, read } = await twoMonths();
+      expect(await read(sep, september)).toBe("read");
+      expect(await read(nov, november)).toBe("read");
       expect(await codes(nov)).toEqual(["price_rose"]);
       const finding = await client.businessBillFinding.findFirstOrThrow({ where: { billId: nov } });
-      expect(finding).toMatchObject({ amountCents: 1000, per: "month", ruleVersion: 1 });
-      expect(finding.confidencePct).toBeLessThanOrEqual(70);
+      expect(finding).toMatchObject({
+        amountCents: 1000,
+        per: "month",
+        ruleVersion: 1,
+        confidencePct: 90,
+      });
       expect(finding.lineIds).toHaveLength(2);
       expect(finding.facts).toMatchObject({ fromCents: 8999, toCents: 9999 });
-      expect(await codes(oct)).toEqual([]);
+      expect(await codes(sep)).toEqual([]);
 
-      expect(await deleteBill(userId, oct, { client, today: TODAY })).toBe(true);
+      expect(await deleteBill(userId, sep, { client, today: TODAY })).toBe(true);
       expect(await codes(nov)).toEqual([]);
-      expect(await client.businessBillLine.count({ where: { billId: oct } })).toBe(0);
-      expect(await client.businessBillFile.count({ where: { billId: oct } })).toBe(0);
+      expect(await client.businessBillLine.count({ where: { billId: sep } })).toBe(0);
+      expect(await client.businessBillFile.count({ where: { billId: sep } })).toBe(0);
     });
 
     it("finds it just the same when the later bill is read first", async () => {
-      const { userId, oct, nov, raw } = await twoMonths();
-      await readBillJob(userId, nov, {
-        client,
-        claude: answerOf(month(raw, "2026-11-12", 1000)).claude,
-        today: TODAY,
-      });
+      const { sep, nov, september, november, read } = await twoMonths();
+      await read(nov, november);
       expect(await codes(nov)).toEqual([]);
-      await readBillJob(userId, oct, {
-        client,
-        claude: answerOf(month(raw, "2026-10-12")).claude,
-        today: TODAY,
-      });
+      await read(sep, september);
       expect(await codes(nov)).toEqual(["price_rose"]);
     });
 
     it("never compares bills of two accounts", async () => {
-      const { userId, oct, nov, raw } = await twoMonths();
-      const other = month(raw, "2026-11-12", 1000) as { header: Record<string, string> };
-      other.header.account_number = "9999 0000 1111";
-      await readBillJob(userId, oct, {
-        client,
-        claude: answerOf(month(raw, "2026-10-12")).claude,
-        today: TODAY,
-      });
-      await readBillJob(userId, nov, { client, claude: answerOf(other).claude, today: TODAY });
+      const { sep, nov, september, november, read } = await twoMonths();
+      const other = structuredClone(november.raw) as { header: Record<string, string> };
+      // The same bill, but the reader saw another account number.
+      other.header.account_number = "9999000";
+      await read(sep, september);
+      await read(nov, november, other);
       expect(await codes(nov)).toEqual([]);
+    });
+
+    it("never compares the same account number at two vendors", async () => {
+      const { sep, nov, september, november, read } = await twoMonths();
+      const other = structuredClone(november.raw) as { header: Record<string, string> };
+      other.header.vendor_name = "Nextiva";
+      await read(sep, september);
+      await read(nov, november, other);
+      expect(await codes(nov)).toEqual([]);
+    });
+
+    it("finds no price rise between two bills that could only be read from a scan", async () => {
+      const userId = await person();
+      const [a, b] = [loadFixture("scan-pdf"), loadFixture("corrupt-pdf")];
+      const first = await upload(userId, a.bytes);
+      const second = await upload(userId, b.bytes, "second.pdf");
+      if (!first.ok || !second.ok) throw new Error("upload");
+      // The monthly answers over files with no text layer: read, but never complete.
+      for (const [id, name] of [
+        [first.id, "monthly-september"],
+        [second.id, "monthly-november"],
+      ] as const) {
+        const raw = loadFixture(name).raw;
+        expect(
+          await readBillJob(userId, id, { client, claude: answerOf(raw).claude, today: TODAY }),
+        ).toBe("read");
+      }
+      expect(await codes(second.id)).toEqual([]);
     });
   });
 

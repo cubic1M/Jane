@@ -4,7 +4,7 @@ import {
   BILL_MAX_PAGES,
   CONTRACT_END_YEARS,
   DUE_DAYS_AFTER_BILL,
-  MAX_DROPPED_AMOUNTS,
+  INT4_MAX,
   NOTE_KINDS,
   PERIOD_DAYS,
   SERVICE_KINDS,
@@ -18,8 +18,10 @@ import { addDays, addMonths, daysBetween } from "@/lib/dates";
 import { normalizeAccount } from "./account";
 import { parseAmountCents } from "./money";
 import type { PdfText } from "./pdf-text";
-import { checkQuote, type QuoteResult } from "./quotes";
+import { dateOfSentence, periodOfLine } from "./printed-dates";
+import { amountInFile, checkQuote, printedRows, type QuoteResult } from "./quotes";
 import type { ReaderAnswer } from "./schema";
+import { tokens } from "./text";
 import { resolveVendor } from "./vendor";
 
 // What the reader copied, checked by plain code. It never takes the reader's word: amounts must parse,
@@ -72,6 +74,11 @@ export type Reason =
   | "quote_missing"
   | "sum_mismatch"
   | "unreadable_amounts"
+  | "dropped_lines"
+  | "unreadable_total"
+  | "total_not_found"
+  | "copied_twice"
+  | "amount_too_large"
   | "no_bill_date";
 
 export type Validated = {
@@ -102,6 +109,9 @@ export type Validated = {
   notes: ValidatedNote[];
   // Whether the lines could be held against a stated total, and what they added to.
   sumChecked: boolean;
+  // Whether the total it was held against is itself printed in the file's text (a PDF with a text layer
+  // only): a total the reader invented is not there. A reading is complete only when both are true.
+  totalInFile: boolean;
   sumCents: number;
   // previous - payments + new = total, when all four are stated; null when they are not.
   statementAddsUp: boolean | null;
@@ -149,6 +159,7 @@ const failed = (reason: Reason, checkLevel: CheckLevel, pageCount: number): Vali
   services: [],
   notes: [],
   sumChecked: false,
+  totalInFile: false,
   sumCents: 0,
   statementAddsUp: null,
   dropped: { amounts: 0, dates: 0, rows: 0 },
@@ -188,7 +199,14 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
     if (!parsed) dropped.dates += 1;
     return parsed;
   };
-  const money = (raw: string): number | null => (raw === "" ? null : parseAmountCents(raw));
+  // A header amount the reader wrote that does not parse is not just left out: it is a reason.
+  const unreadableHeader: string[] = [];
+  const money = (raw: string, name = ""): number | null => {
+    if (raw === "") return null;
+    const cents = parseAmountCents(raw);
+    if (cents === null && name) unreadableHeader.push(name);
+    return cents;
+  };
   const pageOk = (page: number) => page >= 1 && (pageCount === 0 || page <= pageCount);
   const header = answer.header;
 
@@ -224,24 +242,30 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
           addDays(billDate, DUE_DAYS_AFTER_BILL.max),
         )
       : dueRaw;
-  const contractEndDate = within(
+  const contractRaw = within(
     day(header.contractEndDate),
     addMonths(today, -12 * CONTRACT_END_YEARS.back),
     addMonths(today, 12 * CONTRACT_END_YEARS.ahead),
   );
 
-  // Lines.
+  // Lines. One the checks can't keep is counted: a bill that loses a line is not used unless what is
+  // left still adds up to the total the bill states.
   const lines: ValidatedLine[] = [];
+  let droppedLines = 0;
   answer.lines.forEach((line, position) => {
     const cents = parseAmountCents(line.amount);
     if (cents === null) {
       dropped.amounts += 1;
+      droppedLines += 1;
       return;
     }
     if (!pageOk(line.page)) {
       dropped.rows += 1;
+      droppedLines += 1;
       return;
     }
+    // The period a line prints for itself is found in its own text: the reader's dates are not used.
+    const period = periodOfLine(line.quote, billDate);
     const label = line.description || line.quote;
     lines.push({
       position,
@@ -251,13 +275,13 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       quote: line.quote,
       amountCents: cents,
       isSubtotal: line.isSubtotal,
-      periodStart: day(line.periodStart),
-      periodEnd: day(line.periodEnd),
+      periodStart: period?.start ?? null,
+      periodEnd: period?.end ?? null,
       servicePosition:
         line.serviceIndex >= 0 && line.serviceIndex < answer.services.length
           ? line.serviceIndex
           : null,
-      quoteLevel: levelOf(checkQuote(pdf, { page: line.page, label, cents })),
+      quoteLevel: levelOf(checkQuote(pdf, { page: line.page, label, cents, quote: line.quote })),
     });
   });
   const kept = new Set(lines.map((l) => l.position));
@@ -294,6 +318,9 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       dropped.rows += 1;
       return;
     }
+    const quoteLevel = levelOf(
+      checkQuote(pdf, { page: note.page, label: note.quote, cents: null }),
+    );
     notes.push({
       position,
       page: note.page,
@@ -302,16 +329,21 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       kind: (NOTE_KINDS as readonly string[]).includes(note.kind)
         ? (note.kind as NoteKind)
         : "other",
-      onDate: day(note.date),
-      quoteLevel: levelOf(checkQuote(pdf, { page: note.page, label: note.quote, cents: null })),
+      // A date drives a finding only if code finds the same one date, with its year, in the sentence
+      // itself, and the sentence is in the file. A range, two dates or "3/15" give none.
+      onDate: quoteLevel === "missing" ? null : dateOfSentence(note.quote, parseDay(note.date)),
+      quoteLevel,
     });
   });
+  // The header's contract date counts only when a sentence in the file says it.
+  const contractEndDate =
+    contractRaw && notes.some((n) => n.onDate === contractRaw) ? contractRaw : null;
 
   // The header's amounts.
-  const previous = money(header.previousBalance);
-  const payments = money(header.payments);
-  const newCharges = money(header.newCharges);
-  const totalDue = money(header.totalDue);
+  const previous = money(header.previousBalance, "previous");
+  const payments = money(header.payments, "payments");
+  const newCharges = money(header.newCharges, "new");
+  const totalDue = money(header.totalDue, "total");
 
   // Do the lines add up to the new charges the bill states? Subtotals restate what is already in the
   // lines and payments are not charges, so neither is summed.
@@ -327,11 +359,41 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       ? Math.abs(previous - Math.abs(payments) + newCharges - totalDue) <= SUM_TOLERANCE_CENTS
       : null;
 
+  // The stated total must be in the file: a total the reader made up would let a missing line pass.
+  const totalPrinted = newCharges === null ? null : amountInFile(pdf, newCharges);
+  const totalInFile = checkLevel === "text_checked" && totalPrinted === true && sumChecked;
+
+  // The reader copied one printed line twice: a line is as many charges as it is printed.
+  const copies = new Map<string, number>();
+  const keyOf = (l: ValidatedLine) =>
+    `${l.page}|${tokens(l.description || l.quote).join(" ")}|${l.amountCents}`;
+  for (const l of lines) copies.set(keyOf(l), (copies.get(keyOf(l)) ?? 0) + 1);
+  const copiedTwice = [...new Map(lines.map((l) => [keyOf(l), l])).values()].some((l) => {
+    const times = copies.get(keyOf(l)) ?? 0;
+    if (times < 2) return false;
+    const printed = printedRows(pdf, {
+      page: l.page,
+      label: l.description || l.quote,
+      cents: l.amountCents,
+      quote: l.quote,
+    });
+    return printed !== null && times > printed;
+  });
+
   const reasons: Reason[] = [];
   const quoted = [...lines, ...services, ...notes];
   if (quoted.some((row) => row.quoteLevel === "missing")) reasons.push("quote_missing");
+  if (copiedTwice) reasons.push("copied_twice");
   if (sumFails) reasons.push("sum_mismatch");
-  if (dropped.amounts > MAX_DROPPED_AMOUNTS) reasons.push("unreadable_amounts");
+  if (checkLevel === "text_checked" && totalPrinted === false) reasons.push("total_not_found");
+  // A line the checks dropped: only a stated total that the rest still adds up to excuses it.
+  if (droppedLines > 0 && !(sumChecked && !sumFails)) reasons.push("dropped_lines");
+  if (unreadableHeader.includes("new") || unreadableHeader.includes("total")) {
+    reasons.push("unreadable_total");
+  }
+  // A sum that could not be held in a whole-number column is not a bill to trust.
+  const biggest = Math.max(Math.abs(sumCents), ...lines.map((l) => Math.abs(l.amountCents)));
+  if (biggest > INT4_MAX) reasons.push("amount_too_large");
   if (!billDate) reasons.push("no_bill_date");
   if (charges.length === 0) reasons.push("not_a_bill");
 
@@ -361,6 +423,7 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
     services,
     notes,
     sumChecked,
+    totalInFile,
     sumCents,
     statementAddsUp,
     dropped,

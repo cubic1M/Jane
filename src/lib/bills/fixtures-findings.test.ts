@@ -48,13 +48,14 @@ describe("a made-up bill, end to end", () => {
     ]);
   });
 
-  it("blocks: a late fee, company fees by the bill's own heading, a tied promotion", async () => {
+  it("blocks, from a company Jane has no list for: a late fee and a tied promotion, and the fees it could not place", async () => {
     const { rule } = await rows("blocks-three-col");
     const found = findingsFor(rule, undefined, "2026-12-09");
     const by = Object.fromEntries(found.findings.map((f) => [f.code, f]));
     expect(by.late_fee).toMatchObject({ amountCents: 999, confidencePct: 90 });
-    // Administrative 4.50 + regulatory 2.35 + federal universal service 5.90 under "Surcharges and fees".
-    expect(by.company_fee).toMatchObject({ amountCents: 1275, confidencePct: 50 });
+    // The charges under "Surcharges and fees" are on no list: not called company fees, but not ignored.
+    expect(by.company_fee).toBeUndefined();
+    expect(found.hidden).toBe(1);
     expect(by.promo_ending).toMatchObject({ amountCents: 1000, per: "month" });
     expect(by.duplicate_charge).toBeUndefined();
   });
@@ -98,6 +99,9 @@ describe("a made-up bill, end to end", () => {
 
   it("two months of one account: a price that rose is found, a bill alone has no such finding", async () => {
     const { rule: before } = await rows("cable-three-page");
+    // A price rise needs both lines to print a period of the same length: give each bill's one.
+    const internet = before.lines.find((l) => l.description === "Business Internet 300 Mbps")!;
+    [internet.periodStart, internet.periodEnd] = ["2026-11-12", "2026-12-11"];
     const rose = structuredClone(before);
     const later = {
       ...rose,
@@ -117,8 +121,25 @@ describe("a made-up bill, end to end", () => {
   });
 });
 
+describe("two completely read bills of one account", () => {
+  it("find the price that rose, from the bills as drawn, as sure as the rule gets", async () => {
+    const [september, november] = await Promise.all([
+      rows("monthly-september"),
+      rows("monthly-november"),
+    ]);
+    for (const { result } of [september, november]) {
+      expect(result).toMatchObject({ status: "read", sumChecked: true, totalInFile: true });
+    }
+    const found = buildFindings([september.rule, november.rule], "2026-12-09");
+    expect(
+      found.get("monthly-november")?.findings.map((f) => [f.code, f.amountCents, f.confidencePct]),
+    ).toEqual([["price_rose", 1000, 90]]);
+    expect(found.get("monthly-september")?.findings).toEqual([]);
+  });
+});
+
 describe("what the person is shown", () => {
-  it("is the plain 'nothing to flag' for a clean bill, with what was and was not checked", async () => {
+  it("is 'nothing to flag' only for what was checked, on a clean bill from an unknown company", async () => {
     const { rule, result } = await rows("cable-three-page");
     const report = buildReport(
       {
@@ -126,16 +147,18 @@ describe("what the person is shown", () => {
         reason: null,
         checkLevel: result.checkLevel,
         sumChecked: result.sumChecked,
+        complete: result.sumChecked && result.totalInFile,
         hasEarlier: false,
-        hasContractDate: false,
+        hasFeeList: false,
+        hasContractSentence: false,
+        unusedDates: 0,
+        hasServiceLinks: true,
       },
       findingsFor(rule, undefined, "2026-12-09"),
     );
     expect(report.state).toBe("nothing");
-    expect(report.headline).toBe("Jane checked this bill and found nothing to flag.");
     expect(report.checked).toContain("The lines add up to the charges the bill states.");
-    expect(report.notChecked).toContain(
-      "Price changes and ended discounts need an earlier bill from the same account.",
-    );
+    expect(report.checked.join(" ")).not.toMatch(/company-set fees|bill before/);
+    expect(report.notChecked.join(" ")).toMatch(/need an earlier bill from the same account/);
   });
 });
