@@ -9,6 +9,7 @@ import { sendStatusEmail } from "@/lib/action-emails";
 import { track } from "@/lib/analytics";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
+import { goAhead, switchSeen, switchToTeam } from "@/lib/case/choices";
 import { formatCents } from "@/lib/money";
 import { handOff, loadAction, merchantOf, note, setStatus, type LoadedAction } from "./action";
 import { dayStartUtc, isoDay } from "@/lib/dates";
@@ -93,6 +94,7 @@ export async function startSwitch(
       userTodo: switchTodo(sw, merchantOf(action)),
     },
     { client, now, notify },
+    { decision: goAhead("switch", { facts: { switchKind: sw.kind } }) },
   );
   if (!asked) return "waiting";
   await note(
@@ -219,6 +221,11 @@ export async function confirmSwitches({
     // A switch whose Yes was undone is not watched any more.
     if (action.decision.choice !== "yes" || action.decision.undoneAt !== null) continue;
     const seen = await lookFor(userId, action, sw, action.startedAt, client);
+    const watched = {
+      switchKind: sw.kind,
+      daysWatched: Math.floor((now.getTime() - action.startedAt.getTime()) / 86_400_000),
+      daysAllowed: SWITCH_WATCH_DAYS,
+    };
     if (seen?.kind === "done") {
       const confirmed = await setStatus(
         userId,
@@ -226,6 +233,7 @@ export async function confirmSwitches({
         { type: "switch_confirmed", annualCents: seen.confirmedAnnualCents },
         { userTodo: null, confirmedAnnualCents: seen.confirmedAnnualCents },
         options,
+        { decision: switchSeen({ ...watched, yearlySavingCents: seen.confirmedAnnualCents }) },
       );
       if (!confirmed) continue;
       await note(userId, id, `${seen.text} Done.`, client);
@@ -239,6 +247,7 @@ export async function confirmSwitches({
         `${seen.text} Cancel ${merchantOf(action)} now; the person has switched to ${sw.name}.`,
         "switch_new_service",
         options,
+        { decision: switchToTeam("switch_new_service", watched) },
       );
       if (!passed) continue;
       await scopedFor(userId, client).actions.updateMany({
@@ -259,6 +268,7 @@ export async function confirmSwitches({
         `No sign of the switch to ${sw.name} after ${SWITCH_WATCH_DAYS} days.`,
         "switch_not_seen",
         options,
+        { decision: switchToTeam("switch_not_seen", watched) },
       );
       counts.handedOff += 1;
     }

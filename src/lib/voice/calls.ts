@@ -19,9 +19,18 @@ import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { onSampleDataOnly } from "@/lib/concierge-mode";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
+import {
+  callRead,
+  goAhead,
+  keptUnread,
+  ownerOnOffer,
+  taken as takenToRead,
+  toTeam,
+} from "@/lib/case/choices";
 import type { CallRead } from "@/lib/case/events";
 import { arrivalKey, readKey } from "@/lib/case/inbound";
 import { advanceCase, appendCaseEvent, moveCase, withCase } from "@/lib/case/log";
+import { draftAiPart } from "@/lib/case/draft-ai";
 import { PLACEHOLDERS, draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails } from "@/lib/guardrails";
 import { companyFacts } from "@/lib/merchants";
@@ -77,6 +86,11 @@ export async function startCall(
       "Calls need the person's own yes; a rule can't start one.",
       "rule_cannot_call",
       options,
+      {
+        decision: toTeam("call", "rule_cannot_call", {
+          facts: { approvedFrom: action.decision.source },
+        }),
+      },
     );
     return "handed_off";
   }
@@ -89,6 +103,7 @@ export async function startCall(
       "Calls aren't set up yet: the team calls instead.",
       "calls_off",
       options,
+      { decision: toTeam("call", "calls_off") },
     );
     return "handed_off";
   }
@@ -106,18 +121,31 @@ export async function startCall(
         : "The bill's price or the price to aim for is missing.",
       "call_facts_missing",
       options,
+      {
+        decision: toTeam("call", "call_facts_missing", {
+          facts: {
+            hasPhone: Boolean(phone),
+            hasTarget: target !== null,
+            hasPrice: monthlyCents !== null,
+          },
+        }),
+      },
     );
     return "handed_off";
   }
 
   const finding = action.decision.finding;
+  const asked = Date.now();
   const draft = await draftMessage(action.type, finding, {
     useClaude: !isTrialUser(userId),
     client: meteredClaude(userId),
   });
+  const ai = draftAiPart(draft, Date.now() - asked);
   const prepared = draftPayload(action.type, finding);
   if (!draft || !prepared) {
-    await handOff(userId, action, "No call script for this request.", "no_call_script", options);
+    await handOff(userId, action, "No call script for this request.", "no_call_script", options, {
+      decision: toTeam("call", "no_call_script", { ai }),
+    });
     return "handed_off";
   }
   const script = [
@@ -129,13 +157,21 @@ export async function startCall(
       : "Don't accept a contract, a fee or a different plan: write the offer down and say the account holder will decide.",
   ].join("\n\n");
   const allowed = [...prepared.allowedCents, target, monthlyCents];
-  if (!checkGuardrails(script, allowed, "bill_negotiation").ok) {
+  const checked = checkGuardrails(script, allowed, "bill_negotiation");
+  const prices = { monthlyCents, targetCents: target, draftedBy: draft.kind };
+  if (!checked.ok) {
     await handOff(
       userId,
       action,
       "The call script didn't pass Jane's checks; it needs a person.",
       "script_check",
       options,
+      {
+        decision: toTeam("call", "script_check", {
+          facts: { ...prices, failedChecks: checked.issues },
+          ai,
+        }),
+      },
     );
     return "handed_off";
   }
@@ -157,6 +193,7 @@ export async function startCall(
         body: script,
       },
       jobs: [{ kind: "voice_simulated_result", payload: { userId, actionId: action.id } }],
+      decision: goAhead("call", { facts: prices, ai }),
     },
   );
   if (!placed) return "called";
@@ -255,7 +292,10 @@ export async function handleCallResult(
             tx,
             held,
             { type: "reply_taken", at: now, channel: "voice", messageId },
-            known ? {} : { dedupeKey: arrival },
+            {
+              ...(known ? {} : { dedupeKey: arrival }),
+              decision: takenToRead("voice", { again: Boolean(known) }),
+            },
           )
         : null;
       if (!claimed) {
@@ -263,7 +303,7 @@ export async function handleCallResult(
           tx,
           held,
           { type: "reply_kept", at: now, channel: "voice", messageId, why: "not_waiting" },
-          { dedupeKey: `kept:${arrival}` },
+          { dedupeKey: `kept:${arrival}`, decision: keptUnread("voice", "not_waiting") },
         );
       }
       return claimed ? messageId : null;
@@ -293,6 +333,15 @@ export async function handleCallResult(
       lowerTo !== null &&
       monthlyCents !== null &&
       lowerTo >= monthlyCents * AGENT_CALL_LOWEST_SHARE;
+    const decided = (read: CallRead) =>
+      callRead(read, {
+        heard: result.outcome,
+        monthlyCents,
+        newMonthlyCents: Number.isSafeInteger(lowerTo) ? lowerTo : null,
+        acceptsSimpleOffers: action.user.acceptSimpleOffers,
+        withinTheirLimit: withinLimit,
+        lowestBelievedPercent: Math.round(AGENT_CALL_LOWEST_SHARE * 100),
+      });
     if (
       (result.outcome === "lowered" || withinLimit) &&
       lowerTo !== null &&
@@ -306,7 +355,7 @@ export async function handleCallResult(
         `The call says ${company} lowered the bill to ${formatCents(lowerTo)} a month, from ${formatCents(monthlyCents)}. Check it on the next bill before it counts.`,
         readAs("price_check"),
         options,
-        { dedupeKey: readKey(arrival) },
+        { dedupeKey: readKey(arrival), decision: decided("price_check") },
       );
     } else if (
       (result.outcome === "lowered" || withinLimit) &&
@@ -320,7 +369,7 @@ export async function handleCallResult(
         readAs("lowered"),
         { confirmedAnnualCents: (monthlyCents - lowerTo) * 12, userTodo: null },
         options,
-        { dedupeKey: readKey(arrival) },
+        { dedupeKey: readKey(arrival), decision: decided("lowered") },
       );
       if (!lowered) return "kept";
       if (withinLimit) {
@@ -341,7 +390,7 @@ export async function handleCallResult(
           userTodo: `${company} offered ${result.offer ?? "a new plan"}. Nothing was accepted: say yes or no on your actions page.`,
         },
         options,
-        { dedupeKey: readKey(arrival) },
+        { dedupeKey: readKey(arrival), decision: decided("offer") },
       );
     } else if (result.outcome === "needs_person") {
       await setStatus(
@@ -353,20 +402,14 @@ export async function handleCallResult(
           userTodo: `${company} will only discuss the account with you. Our team will set up a three-way call.`,
         },
         options,
-        { dedupeKey: readKey(arrival) },
+        { dedupeKey: readKey(arrival), decision: decided("needs_person") },
       );
     } else {
-      await handOff(
-        userId,
-        action,
-        `On the call: ${summary}`,
-        readAs(
-          result.outcome === "refused" || result.outcome === "no_answer"
-            ? result.outcome
-            : "unclear",
-        ),
-        options,
-      );
+      const read =
+        result.outcome === "refused" || result.outcome === "no_answer" ? result.outcome : "unclear";
+      await handOff(userId, action, `On the call: ${summary}`, readAs(read), options, {
+        decision: decided(read),
+      });
     }
   } catch (error) {
     // Waiting again, so the result can be sent again rather than left half done.
@@ -401,6 +444,7 @@ export async function answerOffer(
   }
   const options = { client, now, notify };
   const answered = { type: "offer_answered", channel: "owner", accepted: accept } as const;
+  const decision = ownerOnOffer(accept);
   const done = accept
     ? await handOff(
         userId,
@@ -408,6 +452,7 @@ export async function answerOffer(
         "The person accepted the offer made on the call; put it in place.",
         answered,
         options,
+        { decision },
       )
     : await setStatus(
         userId,
@@ -415,6 +460,7 @@ export async function answerOffer(
         answered,
         { userTodo: null, failureReason: "The person declined the offer." },
         options,
+        { decision },
       );
   if (!done) throw new AnswerError("There's no offer waiting on you for this one.");
   await note(

@@ -4,6 +4,7 @@ import { loadDetectionInput } from "@/detection/input";
 import type { DetectionInput } from "@/detection/types";
 import { addDays } from "@/detection/units";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
+import { savingChecked } from "@/lib/case/choices";
 import { advanceCase } from "@/lib/case/log";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
@@ -46,7 +47,15 @@ export async function checkResults(
       userId,
       id,
       { type: "saving_checked", at: now, to: "not_seen", cents: 0 },
-      { where: { savingMissedAt: null }, data: { savingMissedAt: now } },
+      {
+        where: { savingMissedAt: null },
+        data: { savingMissedAt: now },
+        decision: savingChecked("not_seen", {
+          cents: 0,
+          before: "done",
+          graceDays: WORKED_GRACE_DAYS,
+        }),
+      },
       client,
     );
   }
@@ -81,6 +90,11 @@ export async function checkResults(
           savingVerifiedAt: r ? (a.savingVerifiedAt ?? now) : null,
           savingHeldAt: r?.heldOn ? (a.savingHeldAt ?? now) : null,
         },
+        decision: savingChecked(to, {
+          cents: r?.cents ?? 0,
+          before: before ?? "done",
+          graceDays: WORKED_GRACE_DAYS,
+        }),
       },
       client,
     );

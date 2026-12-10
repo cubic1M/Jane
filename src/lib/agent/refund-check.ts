@@ -8,6 +8,7 @@ import { FINDING_STATUS } from "@/lib/action-status";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
+import { refundCounted } from "@/lib/case/choices";
 import { moveCase, withCase } from "@/lib/case/log";
 import { scopedFor } from "@/lib/db-scoped";
 import { log } from "@/lib/log";
@@ -170,6 +171,12 @@ export async function confirmRefunds(
             closed: closing,
           },
           {
+            decision: refundCounted(closing, {
+              expectedCents: Math.round(expected),
+              cameBackCents: back,
+              credits: matches.length,
+              enoughFromPercent: Math.round(REFUND_MATCH_MIN_SHARE * 100),
+            }),
             where: { refundSeenAt: null },
             data: {
               refundSeenAt: seenOn,

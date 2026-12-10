@@ -1,10 +1,13 @@
 import { RESEND_KEY_WINDOW_HOURS } from "@/config/case";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { sendMark, type MarkFacts } from "@/lib/case/choices";
+import type { Decision } from "@/lib/case/decisions";
 import type { SendKind } from "@/lib/case/events";
-import { advanceCase } from "@/lib/case/log";
+import { advanceCase, recordDecision, withCase } from "@/lib/case/log";
 import { emailProvider, sendTag, type EmailProvider } from "@/lib/email";
 import { wasEmailSent } from "@/lib/email-lookup";
 import { scopedFor } from "@/lib/db-scoped";
+import { log } from "@/lib/log";
 
 // The mark before an email goes. An email is handed to the provider between two writes of ours, and
 // a process lost between the provider accepting it and the case saying so leaves nothing that says
@@ -29,8 +32,9 @@ export type Marked =
   | { to: "send"; n: number }
   // The provider has it: record it as sent, send nothing.
   | { to: "record" }
-  // An earlier try may have sent it and the provider can't say: a person decides.
-  | { to: "ask_a_person" }
+  // An earlier try may have sent it and the provider can't say: a person decides. `decision` is
+  // the record of that, for the hand-off to carry.
+  | { to: "ask_a_person"; decision: Decision }
   // The case moved on while this was being decided: send nothing.
   | { to: "skip" };
 
@@ -65,6 +69,23 @@ export async function markBeforeSending(
   const inDoubt = started
     .filter((t) => !refused.has(t.n))
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const facts: MarkFacts = {
+    send,
+    via: provider,
+    earlierTries: started.length,
+    refusedTries: refused.size,
+  };
+  let sameKeyStillGood = false;
+  // A choice no event comes of (nothing is sent). Never what stops the send path.
+  const noted = (decision: Decision) =>
+    withCase(
+      userId,
+      actionId,
+      async (tx, held) => {
+        if (held) await recordDecision(tx, held, decision, { at: now });
+      },
+      client,
+    ).catch((error) => log.error("A decision wasn't recorded", { actionId, error: String(error) }));
   for (const earlier of inDoubt) {
     const via = viaOf(earlier.payload);
     // Resend's key is still good: sending again with it can't make a second email.
@@ -72,9 +93,14 @@ export async function markBeforeSending(
       via === "resend" &&
       provider === "resend" &&
       now.getTime() - earlier.createdAt.getTime() < RESEND_KEY_WINDOW_HOURS * 3_600_000;
-    if (covered) continue;
+    if (covered) {
+      sameKeyStillGood = true;
+      continue;
+    }
     const found = await lookup({ via, tag: sendTag(key), to, since: earlier.createdAt });
-    return { to: found ? "record" : "ask_a_person" };
+    if (!found) return { to: "ask_a_person", decision: sendMark("ask_a_person", facts) };
+    await noted(sendMark("record", facts));
+    return { to: "record" };
   }
 
   const n = started.length + 1;
@@ -82,10 +108,12 @@ export async function markBeforeSending(
     userId,
     actionId,
     { type: "send_started", at: now, channel: "email", send, via: provider },
-    { dedupeKey: startedKey(key, n) },
+    { dedupeKey: startedKey(key, n), decision: sendMark("send", facts, { sameKeyStillGood }) },
     client,
   );
-  return moved ? { to: "send", n } : { to: "skip" };
+  if (moved) return { to: "send", n };
+  await noted(sendMark("skip", facts));
+  return { to: "skip" };
 }
 
 const lastNumber = (row: { dedupeKey: string }) => Number(row.dedupeKey.split(":").at(-1));

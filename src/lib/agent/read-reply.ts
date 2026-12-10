@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { anthropic, finishedText, llmEnabled, llmModel } from "@/lib/anthropic";
+import { modelCode, type AiPart } from "@/lib/case/decisions";
 import { withoutLinks } from "@/lib/guardrails";
 import { UNTRUSTED_TEXT_RULE } from "@/lib/untrusted-text";
 import { log } from "@/lib/log";
@@ -147,12 +148,36 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+// What Claude did for a reading, when it was asked, for the case's decision record: no words of
+// the reply or of its answer. Kept beside the reading rather than in it.
+const asked = new WeakMap<ReplyReading, AiPart>();
+export const aiPartOf = (reading: ReplyReading): AiPart | null => asked.get(reading) ?? null;
+
 export async function readReply(
   reply: { subject: string; body: string },
   { client = anthropic } = {},
 ): Promise<ReplyReading> {
   const fallback = readReplyByRules(reply.body);
   if (!llmEnabled()) return fallback;
+  const model = modelCode(llmModel());
+  const from = Date.now();
+  let tokens: Pick<AiPart, "inputTokens" | "outputTokens"> = {
+    inputTokens: null,
+    outputTokens: null,
+  };
+  // Marks what the call came to, on the reading that is returned.
+  const came = (reading: ReplyReading, failed: string | null) => {
+    const used = failed === null;
+    asked.set(reading, {
+      model,
+      ms: Date.now() - from,
+      ...tokens,
+      passed: used ? ["answered", "readable", "known_outcome"] : [],
+      failed: used ? [] : [failed],
+      used,
+    });
+    return reading;
+  };
   let text: string | null;
   try {
     const response = await client().messages.create({
@@ -162,13 +187,17 @@ export async function readReply(
       messages: [{ role: "user", content: JSON.stringify(reply) }],
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
     });
+    tokens = {
+      inputTokens: response.usage?.input_tokens ?? null,
+      outputTokens: response.usage?.output_tokens ?? null,
+    };
     text = finishedText(response);
   } catch (error) {
     if (!(error instanceof Anthropic.APIError)) throw error;
     log.error("Reading a reply failed", { status: error.status });
-    return fallback;
+    return came(fallback, "answered");
   }
-  if (text === null) return fallback;
+  if (text === null) return came(fallback, "answered");
   try {
     const parsed = JSON.parse(text) as { outcome?: unknown; summary?: unknown; question?: unknown };
     if (
@@ -176,18 +205,21 @@ export async function readReply(
       typeof parsed.summary !== "string" ||
       !parsed.summary.trim()
     ) {
-      return fallback;
+      return came(fallback, "known_outcome");
     }
     const question =
       typeof parsed.question === "string" && parsed.question.trim() ? parsed.question.trim() : null;
-    return {
-      outcome: parsed.outcome as ReplyOutcome,
-      summary: withoutLinks(parsed.summary.trim()).slice(0, 300),
-      question:
-        parsed.outcome === "needs_info" ? withoutLinks(question ?? parsed.summary.trim()) : null,
-      source: "llm",
-    };
+    return came(
+      {
+        outcome: parsed.outcome as ReplyOutcome,
+        summary: withoutLinks(parsed.summary.trim()).slice(0, 300),
+        question:
+          parsed.outcome === "needs_info" ? withoutLinks(question ?? parsed.summary.trim()) : null,
+        source: "llm",
+      },
+      null,
+    );
   } catch {
-    return fallback;
+    return came(fallback, "readable");
   }
 }

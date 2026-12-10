@@ -2,15 +2,17 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction, type PersonTx } from "@/lib/db-scoped";
 import type { SystemTx } from "@/lib/system-db";
+import { decisionRow, type Decision } from "./decisions";
 import type { CaseEvent, CaseState } from "./events";
 import { writeJob, type CaseJob } from "./outbox";
 import { rowOf } from "./replay";
 import { OPEN_STEP, stepChange, underWay } from "./step";
 import { transition, type Transition } from "./transition";
 
-// Writing a case's log (case_events). One rule: an event is written in the same transaction as
-// the change it records, by whoever holds the action's row, so there is one writer per action at
-// a time and each takes the next number.
+// Writing a case's log (case_events) and its decision record (case_decisions). One rule: an event
+// is written in the same transaction as the change it records, by whoever holds the action's row,
+// so there is one writer per action at a time and each takes the next number. The choice that led
+// to an event is written with it. Nothing else writes either table.
 
 // A transaction through one of the two doors (docs/security/rls.md): the person's, or the system's
 // for the team's queue.
@@ -81,12 +83,48 @@ async function stepOf(tx: CaseTx, held: LockedCase, event: CaseEvent): Promise<s
   return (open ?? latest)?.id ?? null;
 }
 
-// Adds the next numbered event to a held case.
+// Adds the next numbered decision to a held case; eventSeq is the event it led to, if any.
+async function writeDecision(
+  tx: CaseTx,
+  held: LockedCase,
+  decision: Decision,
+  { at, eventSeq }: { at: Date; eventSeq: number | null },
+): Promise<void> {
+  const { userId, actionId } = held;
+  const decisions = behindDoor(tx).caseDecision;
+  const last = await decisions.findFirst({
+    where: { actionId, userId },
+    orderBy: { seq: "desc" },
+    select: { seq: true },
+  });
+  await decisions.create({
+    data: {
+      userId,
+      actionId,
+      seq: (last?.seq ?? 0) + 1,
+      ...decisionRow(decision),
+      eventSeq,
+      createdAt: at,
+    },
+  });
+}
+
+// A choice that led to no event: an email not sent again, a watch that waits another week.
+export function recordDecision(
+  tx: CaseTx,
+  held: LockedCase,
+  decision: Decision,
+  { at = new Date() }: { at?: Date } = {},
+): Promise<void> {
+  return writeDecision(tx, held, decision, { at, eventSeq: null });
+}
+
+// Adds the next numbered event to a held case, with the decision that led to it.
 export async function appendCaseEvent(
   tx: CaseTx,
   held: LockedCase,
   event: CaseEvent,
-  { dedupeKey }: { dedupeKey?: string } = {},
+  { dedupeKey, decision }: { dedupeKey?: string; decision?: Decision } = {},
 ): Promise<void> {
   const { userId, actionId, state } = held;
   const stepId = await stepOf(tx, held, event);
@@ -105,6 +143,7 @@ export async function appendCaseEvent(
       dedupeKey: dedupeKey ?? `${actionId}:${seq}`,
     },
   });
+  if (decision) await writeDecision(tx, held, decision, { at: event.at, eventSeq: seq });
 }
 
 // One transaction as the person, holding their action.
@@ -125,12 +164,14 @@ export function withCase<T>(
 export type CaseColumns = Omit<Prisma.ActionUncheckedUpdateManyInput, "status" | "agentState">;
 
 // What may go with a move: other columns; a condition on the row; the event's own key, where the
-// same thing must not be logged twice; and jobs it calls for, written with it (./outbox.ts).
+// same thing must not be logged twice; jobs it calls for, written with it (./outbox.ts); and the
+// decision that led to it (./choices.ts), which every event that is a choice comes with.
 export type Move = {
   data?: CaseColumns;
   where?: Prisma.ActionWhereInput;
   dedupeKey?: string;
   jobs?: CaseJob[];
+  decision?: Decision;
 };
 
 // The one way a case's status and agent state change: the table (./transition.ts) says what the
@@ -141,7 +182,7 @@ export async function moveCase(
   tx: CaseTx,
   held: LockedCase,
   event: CaseEvent,
-  { data = {}, where = {}, dedupeKey, jobs = [] }: Move = {},
+  { data = {}, where = {}, dedupeKey, jobs = [], decision }: Move = {},
 ): Promise<Transition | null> {
   const next = transition(held.state, event);
   if (next.refused) return null;
@@ -150,7 +191,7 @@ export async function moveCase(
     data: { ...data, status: next.state.status, agentState: next.state.agent },
   });
   if (count === 0) return null;
-  await appendCaseEvent(tx, held, event, { dedupeKey });
+  await appendCaseEvent(tx, held, event, { dedupeKey, decision });
   held.state = next.state;
   // Waiting for the company until a moment: the timer that comes back then is written with it.
   const timer: CaseJob[] =

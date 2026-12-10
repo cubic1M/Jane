@@ -7,12 +7,14 @@ import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { FINDING_STATUS } from "@/lib/action-status";
 import { personTransaction, scopedFor } from "@/lib/db-scoped";
+import type { Decision } from "@/lib/case/decisions";
 import type { CaseEvent, HandOffWhy, Unstamped } from "@/lib/case/events";
 import {
   advanceCase,
   appendCaseEvent,
   lockCase,
   moveCase,
+  recordDecision,
   withCase,
   type CaseColumns,
 } from "@/lib/case/log";
@@ -131,6 +133,8 @@ export type With = {
   dedupeKey?: string;
   // Jobs it calls for, written with it (src/lib/case/outbox.ts).
   jobs?: CaseJob[];
+  // The choice that led to it (src/lib/case/choices.ts).
+  decision?: Decision;
 };
 
 // Something that happens to an action and that the person may be told of. The case table
@@ -143,7 +147,7 @@ export async function setStatus(
   event: Unstamped | ((messageId: string) => Unstamped),
   data: CaseColumns,
   { client, now, notify }: Writing,
-  { message, left = false, dedupeKey, jobs }: With = {},
+  { message, left = false, dedupeKey, jobs, decision }: With = {},
 ): Promise<boolean> {
   const stamped = (messageId: string) =>
     ({ ...(typeof event === "function" ? event(messageId) : event), at: now }) as CaseEvent;
@@ -171,6 +175,8 @@ export async function setStatus(
           { type: "late_send", at: now, channel: "email", messageId },
           { dedupeKey },
         );
+        // The choice to send was made; it led to an email, not to the event it was made for.
+        if (decision) await recordDecision(tx, held, decision, { at: now });
         return null;
       }
       const { status } = would.state;
@@ -183,6 +189,7 @@ export async function setStatus(
         },
         dedupeKey,
         jobs,
+        decision,
       });
       if (next) {
         await tx.finding.updateMany({
@@ -216,8 +223,14 @@ export async function handOff(
   reason: string,
   how: HandOffWhy | Unstamped<"reply_read" | "call_read" | "offer_answered" | "follow_up_due">,
   options: Writing,
-  // userTodo: what the person is told instead of what they were last asked.
-  { dedupeKey, jobs, userTodo }: Pick<With, "dedupeKey" | "jobs"> & { userTodo?: string } = {},
+  // decision: why it goes to the team. userTodo: what the person is told instead of what they were
+  // last asked.
+  {
+    decision,
+    dedupeKey,
+    jobs,
+    userTodo,
+  }: Pick<With, "dedupeKey" | "jobs"> & { decision: Decision; userTodo?: string },
 ): Promise<boolean> {
   const event: Unstamped = typeof how === "string" ? { type: "handed_off", why: how } : how;
   const moved = await advanceCase(
@@ -228,6 +241,7 @@ export async function handOff(
       data: { handoffReason: reason, agentNextAt: null, ...(userTodo ? { userTodo } : {}) },
       dedupeKey,
       jobs,
+      decision,
     },
     options.client,
   );
@@ -295,7 +309,12 @@ export async function record(
   message: NewMessage,
   reading: ReplyReading | null,
   client: PrismaClient,
-  logged?: { event: (messageId: string) => CaseEvent; dedupeKey?: string; jobs?: CaseJob[] },
+  logged?: {
+    event: (messageId: string) => CaseEvent;
+    dedupeKey?: string;
+    jobs?: CaseJob[];
+    decision?: Decision;
+  },
 ): Promise<string> {
   const data = messageRow(userId, actionId, message, reading);
   if (!logged) {
@@ -305,7 +324,7 @@ export async function record(
     });
     return id;
   }
-  const { event, dedupeKey, jobs = [] } = logged;
+  const { event, dedupeKey, jobs = [], decision } = logged;
   return withCase(
     userId,
     actionId,
@@ -313,7 +332,7 @@ export async function record(
       const { id } = await tx.agentMessage.create({ data, select: { id: true } });
       if (held) {
         const happened = event(id);
-        await appendCaseEvent(tx, held, happened, { dedupeKey });
+        await appendCaseEvent(tx, held, happened, { dedupeKey, decision });
         for (const job of jobs) await writeJob(tx, userId, job, { now: happened.at });
       }
       return id;

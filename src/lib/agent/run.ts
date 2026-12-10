@@ -23,8 +23,23 @@ import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
+import {
+  cancelWatch,
+  goAhead,
+  keptUnread,
+  ownerAnswered,
+  readingGaveUp,
+  readPlain,
+  readQuestion,
+  realAccount,
+  takeOn,
+  timer as timerChoice,
+  toTeam,
+  type ReadingFacts,
+  type Route,
+} from "@/lib/case/choices";
 import type { CaseEvent, QuestionNext, ReplyKept, ReplyOutcome, SendKind } from "@/lib/case/events";
-import { advanceCase, moveCase, withCase } from "@/lib/case/log";
+import { advanceCase, moveCase, recordDecision, withCase } from "@/lib/case/log";
 import { transition } from "@/lib/case/transition";
 import { draftMessage, draftPayload } from "@/lib/drafts";
 import { checkGuardrails, type GuardrailIssue } from "@/lib/guardrails";
@@ -40,7 +55,7 @@ import {
   sendAgentMail,
   tokenFromAddress,
 } from "./mail";
-import { readReply, readReplyByRules } from "./read-reply";
+import { aiPartOf, readReply, readReplyByRules } from "./read-reply";
 import { findSupportContact } from "./find-contact";
 import { composeAnswer, whatIsAsked } from "./auto-answer";
 import { simulatedAddress } from "./simulated-company";
@@ -131,7 +146,10 @@ export async function startAgent(
               at: now,
               ...(holdHours ? { holdUntil: startAt.toISOString() } : {}),
             },
-            { data: { agentNextAt: startAt, replyToken: randomBytes(16).toString("hex") } },
+            {
+              data: { agentNextAt: startAt, replyToken: randomBytes(16).toString("hex") },
+              decision: takeOn(source, holdHours),
+            },
           )
         : null;
       if (once && !taken) throw new AgentAlreadyStarted();
@@ -149,6 +167,13 @@ export class AgentAlreadyStarted extends Error {
   constructor() {
     super("That action has already been started.");
   }
+}
+
+// What kind of request it is, for the record of which ways were open to it.
+function routeOf(action: LoadedAction): Route {
+  if (switchOf(action.decision.options)) return "switch";
+  if (insuranceSwitchOf(action.decision.options)) return "insurance_switch";
+  return isCallAction(action.type) ? "call" : "email";
 }
 
 // The timer on a case waiting for its company: what follows is the case table's to say.
@@ -218,6 +243,7 @@ export async function agentStep(
       "This account has real data now, and the agent doesn't act on it.",
       "real_account",
       options,
+      { decision: toTeam(routeOf(action), "real_account") },
     );
     return "handed_off";
   }
@@ -235,7 +261,9 @@ export async function agentStep(
     return (await startCall(userId, action, options)) === "called" ? "sent" : "handed_off";
   }
   if ((await mailModeFor(userId, client)) === "off") {
-    await handOff(userId, action, "Email for the agent isn't set up yet.", "email_off", options);
+    await handOff(userId, action, "Email for the agent isn't set up yet.", "email_off", options, {
+      decision: toTeam("email", "email_off"),
+    });
     return "handed_off";
   }
   if (!action.company) {
@@ -247,6 +275,7 @@ export async function agentStep(
         : "This request covers more than one company; a person needs to pick which one.",
       "no_company",
       options,
+      { decision: toTeam("email", "no_company") },
     );
     return "handed_off";
   }
@@ -258,6 +287,7 @@ export async function agentStep(
       "The person chose to dispute this with their card; that goes to the card company, not the merchant.",
       "dispute",
       options,
+      { decision: toTeam("email", "dispute") },
     );
     return "handed_off";
   }
@@ -287,6 +317,7 @@ export async function agentStep(
           userTodo: `${action.company} only cancels from your own account. Open their cancel page and cancel. Jane watches for the next charge, so you don't need to tell Jane (you can tap "I've cancelled" if you like).`,
         },
         options,
+        { decision: goAhead("own_cancel") },
       );
       await note(userId, action.id, `Asked you to cancel on ${action.company}'s own page.`, client);
       return "waiting";
@@ -301,7 +332,10 @@ export async function agentStep(
       "no_support_email",
       options,
       // Jane looks for one on the company's own site, for the team to confirm (step 64).
-      { jobs: [{ kind: "find_support_contact", payload: { userId, actionId: action.id } }] },
+      {
+        decision: toTeam("email", "no_support_email"),
+        jobs: [{ kind: "find_support_contact", payload: { userId, actionId: action.id } }],
+      },
     );
     return "handed_off";
   }
@@ -322,6 +356,10 @@ export async function agentStep(
           send === "request"
             ? { type: "request_due", at: now, channel: "email" }
             : followUpDue(action, now),
+        decision:
+          send === "request"
+            ? goAhead("email")
+            : timerChoice(action.agentFollowUps, AGENT_MAX_FOLLOW_UPS, "follow_up"),
         send,
         data: {
           agentNextAt: next,
@@ -348,6 +386,7 @@ export async function agentStep(
       `No reply from ${merchantOf(action)} after ${AGENT_MAX_FOLLOW_UPS} follow-ups.`,
       due,
       options,
+      { decision: timerChoice(action.agentFollowUps, AGENT_MAX_FOLLOW_UPS, "team") },
     );
     return "handed_off";
   }
@@ -424,6 +463,10 @@ export async function handleReply(
       await record(userId, action.id, inbound, null, client, {
         event: (messageId) => ({ type: "reply_kept", at: now, channel: "email", messageId, why }),
         dedupeKey: `kept:${arrival}:${why}`,
+        decision: keptUnread("email", why, {
+          verified: mail.verified === true,
+          fromTheCompany: fromTheCompany(mail.from, sentTo),
+        }),
       });
     } catch (error) {
       if (!isDuplicate(error)) throw error;
@@ -510,6 +553,7 @@ export async function readTakenReply(
         "The company's reply needs a person to read it.",
         "unread_reply",
         { client, now, notify },
+        { decision: readingGaveUp(attempt.attempts, attempt.maxAttempts) },
       );
       return;
     }
@@ -554,12 +598,21 @@ async function actOnReply(
   },
 ): Promise<void> {
   // A sample person's simulated company is read by the rules: it can't cost anything.
-  const reading = isTrialUser(userId)
+  const sample = isTrialUser(userId);
+  const reading = sample
     ? readReplyByRules(mail.body.slice(0, AGENT_MAX_BODY))
     : await read(
         { subject: mail.subject, body: mail.body.slice(0, AGENT_MAX_BODY) },
         { client: meteredClaude(userId) },
       );
+  const ai = aiPartOf(reading);
+  const how: ReadingFacts = {
+    source: reading.source,
+    ...(reading.source === "rules"
+      ? { rulesBecause: sample ? "sample_person" : ai ? "ai_answer_not_used" : "ai_off" }
+      : {}),
+    ai,
+  };
   await scopedFor(userId, client).agentMessages.updateMany({
     where: { id: messageId },
     data: { outcome: reading.outcome, summary: reading.summary },
@@ -595,7 +648,7 @@ async function actOnReply(
           readAs("done"),
           { agentNextAt: null, userTodo: null },
           options,
-          once,
+          { ...once, decision: readPlain(how, "done") },
         )
       ) {
         await track(userId, "agent_action_done", { action_type: action.type });
@@ -605,6 +658,17 @@ async function actOnReply(
       const question = reading.question ?? reading.summary;
       // The email itself too: its text can steer how Claude words the question.
       const asked = whatIsAsked(`${question}\n${mail.body.slice(0, AGENT_MAX_BODY)}`);
+      // Each answer sends some of the person's details, so only a few before they're asked.
+      const answeredBefore = action.agentMessages.filter((m) =>
+        m.body.includes(AUTO_ANSWER_MARK),
+      ).length;
+      const questionFacts = (knowsThem: boolean) => ({
+        asked: asked.kind,
+        factsAsked: asked.kind === "facts" ? asked.facts : [],
+        knowsThem,
+        answersSoFar: answeredBefore,
+        answerLimit: AGENT_MAX_AUTO_ANSWERS,
+      });
       if (asked.kind === "never") {
         // Jane never gives these out; a request for them by email is unusual.
         await setStatus(
@@ -617,7 +681,7 @@ async function actOnReply(
             userTodo: `${merchant} asked: ${question} Jane never shares that, and it's unusual to ask by email. Don't reply with it; if you think it's genuine, contact ${merchant} yourself. Our team will follow up.`,
           },
           options,
-          once,
+          { ...once, decision: readQuestion(how, "never_share", questionFacts(false)) },
         );
         await note(userId, action.id, `${merchant} asked for something Jane never shares.`, client);
         break;
@@ -628,10 +692,6 @@ async function actOnReply(
         composeAnswer(asked.facts, await knownFacts(userId, action, client))
           ? asked.facts
           : null;
-      // Each answer sends some of the person's details, so only a few before they're asked.
-      const answeredBefore = action.agentMessages.filter((m) =>
-        m.body.includes(AUTO_ANSWER_MARK),
-      ).length;
       if (facts && answeredBefore < AGENT_MAX_AUTO_ANSWERS) {
         // Not if the case moved on while the reply was being read.
         const planned = await planSend(
@@ -639,6 +699,7 @@ async function actOnReply(
           action.id,
           {
             event: { ...readAs("needs_info", "answer"), at: now },
+            decision: readQuestion(how, "answer", questionFacts(true)),
             send: "answer",
             facts,
             ...once,
@@ -658,7 +719,7 @@ async function actOnReply(
           userTodo: `${merchant} asked: ${question} Answer on your actions page and Jane will reply.`,
         },
         options,
-        once,
+        { ...once, decision: readQuestion(how, "ask", questionFacts(facts !== null)) },
       );
       break;
     }
@@ -673,7 +734,7 @@ async function actOnReply(
           userTodo: `${merchant} wants to hear from you directly: ${reading.summary}`,
         },
         options,
-        once,
+        { ...once, decision: readPlain(how, "needs_person") },
       );
       break;
     case "refused":
@@ -683,7 +744,7 @@ async function actOnReply(
         `${merchant} said no by email: "${reading.summary}" A call may still work.`,
         readAs("refused"),
         options,
-        once,
+        { ...once, decision: readPlain(how, "refused") },
       );
       break;
     default:
@@ -693,7 +754,7 @@ async function actOnReply(
         "The company's reply needs a person to read it.",
         readAs("unclear"),
         options,
-        once,
+        { ...once, decision: readPlain(how, "unclear") },
       );
   }
 }
@@ -805,7 +866,7 @@ export async function answerCompany(
       "This account has real data now, and the agent doesn't act on it.",
       "real_account",
       { client, now, notify },
-      { userTodo: told },
+      { decision: realAccount("answer"), userTodo: told },
     );
     throw new AnswerError(told);
   }
@@ -813,7 +874,12 @@ export async function answerCompany(
   const given = await planSend(
     userId,
     action.id,
-    { event: { type: "answer_given", at: now, channel: "owner" }, send: "answer", inRequest: true },
+    {
+      event: { type: "answer_given", at: now, channel: "owner" },
+      decision: ownerAnswered(),
+      send: "answer",
+      inRequest: true,
+    },
     { client, now },
   );
   if (!given) throw new AnswerError("Your answer is already on its way.");
@@ -1054,6 +1120,20 @@ export async function confirmCancellations({
         where: { id },
         data: { confirmAfter: new Date(now.getTime() + 7 * DAY_MS) },
       });
+      const waited = cancelWatch("wait", {
+        saidTheyCancelled: action.cancelledOn !== null,
+        chargedOn: null,
+      });
+      await withCase(
+        userId,
+        id,
+        async (tx, held) => {
+          if (held) await recordDecision(tx, held, waited, { at: now });
+        },
+        client,
+      ).catch((error) =>
+        log.error("A decision wasn't recorded", { actionId: id, error: String(error) }),
+      );
       continue;
     }
     if (!after) {
@@ -1066,6 +1146,12 @@ export async function confirmCancellations({
         },
         { confirmAfter: null, userTodo: null },
         { client, now, notify },
+        {
+          decision: cancelWatch("confirmed", {
+            saidTheyCancelled: action.cancelledOn !== null,
+            chargedOn: null,
+          }),
+        },
       );
       if (!confirmed) continue;
       await note(
@@ -1091,6 +1177,12 @@ export async function confirmCancellations({
           userTodo: `${action.company} charged you again on ${isoDay(after.date)} after you cancelled, so the cancellation may not have gone through. Check your account with them; our team will follow up too.`,
         },
         { client, now, notify },
+        {
+          decision: cancelWatch("charged_after_cancel", {
+            saidTheyCancelled: true,
+            chargedOn: isoDay(after.date),
+          }),
+        },
       );
       if (!questioned) continue;
       await note(
@@ -1120,6 +1212,12 @@ export async function confirmCancellations({
           userTodo: `${action.company} charged you on ${isoDay(after.date)}, so the subscription looks active. Cancel on their page to stop the next charge; Jane keeps watching.`,
         },
         { client, now, notify },
+        {
+          decision: cancelWatch("remind", {
+            saidTheyCancelled: false,
+            chargedOn: isoDay(after.date),
+          }),
+        },
       );
       if (!reminded) continue;
       await note(
