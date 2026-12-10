@@ -25,6 +25,9 @@ export const CHARGE_CLASSES = [
   "usage",
   "equipment",
   "company_fee",
+  // A charge under a heading that says "fees" or "surcharges", on no provider list: Jane can not say whose
+  // it is, so it feeds no finding (it is counted as something it could not tell).
+  "unlisted_fee",
   "pass_through",
   "tax",
   "late_fee",
@@ -239,8 +242,8 @@ export const BILL_CONFIDENCE = {
 } as const;
 
 // Words, as case-insensitive patterns on a line's own label, in the order classify.ts tries them.
-export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fee|charge)|past due (fee|charge)|returned (payment|check)|restoral|reconnect(ion)?( fee| charge)?)\b`;
-export const TAX_WORDS = String.raw`\b(sales tax|excise|gross receipts|9-?1-?1|988|franchise (fee|tax|cost)|relay|telecommunications tax|communications (service )?tax|utility tax|municipal)\b`;
+export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fees?|charges?)|past due (fees?|charges?))\b`;
+export const TAX_WORDS = String.raw`\b(taxe?s?|excise|gross receipts|e-?911|9-?1-?1|988|franchise (fees?|costs?)|relay|municipal)\b`;
 export const DISCOUNT_WORDS = String.raw`\b(discount|promo|promotion|promotional offer|offer|bundle|autopay|paperless)\b`;
 // ("Other charges" is not here: providers put monthly add-ons under it, so it says nothing about one-time.)
 // A heading that says a line is a company fee, a tax, or recurring, one-time, usage or equipment.

@@ -1,5 +1,5 @@
 import type { ChargeClass } from "@/config/bills";
-import type { RuleBill, RuleLine, RuleNote } from "./findings";
+import type { RuleBill, RuleLine, RuleNote, RuleService } from "./findings";
 
 // Hand-built rows for the rule tests: no PDF, no reader, no database.
 let n = 0;
@@ -17,8 +17,9 @@ export function line(over: Partial<RuleLine> & { chargeClass?: ChargeClass } = {
     chargeClass: "recurring",
     classSource: "heading",
     pageRead: null,
-    periodStart: null,
-    periodEnd: null,
+    // A printed month, the same length on every bill unless a test says otherwise.
+    periodStart: "2026-11-01",
+    periodEnd: "2026-11-30",
     servicePosition: null,
     quoteLevel: "row",
     ...over,
@@ -47,10 +48,24 @@ export function bill(over: Partial<RuleBill> = {}): RuleBill {
     status: "read",
     checkLevel: "text_checked",
     sumChecked: true,
-    contractEndDate: null,
-    serviceCount: 0,
+    totalInFile: true,
+    services: [],
     lines: [],
     notes: [],
+    ...over,
+  };
+}
+
+// A service the bill says is bought: not a count of seats or lines unless asked.
+export function service(over: Partial<RuleService> = {}): RuleService {
+  n += 1;
+  return {
+    position: n,
+    kind: "internet",
+    name: "Business Internet 300",
+    speedDownMbps: 300,
+    speedUpMbps: 30,
+    lineCount: null,
     ...over,
   };
 }

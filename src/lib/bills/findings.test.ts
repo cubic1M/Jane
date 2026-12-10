@@ -11,7 +11,7 @@ import {
   promoEnding,
   promoExpired,
 } from "./findings";
-import { bill, line, note, resetIds } from "./rule-fixtures";
+import { bill, line, note, resetIds, service } from "./rule-fixtures";
 
 beforeEach(resetIds);
 
@@ -81,13 +81,19 @@ describe("company_fee", () => {
     expect(found.facts).toMatchObject({ feeCount: 2 });
   });
 
-  it("is surer when the provider's page was read, less when it was a search summary, least from a heading", () => {
+  it("is surer when the provider's page was read than when it was a search summary", () => {
     const pct = (lines: ReturnType<typeof fee>[]) =>
       companyFees(bill({ lines: [...lines, base(5000)] }))[0].confidencePct;
     expect(pct([fee(700)])).toBe(85);
     expect(pct([fee(700, { pageRead: false })])).toBe(70);
-    expect(pct([fee(700, { classSource: "heading", pageRead: null })])).toBe(50);
-    expect(pct([fee(700), fee(700, { classSource: "heading", pageRead: null })])).toBe(50);
+    expect(pct([fee(700), fee(700, { pageRead: false })])).toBe(70);
+  });
+
+  it("(review 2) never comes from a heading alone", () => {
+    const heading = fee(7999, { classSource: "heading", pageRead: null });
+    expect(companyFees(bill({ lines: [heading, base(500)] }))).toEqual([]);
+    const unlisted = fee(7999, { chargeClass: "unlisted_fee", classSource: "heading" });
+    expect(companyFees(bill({ lines: [unlisted] }))).toEqual([]);
   });
 
   it("ignores totals and credits", () => {
@@ -169,22 +175,22 @@ describe("promo_ending", () => {
 });
 
 describe("promo_expired", () => {
-  const discount = (over = {}) =>
+  // The discount that went, and the sentence on the earlier bill tied to it.
+  const gone = (over = {}) =>
     line({
       chargeClass: "discount",
       amountCents: -2000,
       description: "New customer discount",
+      position: 7,
       ...over,
     });
+  const ending = (onDate: string) => note({ onDate, linePosition: 7 });
+  const earlierBill = (over = {}) =>
+    bill({ billDate: "2026-10-12", lines: [gone()], notes: [ending("2026-11-01")], ...over });
 
-  it("needs the bill before: a discount that was there and is gone, after the promotion's stated end", () => {
-    const earlier = bill({
-      billDate: "2026-10-12",
-      lines: [discount()],
-      notes: [note({ onDate: "2026-11-01" })],
-    });
+  it("needs the bill before: a discount that was there and is gone, after its own stated end", () => {
     const now = bill({ billDate: "2026-11-12", lines: [line({ description: "Internet" })] });
-    const [found] = promoExpired(now, earlier);
+    const [found] = promoExpired(now, earlierBill());
     expect(found).toMatchObject({
       code: "promo_expired",
       amountCents: 2000,
@@ -195,34 +201,22 @@ describe("promo_expired", () => {
   });
 
   it("is nothing while the discount is still on the bill", () => {
-    const earlier = bill({
-      billDate: "2026-10-12",
-      lines: [discount()],
-      notes: [note({ onDate: "2026-11-01" })],
-    });
-    const now = bill({ billDate: "2026-11-12", lines: [discount()] });
-    expect(promoExpired(now, earlier)).toEqual([]);
+    const now = bill({ billDate: "2026-11-12", lines: [gone({ position: 2 })] });
+    expect(promoExpired(now, earlierBill())).toEqual([]);
   });
 
-  it("is nothing when no promotion was stated to end by now", () => {
-    const earlier = bill({
-      billDate: "2026-10-12",
-      lines: [discount()],
-      notes: [note({ onDate: "2027-03-01" })],
-    });
+  it("is nothing when the promotion was not stated to end by now", () => {
     const now = bill({ billDate: "2026-11-12", lines: [] });
-    expect(promoExpired(now, earlier)).toEqual([]);
-    expect(promoExpired(now, bill({ billDate: "2026-10-12", lines: [discount()] }))).toEqual([]);
+    expect(promoExpired(now, earlierBill({ notes: [ending("2027-03-01")] }))).toEqual([]);
+    expect(promoExpired(now, earlierBill({ notes: [] }))).toEqual([]);
   });
 
-  it("takes the end date being the bill's own day", () => {
-    const earlier = bill({
-      billDate: "2026-10-12",
-      lines: [discount()],
-      notes: [note({ onDate: "2026-11-12" })],
-    });
+  it("takes the end date being the bill's own day, and not the earlier bill's", () => {
+    const earlier = earlierBill({ notes: [ending("2026-11-12")] });
     expect(promoExpired(bill({ billDate: "2026-11-12" }), earlier)).toHaveLength(1);
     expect(promoExpired(bill({ billDate: "2026-11-11" }), earlier)).toEqual([]);
+    const sameDay = earlierBill({ notes: [ending("2026-10-12")] });
+    expect(promoExpired(bill({ billDate: "2026-11-12" }), sameDay)).toEqual([]);
   });
 });
 
@@ -298,24 +292,28 @@ describe("price_rose", () => {
 });
 
 describe("duplicate_charge on one bill", () => {
-  const seat = (over = {}) => line({ description: "Seat licence", amountCents: 1500, ...over });
+  // Two lines tied to service 2, which is not a count of seats or lines.
+  const tied = (over = {}) =>
+    line({ description: "Static address", amountCents: 1500, servicePosition: 2, ...over });
+  const with2 = (lines: ReturnType<typeof line>[]) =>
+    bill({ services: [service({ position: 2 })], lines });
 
-  it("is nothing for ten identical seat lines with no service link", () => {
-    const b = bill({ serviceCount: 3, lines: Array.from({ length: 10 }, () => seat()) });
-    expect(duplicateCharges(b, undefined)).toEqual([]);
+  it("is nothing for identical lines with no service link", () => {
+    const loose = () => tied({ servicePosition: null });
+    expect(duplicateCharges(with2([loose(), loose()]), undefined)).toEqual([]);
   });
 
-  it("is nothing for identical lines on two services (the same seat on two sites)", () => {
+  it("is nothing for identical lines on two services (the same charge on two sites)", () => {
     const b = bill({
-      serviceCount: 3,
-      lines: [seat({ servicePosition: 0 }), seat({ servicePosition: 1 })],
+      services: [service({ position: 1 }), service({ position: 2 })],
+      lines: [tied({ servicePosition: 1 }), tied()],
     });
     expect(duplicateCharges(b, undefined)).toEqual([]);
   });
 
-  it("is a finding for two identical lines on the same known service", () => {
-    const [a, c] = [seat({ servicePosition: 2 }), seat({ servicePosition: 2 })];
-    const [found] = duplicateCharges(bill({ serviceCount: 3, lines: [a, c] }), undefined);
+  it("is a finding for two identical lines tied to the same service", () => {
+    const [a, c] = [tied(), tied()];
+    const [found] = duplicateCharges(with2([a, c]), undefined);
     expect(found).toMatchObject({
       code: "duplicate_charge",
       amountCents: 1500,
@@ -325,54 +323,40 @@ describe("duplicate_charge on one bill", () => {
     });
   });
 
-  it("is a finding when the bill has exactly one service, whatever the lines say", () => {
-    expect(
-      duplicateCharges(bill({ serviceCount: 1, lines: [seat(), seat()] }), undefined),
-    ).toHaveLength(1);
-    expect(duplicateCharges(bill({ serviceCount: 2, lines: [seat(), seat()] }), undefined)).toEqual(
-      [],
-    );
-    expect(duplicateCharges(bill({ serviceCount: 0, lines: [seat(), seat()] }), undefined)).toEqual(
-      [],
-    );
-  });
-
   it("counts the extra ones: three lines is two too many", () => {
-    const b = bill({ serviceCount: 1, lines: [seat(), seat(), seat()] });
-    expect(duplicateCharges(b, undefined)[0]).toMatchObject({
+    expect(duplicateCharges(with2([tied(), tied(), tied()]), undefined)[0]).toMatchObject({
       amountCents: 3000,
       facts: { count: 3 },
     });
   });
 
   it("needs the same label, amount and period", () => {
-    const b = (second: Parameters<typeof seat>[0]) =>
-      bill({ serviceCount: 1, lines: [seat(), seat(second)] });
-    expect(duplicateCharges(b({ description: "Seat licence plus" }), undefined)).toEqual([]);
-    expect(duplicateCharges(b({ amountCents: 1501 }), undefined)).toEqual([]);
-    expect(
-      duplicateCharges(b({ periodStart: "2026-11-01", periodEnd: "2026-11-30" }), undefined),
-    ).toEqual([]);
+    const second = (over: object) => duplicateCharges(with2([tied(), tied(over)]), undefined);
+    expect(second({ description: "Static address plus" })).toEqual([]);
+    expect(second({ amountCents: 1501 })).toEqual([]);
+    expect(second({ periodStart: "2026-10-01", periodEnd: "2026-10-31" })).toEqual([]);
   });
 
   it("is at least $5", () => {
-    const small = (c: number) =>
-      bill({ serviceCount: 1, lines: [seat({ amountCents: c }), seat({ amountCents: c })] });
-    expect(duplicateCharges(small(499), undefined)).toEqual([]);
-    expect(duplicateCharges(small(500), undefined)).toHaveLength(1);
+    const pair = (amountCents: number) =>
+      duplicateCharges(with2([tied({ amountCents }), tied({ amountCents })]), undefined);
+    expect(pair(499)).toEqual([]);
+    expect(pair(500)).toHaveLength(1);
   });
 
-  it("leaves taxes, credits, discounts and totals out", () => {
-    for (const chargeClass of ["tax", "pass_through", "credit", "discount", "payment"] as const) {
-      const b = bill({ serviceCount: 1, lines: [seat({ chargeClass }), seat({ chargeClass })] });
+  it("leaves taxes, credits, discounts, unplaced fees and totals out", () => {
+    for (const chargeClass of [
+      "tax",
+      "pass_through",
+      "credit",
+      "discount",
+      "payment",
+      "unlisted_fee",
+    ] as const) {
+      const b = with2([tied({ chargeClass }), tied({ chargeClass })]);
       expect(duplicateCharges(b, undefined), chargeClass).toEqual([]);
     }
-    expect(
-      duplicateCharges(
-        bill({ serviceCount: 1, lines: [seat(), seat({ isSubtotal: true })] }),
-        undefined,
-      ),
-    ).toEqual([]);
+    expect(duplicateCharges(with2([tied(), tied({ isSubtotal: true })]), undefined)).toEqual([]);
   });
 });
 
@@ -419,30 +403,33 @@ describe("duplicate_charge across bills", () => {
 });
 
 describe("contract_ending", () => {
-  const TODAY = "2026-12-09";
-  it("is within 90 days from today, inclusive, from a sentence or from the header", () => {
-    const sentence = (onDate: string) =>
-      contractEnding(bill({ notes: [note({ kind: "contract_end", onDate })] }), TODAY).length;
-    expect(sentence("2026-12-08")).toBe(0);
-    expect(sentence("2026-12-09")).toBe(1);
-    expect(sentence("2027-03-09")).toBe(1);
-    expect(sentence("2027-03-10")).toBe(0);
-    const header = (contractEndDate: string) =>
-      contractEnding(bill({ contractEndDate }), TODAY).length;
-    expect(header("2027-03-09")).toBe(1);
-    expect(header("2027-03-10")).toBe(0);
+  const ends = (onDate: string | null, today = "2026-12-09") =>
+    contractEnding(bill({ notes: [note({ kind: "contract_end", onDate })] }), today);
+
+  it("is within 90 days from today, inclusive, from a sentence that prints the date", () => {
+    expect(ends("2026-12-08")).toHaveLength(0);
+    expect(ends("2026-12-09")).toHaveLength(1);
+    expect(ends("2027-03-09")).toHaveLength(1);
+    expect(ends("2027-03-10")).toHaveLength(0);
+    expect(ends(null)).toHaveLength(0);
   });
 
-  it("says a date once when the sentence and the header agree, and cites the sentence", () => {
+  it("says a date once, cites the sentence, and has no amount", () => {
     const n = note({ kind: "contract_end", onDate: "2027-02-01" });
-    const found = contractEnding(bill({ contractEndDate: "2027-02-01", notes: [n] }), TODAY);
+    const again = note({ kind: "contract_end", onDate: "2027-02-01" });
+    const found = contractEnding(bill({ notes: [n, again] }), "2026-12-09");
     expect(found).toHaveLength(1);
-    expect(found[0]).toMatchObject({ amountCents: 0, per: "none", kind: "check", noteIds: [n.id] });
+    expect(found[0]).toMatchObject({
+      amountCents: 0,
+      per: "none",
+      kind: "check",
+      noteIds: [n.id, again.id],
+    });
   });
 
   it("holds across a year end", () => {
-    expect(contractEnding(bill({ contractEndDate: "2027-03-31" }), "2026-12-31")).toHaveLength(1);
-    expect(contractEnding(bill({ contractEndDate: "2027-04-01" }), "2026-12-31")).toHaveLength(0);
+    expect(ends("2027-03-31", "2026-12-31")).toHaveLength(1);
+    expect(ends("2027-04-01", "2026-12-31")).toHaveLength(0);
   });
 });
 
@@ -479,21 +466,21 @@ describe("how sure", () => {
 describe("a bill's findings", () => {
   const TODAY = "2026-12-09";
 
-  it("shows only what is 50% sure or more, most sure first, and counts the rest", () => {
+  it("shows only what is 50% sure or more, most sure first, and counts what it could not tell", () => {
     const b = bill({
-      sumChecked: false,
-      serviceCount: 1,
+      services: [service({ position: 2 })],
       lines: [
         line({ chargeClass: "late_fee", amountCents: 999 }),
-        line({ chargeClass: "company_fee", classSource: "heading", amountCents: 900 }),
+        line({ chargeClass: "unlisted_fee", classSource: "heading", amountCents: 900 }),
         line({ amountCents: 5000 }),
-        line({ description: "Same", amountCents: 600 }),
-        line({ description: "Same", amountCents: 600 }),
+        line({ description: "Same thing", amountCents: 600, servicePosition: 2 }),
+        line({ description: "Same thing", amountCents: 600, servicePosition: 2 }),
       ],
     });
     const result = findingsFor(b, undefined, TODAY);
     expect(result.findings.map((f) => f.code)).toEqual(["late_fee", "duplicate_charge"]);
-    expect(result.findings.map((f) => f.confidencePct)).toEqual([75, 50]);
+    expect(result.findings.map((f) => f.confidencePct)).toEqual([90, 65]);
+    // The fee under a heading is something Jane could not place.
     expect(result.hidden).toBe(1);
   });
 
