@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { CASE_IDS_SHOWN, CASE_JOB_OVERDUE_MINUTES } from "@/config/case";
-import type { CaseChecks } from "@/lib/case/invariants";
+import type { CaseChecks, DecisionChecks } from "@/lib/case/invariants";
 
-// The two things that must hold of the agent's cases, with the ids of any where they don't
-// (src/lib/case/invariants.ts). Ids only; each leads to its action page.
+// What must hold of the agent's cases and of their decision records, with the ids of any where it
+// doesn't (src/lib/case/invariants.ts). Ids only; each leads to its action page.
 
 function Check({ title, ids, ok }: { title: string; ids: string[]; ok: string }) {
   if (ids.length === 0) {
@@ -33,7 +33,13 @@ function Check({ title, ids, ok }: { title: string; ids: string[]; ok: string })
   );
 }
 
-export function CaseHealth({ checks }: { checks: CaseChecks }) {
+export function CaseHealth({
+  checks,
+  decisions,
+}: {
+  checks: CaseChecks;
+  decisions?: DecisionChecks;
+}) {
   return (
     <section className="flex flex-col gap-2" aria-labelledby="cases-heading" data-case-checks="">
       <h2 id="cases-heading" className="text-xl font-semibold">
@@ -54,6 +60,30 @@ export function CaseHealth({ checks }: { checks: CaseChecks }) {
           ids={checks.offLog}
           ok="every log replays to its action"
         />
+        {decisions && (
+          <>
+            <Check
+              title="A choice without its record"
+              ids={decisions.unrecorded}
+              ok="every choice has one record that matches it"
+            />
+            <Check
+              title="A record chose something ruled out"
+              ids={decisions.choseRuledOut}
+              ok="every record chose an open option"
+            />
+            <Check
+              title="Records missing a number"
+              ids={decisions.numberGaps}
+              ok="every case's records run 1, 2, 3"
+            />
+            <Check
+              title="A record had to be trimmed"
+              ids={decisions.trimmed}
+              ok="every record was kept whole"
+            />
+          </>
+        )}
         {checks.manyWakeUps.length > 0 && (
           <Check title="Woken more than once" ids={checks.manyWakeUps} ok="" />
         )}

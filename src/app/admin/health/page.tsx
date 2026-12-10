@@ -6,7 +6,7 @@ import { checkerLine } from "@/lib/card-check-report";
 import { cardsFlagLine } from "@/lib/card-switch";
 import { opsCounts } from "@/lib/ops-alerts";
 import { requireAdmin } from "@/lib/session";
-import { caseChecks } from "@/lib/case/invariants";
+import { caseChecks, decisionChecks } from "@/lib/case/invariants";
 import { CaseHealth } from "./case-health";
 import { AdminNav } from "../admin-nav";
 import { LoadingBar } from "@/components/loading-bar";
@@ -20,13 +20,14 @@ async function Health() {
   const report = await healthReport(admin);
   const now = new Date();
   // Counts only, no one's data (src/lib/ops-alerts.ts); viewing the page is audit-logged above.
-  const [chatDown, cardsFlag, checker, opsDay, opsWeek, cases] = await Promise.all([
+  const [chatDown, cardsFlag, checker, opsDay, opsWeek, cases, decisions] = await Promise.all([
     chatModelLine({ now }),
     cardsFlagLine(),
     checkerLine({ now }),
     opsCounts(new Date(now.getTime() - 24 * 3_600_000), { now }),
     opsCounts(new Date(now.getTime() - 7 * 24 * 3_600_000), { now }),
     caseChecks({ now }),
+    decisionChecks({ now }),
   ]);
   const count = (counts: Record<string, number>, key: string) => counts[key] ?? 0;
   const rlsWhole = report.rls.ok && report.rls.switchWorks;
@@ -158,7 +159,7 @@ async function Health() {
         </div>
       </section>
 
-      <CaseHealth checks={cases} />
+      <CaseHealth checks={cases} decisions={decisions} />
 
       <section className="flex flex-col gap-2" aria-labelledby="ops-heading" data-ops-alarms="">
         <h2 id="ops-heading" className="text-xl font-semibold">

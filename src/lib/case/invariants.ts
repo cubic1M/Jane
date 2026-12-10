@@ -4,8 +4,9 @@ import { TRIAL_ID_PREFIX } from "@/config/trial";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { systemDb } from "@/lib/system-db";
-import type { CaseState } from "./events";
-import { replay, type LoggedEvent } from "./replay";
+import { isChoiceEvent, TRIMMED, type ChoiceEventType, type Option } from "./decisions";
+import type { CaseEventOf, CaseState } from "./events";
+import { eventOf, replay, type LoggedEvent } from "./replay";
 
 // Two things that must hold of every case, read across people. Action ids and counts only: nothing
 // of a person, a company or a message leaves here.
@@ -132,6 +133,152 @@ export async function caseChecks({
 }
 
 type Row = Omit<LoggedEvent, "createdAt"> & { createdAt: string };
+
+// --- The decision record ---
+//
+// Every event that is a choice has exactly one record, and what the record says was chosen is what
+// the event says happened. A record chooses one of its open options. A case's records are numbered
+// 1, 2, 3. And none had to be trimmed: something the engine put in a record that a record may not
+// hold is a fault to fix, even though the case went on.
+//
+// Cases are older than their records, so a case is held to the first rule from the first event it
+// has a record for: before that, none were being kept.
+
+export type RecordedDecision = {
+  seq: number;
+  point: string;
+  options: unknown;
+  chosen: string;
+  why: unknown;
+  facts: unknown;
+  eventSeq: number | null;
+};
+
+type Agrees<T extends ChoiceEventType> = (event: CaseEventOf<T>, d: RecordedDecision) => boolean;
+
+const is = (d: RecordedDecision, point: string, chosen: string) =>
+  d.point === point && d.chosen === chosen;
+const firstReason = (d: RecordedDecision) => (Array.isArray(d.why) ? d.why[0] : undefined);
+
+// For each event that is a choice, what its record must say. A new one doesn't compile until it is
+// here.
+const AGREES: { [T in ChoiceEventType]: Agrees<T> } = {
+  started: (e, d) => is(d, "take_on", e.holdUntil ? "hold" : "start_now"),
+  request_due: (_, d) => is(d, "next_step", "email"),
+  request_sent: (e, d) =>
+    e.channel === "voice" ? is(d, "next_step", "call") : is(d, "message_check", "send"),
+  follow_up_due: (e, d) => {
+    const limit = (d.facts as { limit?: unknown } | null)?.limit;
+    return typeof limit === "number" && is(d, "timer", e.sentSoFar >= limit ? "team" : "follow_up");
+  },
+  send_started: (_, d) => is(d, "send_mark", "send"),
+  // The hand-off's own code is the first of its reasons.
+  handed_off: (e, d) =>
+    (d.chosen === "team" || d.chosen === "ask_a_person") && firstReason(d) === e.why,
+  self_cancel_asked: (_, d) => is(d, "next_step", "own_cancel"),
+  cancel_confirmed: (_, d) => is(d, "cancel_watch", "confirmed"),
+  cancel_charged: (_, d) => is(d, "cancel_watch", "charged_after_cancel"),
+  cancel_reminded: (_, d) => is(d, "cancel_watch", "remind"),
+  switch_asked: (_, d) => is(d, "next_step", "switch"),
+  switch_bound: (_, d) => is(d, "next_step", "insurance_switch"),
+  switch_confirmed: (_, d) => is(d, "switch_watch", "switched"),
+  reply_kept: (e, d) => is(d, "incoming", "keep") && firstReason(d) === e.why,
+  reply_taken: (_, d) => is(d, "incoming", "take"),
+  reply_read: (e, d) =>
+    is(d, "reading", e.outcome === "needs_info" ? (e.next ?? "ask") : e.outcome),
+  answer_given: (_, d) => is(d, "owner_answer", "answer"),
+  call_read: (e, d) => is(d, "call_reading", e.result),
+  offer_answered: (e, d) => is(d, "owner_offer", e.accepted ? "accept" : "decline"),
+  refund_seen: (e, d) => is(d, "refund_check", e.closed ? "count_and_close" : "count"),
+  saving_checked: (e, d) => is(d, "saving_check", e.to),
+  team_changed: (e, d) => is(d, "team_status", e.to),
+};
+
+export type DecisionFaults = {
+  // A choice with no record or two, a record that says something else happened, or a record
+  // pointing at an event that isn't a choice.
+  unrecorded: boolean;
+  choseRuledOut: boolean;
+  numberGaps: boolean;
+  trimmed: boolean;
+};
+
+// What is wrong with one case's records, against its log.
+export function decisionFaults(
+  log: readonly LoggedEvent[],
+  decisions: readonly RecordedDecision[],
+): DecisionFaults {
+  const inOrder = [...decisions].sort((a, b) => a.seq - b.seq);
+  const linked = inOrder.filter((d) => d.eventSeq !== null);
+  const since = Math.min(...linked.map((d) => d.eventSeq!));
+  const choices = new Map(log.filter((e) => isChoiceEvent(e.type)).map((e) => [e.seq, e]));
+  const matched = (event: LoggedEvent) => {
+    const records = linked.filter((d) => d.eventSeq === event.seq);
+    if (records.length !== 1) return false;
+    const happened = eventOf(event);
+    return (AGREES[happened.type as ChoiceEventType] as Agrees<ChoiceEventType>)(
+      happened as CaseEventOf<ChoiceEventType>,
+      records[0]!,
+    );
+  };
+  return {
+    unrecorded:
+      linked.some((d) => !choices.has(d.eventSeq!)) ||
+      [...choices.values()].some((e) => e.seq >= since && !matched(e)),
+    choseRuledOut: inOrder.some(
+      (d) => !((d.options ?? []) as Option[]).some((o) => o.code === d.chosen && o.open),
+    ),
+    numberGaps: inOrder.some((d, i) => d.seq !== i + 1),
+    trimmed: inOrder.some((d) => Array.isArray(d.why) && d.why.includes(TRIMMED)),
+  };
+}
+
+// The ids of the cases where each doesn't hold.
+export type DecisionChecks = Record<keyof DecisionFaults, string[]>;
+
+export async function decisionChecks({
+  client = defaultClient,
+  now = new Date(),
+  only,
+}: { client?: PrismaClient; now?: Date; only?: string } = {}): Promise<DecisionChecks> {
+  // One statement, so a case's log and its records are read as of one moment.
+  const cases = await systemDb(WHY, client).$queryRaw<
+    { id: string; log: Row[] | null; decisions: RecordedDecision[] }[]
+  >(Prisma.sql`
+    SELECT a.id,
+      (SELECT json_agg(json_build_object('seq', e.seq, 'type', e.type, 'channel', e.channel,
+        'payload', e.payload, 'createdAt', e.created_at) ORDER BY e.seq)
+       FROM case_events e WHERE e.action_id = a.id) AS log,
+      (SELECT json_agg(json_build_object('seq', d.seq, 'point', d.point, 'options', d.options,
+        'chosen', d.chosen, 'why', d.why, 'facts', d.facts, 'eventSeq', d.event_seq) ORDER BY d.seq)
+       FROM case_decisions d WHERE d.action_id = a.id) AS decisions
+    FROM actions a
+    WHERE ${people("a.user_id", only)}
+      AND EXISTS (SELECT 1 FROM case_decisions d WHERE d.action_id = a.id)
+      AND (a.status::text IN ('queued', 'in_progress', 'waiting_on_user')
+        OR a.updated_at > ${new Date(now.getTime() - CASE_REPLAY_DAYS * DAY_MS)})
+    ORDER BY a.id`);
+  const found: DecisionChecks = {
+    unrecorded: [],
+    choseRuledOut: [],
+    numberGaps: [],
+    trimmed: [],
+  };
+  for (const { id, log, decisions } of cases) {
+    const events = (log ?? []).map((e) => ({ ...e, createdAt: new Date(e.createdAt) }));
+    let faults: DecisionFaults;
+    try {
+      faults = decisionFaults(events, decisions);
+    } catch {
+      // An event this code doesn't know can't be checked.
+      faults = { unrecorded: true, choseRuledOut: false, numberGaps: false, trimmed: false };
+    }
+    for (const key of Object.keys(found) as (keyof DecisionFaults)[]) {
+      if (faults[key]) found[key].push(id);
+    }
+  }
+  return found;
+}
 
 function addsUp(log: Row[], row: { status: string; agent: string | null }): boolean {
   try {
