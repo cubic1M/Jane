@@ -1,0 +1,228 @@
+{
+  "is_bill": true,
+  "header": {
+    "vendor_name": "Northline Business Internet",
+    "account_number": "8812 4470 0931",
+    "invoice_number": "",
+    "bill_date": "2026-11-12",
+    "period_start": "2026-11-12",
+    "period_end": "2026-12-11",
+    "due_date": "2026-12-02",
+    "previous_balance": "0.00",
+    "payments": "0.00",
+    "new_charges": "207.28",
+    "total_due": "207.28",
+    "contract_end_date": "",
+    "page_count": 3
+  },
+  "lines": [
+    {
+      "page": 1,
+      "section_heading": "Monthly statement summary",
+      "description": "Previous balance",
+      "quote": "Previous balance $0.00",
+      "amount": "0.00",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 1,
+      "section_heading": "Monthly statement summary",
+      "description": "New charges",
+      "quote": "New charges $207.28",
+      "amount": "207.28",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "Business Internet 300 Mbps",
+      "quote": "Business Internet 300 Mbps $89.99",
+      "amount": "89.99",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 0
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "New customer promotional discount",
+      "quote": "New customer promotional discount -$20.00",
+      "amount": "-20.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 0
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "Voice line (5 lines)",
+      "quote": "Voice line (5 lines) $75.00",
+      "amount": "75.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 1
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "Cable modem rental",
+      "quote": "Cable modem rental $14.00",
+      "amount": "14.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": 2
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "Outage credit, Oct 29 to Oct 30",
+      "quote": "Outage credit, Oct 29 to Oct 30 -$6.25",
+      "amount": "-6.25",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 2,
+      "section_heading": "Other charges and credits",
+      "description": "Static IP address (one)",
+      "quote": "Static IP address (one) $15.00",
+      "amount": "15.00",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "Regulatory cost recovery",
+      "quote": "Regulatory cost recovery $11.40",
+      "amount": "11.40",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "Universal connectivity charge",
+      "quote": "Universal connectivity charge $3.87",
+      "amount": "3.87",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "Franchise fee",
+      "quote": "Franchise fee $5.12",
+      "amount": "5.12",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "State communications tax",
+      "quote": "State communications tax $9.64",
+      "amount": "9.64",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "911 fee",
+      "quote": "911 fee $1.20",
+      "amount": "1.20",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
+      "page": 3,
+      "section_heading": "Taxes, surcharges and fees",
+      "description": "Sales tax",
+      "quote": "Sales tax $8.31",
+      "amount": "8.31",
+      "is_subtotal": false,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    }
+  ],
+  "services": [
+    {
+      "page": 1,
+      "quote": "Business Internet 300: download speeds up to 300 Mbps, upload up to 30 Mbps",
+      "kind": "internet",
+      "name": "Business Internet 300",
+      "speed_down_mbps": 300,
+      "speed_up_mbps": 30,
+      "line_count": -1,
+      "phone_number": "",
+      "equipment": "",
+      "service_address": "410 Alder Row, Suite 2, Ashford, OR 97000"
+    },
+    {
+      "page": 1,
+      "quote": "Voice line: 5 lines on this account",
+      "kind": "phone_line",
+      "name": "Voice line",
+      "speed_down_mbps": -1,
+      "speed_up_mbps": -1,
+      "line_count": 5,
+      "phone_number": "",
+      "equipment": "",
+      "service_address": ""
+    },
+    {
+      "page": 1,
+      "quote": "Equipment: Model NB-3200 cable modem (rented)",
+      "kind": "equipment",
+      "name": "Cable modem",
+      "speed_down_mbps": -1,
+      "speed_up_mbps": -1,
+      "line_count": -1,
+      "phone_number": "",
+      "equipment": "Model NB-3200 cable modem (rented)",
+      "service_address": ""
+    }
+  ],
+  "notes": [
+    {
+      "page": 1,
+      "quote": "News: your promotional discount on Business Internet 300 ends on Feb 20, 2027.",
+      "kind": "promo_end",
+      "date": "2027-02-20",
+      "line_index": -1
+    },
+    {
+      "page": 2,
+      "quote": "Promotional price ends Feb 20, 2027",
+      "kind": "promo_end",
+      "date": "2027-02-20",
+      "line_index": -1
+    }
+  ]
+}
