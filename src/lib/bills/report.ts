@@ -112,6 +112,12 @@ export const REASON_TEXT: Record<string, string> = {
   sum_mismatch:
     "The lines Jane read do not add up to the total on the bill, so a line may have been missed.",
   unreadable_amounts: "Several amounts on the bill could not be read.",
+  dropped_lines:
+    "Some lines on the bill could not be read, and the rest do not add up to a total the bill states.",
+  unreadable_total: "The total on the bill could not be read.",
+  total_not_found: "The total Jane read is not printed in your file.",
+  copied_twice: "Jane read one line of the bill as if it were printed twice.",
+  amount_too_large: "An amount on the bill is too large to be right.",
   no_bill_date: "Jane could not read the bill's date.",
   same_bill_twice: "Jane already has this bill.",
   not_a_bill: "This does not look like a phone or internet bill.",
@@ -124,21 +130,31 @@ export type BillSummary = {
   status: BillStatus;
   reason: string | null;
   checkLevel: CheckLevel;
+  // The lines add up to a total the bill states.
   sumChecked: boolean;
-  // An earlier bill of the same account was there to compare with.
+  // That total is printed in the file's own text, so the reading is complete.
+  complete: boolean;
+  // An earlier bill of the same account, also complete, was there to compare with.
   hasEarlier: boolean;
-  // The bill states an end date for an agreement.
-  hasContractDate: boolean;
+  // Jane has the provider's own list of fees for this bill's vendor.
+  hasFeeList: boolean;
+  // A sentence on the bill gives an agreement's end date.
+  hasContractSentence: boolean;
+  // Some date sentences were printed without a year or a single date, and were not used.
+  unusedDates: number;
+  // Some line is tied to a service that is not a count of seats or lines (what repeated charges need).
+  hasServiceLinks: boolean;
 };
 
 export type Report = {
   state: "reading" | "findings" | "nothing" | "needs_review" | "failed";
   headline: string;
   items: ReportItem[];
-  // What Jane looked at and found fine, and what it could not look at (and why).
+  // What Jane looked at and found fine, and what it could not look at (and why). A check is listed only
+  // if it really ran and could have found something.
   checked: string[];
   notChecked: string[];
-  // Found but not sure enough to show.
+  // Found but not shown (too unsure), or something Jane could not place.
   hidden: number;
 };
 
@@ -168,8 +184,25 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
     };
   }
 
+  const fromPicture = bill.checkLevel !== "text_checked";
+  const ranRepeats = bill.complete && bill.hasServiceLinks;
+  const ranChanges = bill.complete && bill.hasEarlier;
+
+  // What was looked at. Each line is here only because the check ran on this bill and could have fired.
+  const checked: string[] = [];
+  if (bill.sumChecked) checked.push("The lines add up to the charges the bill states.");
+  checked.push("No late fee.");
+  if (bill.hasFeeList) checked.push("No company-set fees large enough to stand out.");
+  checked.push(`The bill states no promotion ending in the next ${PROMO_ENDING_DAYS} days.`);
+  if (bill.hasContractSentence) {
+    checked.push(`The bill states no agreement ending in the next ${CONTRACT_ENDING_DAYS} days.`);
+  }
+  if (ranRepeats) checked.push("No charge listed twice for the same service.");
+  if (ranChanges) checked.push("No monthly charge higher than on the bill before.");
+
+  // What was not, and why.
   const notChecked: string[] = [];
-  if (bill.checkLevel !== "text_checked") {
+  if (fromPicture) {
     notChecked.push(
       "The file is a picture or a scan, so the lines could not be checked against it. Nothing below is more than 70% sure.",
     );
@@ -178,39 +211,55 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
     notChecked.push(
       "The bill states no total to hold the lines against, so a missed line can't be ruled out.",
     );
-  }
-  if (!bill.hasEarlier) {
+  } else if (!bill.complete) {
     notChecked.push(
-      "Price changes and ended discounts need an earlier bill from the same account.",
+      "The bill's total could not be found in the file's text, so a missed line can't be ruled out.",
     );
   }
-  if (!bill.hasContractDate) {
+  if (!bill.complete) {
+    notChecked.push(
+      "Price changes, ended discounts and charges listed twice are looked for only when the lines add up to a total printed in the file, so they were not looked for.",
+    );
+  } else {
+    if (!bill.hasEarlier) {
+      notChecked.push(
+        "Price changes and ended discounts need an earlier bill from the same account that was also read completely.",
+      );
+    }
+    if (!bill.hasServiceLinks) {
+      notChecked.push(
+        "Charges listed twice can only be found when a line is tied to a service on the bill, so they were not looked for.",
+      );
+    }
+  }
+  if (!bill.hasFeeList) {
+    notChecked.push(
+      "Jane has no list of this provider's fees, so it can't tell which charges the company sets itself.",
+    );
+  }
+  if (!bill.hasContractSentence) {
     notChecked.push("The bill shows no end date for an agreement, so that could not be checked.");
+  }
+  if (bill.unusedDates > 0) {
+    notChecked.push(
+      `${bill.unusedDates} ${bill.unusedDates === 1 ? "date" : "dates"} on the bill ${bill.unusedDates === 1 ? "was" : "were"} printed without a year, or as a range, so ${bill.unusedDates === 1 ? "it was" : "they were"} not used.`,
+    );
   }
   if (result.hidden > 0) {
     notChecked.push(
-      `${result.hidden} possible ${result.hidden === 1 ? "finding was" : "findings were"} left out: less than ${BILL_CONFIDENCE.showMin}% sure.`,
+      `${result.hidden} possible ${result.hidden === 1 ? "finding" : "findings"} could not be confirmed, so ${result.hidden === 1 ? "it is" : "they are"} not shown.`,
     );
   }
 
   if (result.findings.length === 0) {
-    const checked = [
-      bill.sumChecked ? "The lines add up to the charges the bill states." : "The lines were read.",
-      "No late fee.",
-      "No company-set fees large enough to stand out.",
-      `No promotion ending in the next ${PROMO_ENDING_DAYS} days.`,
-      `No agreement ending in the next ${CONTRACT_ENDING_DAYS} days.`,
-      "No charge listed twice.",
-    ];
-    if (bill.hasEarlier) checked.push("No monthly charge higher than on the bill before.");
-    return {
-      state: "nothing",
-      headline: "Jane checked this bill and found nothing to flag.",
-      items: [],
-      checked,
-      notChecked,
-      hidden: result.hidden,
-    };
+    // "Nothing to flag" is a claim: it is made only when nothing was left unconfirmed.
+    const headline =
+      result.hidden > 0
+        ? "Jane found nothing it was sure enough to flag."
+        : fromPicture
+          ? "Jane read this bill from a picture and found nothing to flag."
+          : "Jane checked this bill and found nothing to flag.";
+    return { state: "nothing", headline, items: [], checked, notChecked, hidden: result.hidden };
   }
 
   const count = result.findings.length;

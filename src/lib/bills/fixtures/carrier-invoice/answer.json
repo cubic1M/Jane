@@ -39,6 +39,17 @@
       "service_index": -1
     },
     {
+      "page": 1,
+      "section_heading": "Charge summary",
+      "description": "Total charges",
+      "quote": "Total charges $901.19",
+      "amount": "901.19",
+      "is_subtotal": true,
+      "period_start": "",
+      "period_end": "",
+      "service_index": -1
+    },
+    {
       "page": 2,
       "section_heading": "Monthly recurring charges (MRC)",
       "description": "Ethernet access 100 Mbps, circuit 51.L1XX.000447",

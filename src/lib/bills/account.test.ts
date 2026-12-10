@@ -25,28 +25,30 @@ describe("accountHash", () => {
   const key = (id: string, byte: number) => ({ id, key: Buffer.alloc(32, byte) });
 
   it("is versioned, names its key and never holds the number", () => {
-    const hash = accountHash("26572588200001", key("legacy", 1));
+    const hash = accountHash("26572588200001", "verizon_business", key("legacy", 1));
     expect(hash).toMatch(/^h1:legacy:[0-9a-f]{64}$/);
     expect(hash).not.toContain("26572588200001");
   });
 
   it("is the same for the same number and key, and different otherwise", () => {
-    const a = accountHash("3590604", key("legacy", 1));
-    expect(accountHash("3590604", key("legacy", 1))).toBe(a);
-    expect(accountHash("3590605", key("legacy", 1))).not.toBe(a);
+    const a = accountHash("3590604", "nextiva", key("legacy", 1));
+    expect(accountHash("3590604", "nextiva", key("legacy", 1))).toBe(a);
+    expect(accountHash("3590605", "nextiva", key("legacy", 1))).not.toBe(a);
   });
 
   it("changes with the key, and says which key, so a rotation can be seen", () => {
-    const old = accountHash("3590604", key("legacy", 1));
-    const rotated = accountHash("3590604", key("k2", 2));
+    const old = accountHash("3590604", "nextiva", key("legacy", 1));
+    const rotated = accountHash("3590604", "nextiva", key("k2", 2));
     expect(rotated).not.toBe(old);
     expect(rotated.split(":")[1]).toBe("k2");
     expect(old.split(":")[1]).toBe("legacy");
   });
 
   it("is not the plain keyed hash of the number: the key is derived with a fixed label", () => {
-    const plain = accountHash("3590604", key("legacy", 1)).split(":")[2];
-    const direct = createHmac("sha256", Buffer.alloc(32, 1)).update("3590604").digest("hex");
+    const plain = accountHash("3590604", "nextiva", key("legacy", 1)).split(":")[2];
+    const direct = createHmac("sha256", Buffer.alloc(32, 1))
+      .update("nextiva:3590604")
+      .digest("hex");
     expect(plain).not.toBe(direct);
   });
 });

@@ -19,31 +19,9 @@
     {
       "page": 1,
       "section_heading": "Service summary",
-      "description": "Total for Internet",
-      "quote": "Total for Internet $0.00",
-      "amount": "0.00",
-      "is_subtotal": true,
-      "period_start": "",
-      "period_end": "",
-      "service_index": -1
-    },
-    {
-      "page": 1,
-      "section_heading": "Service summary",
-      "description": "Total for Phone",
-      "quote": "Total for Phone $0.00",
-      "amount": "0.00",
-      "is_subtotal": true,
-      "period_start": "",
-      "period_end": "",
-      "service_index": -1
-    },
-    {
-      "page": 1,
-      "section_heading": "Service summary",
       "description": "Total services",
-      "quote": "Total services $0.00",
-      "amount": "0.00",
+      "quote": "Total services $201.84",
+      "amount": "201.84",
       "is_subtotal": true,
       "period_start": "",
       "period_end": "",
@@ -141,8 +119,8 @@
       "page": 2,
       "section_heading": "Government taxes and fees",
       "description": "Total for Internet",
-      "quote": "Total for Internet $93.31",
-      "amount": "93.31",
+      "quote": "Total for Internet $92.81",
+      "amount": "92.81",
       "is_subtotal": true,
       "period_start": "",
       "period_end": "",
@@ -258,7 +236,7 @@
       "quote": "Your bundle discount ends Jan 31, 2027.",
       "kind": "promo_end",
       "date": "2027-01-31",
-      "line_index": 6
+      "line_index": 4
     }
   ]
 }

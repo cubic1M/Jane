@@ -59,8 +59,15 @@ export function toRuleBill(
     status: result.status === "failed" ? "failed" : result.status,
     checkLevel: result.checkLevel,
     sumChecked: result.sumChecked,
-    contractEndDate: result.contractEndDate,
-    serviceCount: result.services.length,
+    totalInFile: result.totalInFile,
+    services: result.services.map((svc) => ({
+      position: svc.position,
+      kind: svc.kind,
+      name: svc.name,
+      speedDownMbps: svc.speedDownMbps,
+      speedUpMbps: svc.speedUpMbps,
+      lineCount: svc.lineCount,
+    })),
     lines: result.lines.map((l) => {
       const c = classifyLine(l, result.vendorKey);
       return {

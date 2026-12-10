@@ -61,8 +61,8 @@ describe("checkQuote: on the same row", () => {
   it("reads thousands separators and a missing leading zero", () => {
     const big = text(page(1, piece("Circuit", 54, 600), piece("$1,250.00", 480, 600)));
     expect(checkQuote(big, { page: 1, label: "Circuit", cents: 125_000 })).toBe("row");
-    const small = text(page(1, piece("Fee", 54, 600), piece("$.50", 480, 600)));
-    expect(checkQuote(small, { page: 1, label: "Fee", cents: 50 })).toBe("row");
+    const small = text(page(1, piece("Late fee", 54, 600), piece("$.50", 480, 600)));
+    expect(checkQuote(small, { page: 1, label: "Late fee", cents: 50 })).toBe("row");
   });
 });
 

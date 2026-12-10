@@ -107,19 +107,25 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       VERIZON_WIRELESS,
       true,
       "Regulatory Charge",
-      "Federal Universal Service Charge",
       "State Universal Service Charge",
       "Administrative Charge",
       "Administrative and Telco Recovery Charge",
     ),
     ...company(VERIZON_WIRELINE, true, "Carrier Cost Recovery Charge", "Broadcast Fee"),
-    // Verizon's wireline list puts the federal fund with the FCC's own charges.
+    // The federal fund: Verizon's wireless page calls its own charge for it "not a tax", and its
+    // wireline page lists the federal fund with the FCC's own charges. The two lists disagree about one
+    // label, so that label is neither a company fee nor a tax here: it makes no finding.
+    ...passThrough(
+      VERIZON_WIRELESS,
+      true,
+      "Federal Universal Service Charge",
+      "Federal Universal Service Fund USF Charge",
+    ),
     ...government(
       VERIZON_WIRELINE,
       true,
       "Federal Excise Tax",
       "FCC Line Charge",
-      "Federal Universal Service Fund USF Charge",
       "Emergency Service Fee for 911",
     ),
   ],

@@ -25,6 +25,9 @@ export const CHARGE_CLASSES = [
   "usage",
   "equipment",
   "company_fee",
+  // A charge under a heading that says "fees" or "surcharges", on no provider list: Jane can not say whose
+  // it is, so it feeds no finding (it is counted as something it could not tell).
+  "unlisted_fee",
   "pass_through",
   "tax",
   "late_fee",
@@ -100,7 +103,12 @@ export const MIN_TEXT_CHARS_PER_PAGE = 40;
 export const ROW_TOLERANCE_OF_FONT = 0.6;
 
 // A stated amount, in dollars: at most this many whole-dollar digits.
-export const MAX_AMOUNT_CENTS = 999_999_999;
+export const MAX_AMOUNT_CENTS = 99_999_999;
+// The largest a whole number can be in an integer column of the database. A sum or a count that could
+// pass it is capped (findings) or the reading is not used (validation): it can never overflow a column.
+export const INT4_MAX = 2_147_483_647;
+// A label shorter than this many letters and digits can not be told apart on a page: it verifies nothing.
+export const MIN_LABEL_CHARS = 4;
 
 // Dates on a bill that are out of these ranges are dropped, and a bill with no usable bill date
 // is `needs_review`.
@@ -111,6 +119,8 @@ export const CONTRACT_END_YEARS = { back: 1, ahead: 10 } as const;
 
 // Account numbers: letters and digits, dashes and spaces dropped.
 export const ACCOUNT_LENGTH = { min: 4, max: 24 } as const;
+// An account number holds at least this many digits.
+export const MIN_ACCOUNT_DIGITS = 4;
 
 // How close the lines' total must be to the total the bill states, in cents.
 export const SUM_TOLERANCE_CENTS = 1;
@@ -140,7 +150,14 @@ export const VENDORS: readonly Vendor[] = [
   {
     key: "spectrum_business",
     name: "Spectrum Business",
-    aliases: ["spectrumbusiness", "spectrum", "charter", "charterbusiness", "spectrumenterprise"],
+    aliases: [
+      "spectrumbusiness",
+      "spectrum",
+      "charter",
+      "chartercommunications",
+      "charterbusiness",
+      "spectrumenterprise",
+    ],
   },
   {
     key: "cox_business",
@@ -183,6 +200,8 @@ export const CONTRACT_ENDING_DAYS = 90;
 // A recurring charge rose by at least this much AND this share since the earlier bill.
 export const PRICE_ROSE_MIN_CENTS = 100;
 export const PRICE_ROSE_MIN_PERCENT = 2;
+// A bill's month: two periods this long are the same length, whatever their exact days.
+export const WHOLE_MONTH_DAYS = { min: 28, max: 31 } as const;
 
 // Company-set fees are shown when they add up to at least this much AND this share of the bill's
 // charges before tax.
@@ -225,8 +244,8 @@ export const BILL_CONFIDENCE = {
 } as const;
 
 // Words, as case-insensitive patterns on a line's own label, in the order classify.ts tries them.
-export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fee|charge)|past due (fee|charge)|returned (payment|check)|restoral|reconnect(ion)?( fee| charge)?)\b`;
-export const TAX_WORDS = String.raw`\b(sales tax|excise|gross receipts|9-?1-?1|988|franchise (fee|tax|cost)|relay|telecommunications tax|communications (service )?tax|utility tax|municipal)\b`;
+export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fees?|charges?)|past due (fees?|charges?))\b`;
+export const TAX_WORDS = String.raw`\b(taxe?s?|excise|gross receipts|e-?911|9-?1-?1|988|franchise (fees?|costs?)|relay|municipal)\b`;
 export const DISCOUNT_WORDS = String.raw`\b(discount|promo|promotion|promotional offer|offer|bundle|autopay|paperless)\b`;
 // ("Other charges" is not here: providers put monthly add-ons under it, so it says nothing about one-time.)
 // A heading that says a line is a company fee, a tax, or recurring, one-time, usage or equipment.

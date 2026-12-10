@@ -58,8 +58,13 @@ export async function readBill(
     text = finishedText(response);
   } catch (error) {
     if (error instanceof Anthropic.APIError) {
+      // A dropped or timed-out connection has no status (APIConnectionError, APIConnectionTimeoutError);
+      // a request timeout (408), a conflict (409), a rate limit (429) and a server error are all worth
+      // another try.
       const status = error.status ?? 0;
-      return { kind: "failed", reason: `api_${status}`, again: status === 429 || status >= 500 };
+      const again =
+        status === 0 || status === 408 || status === 409 || status === 429 || status >= 500;
+      return { kind: "failed", reason: status === 0 ? "api_connection" : `api_${status}`, again };
     }
     return { kind: "failed", reason: "error", again: true };
   }

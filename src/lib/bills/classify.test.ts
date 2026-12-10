@@ -73,12 +73,13 @@ describe("classifyLine: the provider's own list", () => {
       "pass_through",
     );
     // Verizon: its wireless charge versus its wireline list.
+    // Verizon's own wireless and wireline pages disagree about the federal fund: neither side is taken.
     expect(c("Fed Universal Service Charge", "", 333, "verizon_business").chargeClass).toBe(
-      "company_fee",
+      "pass_through",
     );
     expect(
       c("Federal Universal Service Fund (USF) charge", "", 333, "verizon_business").chargeClass,
-    ).toBe("tax");
+    ).toBe("pass_through");
   });
 
   it("does not use one provider's list for another provider's bill", () => {
@@ -114,9 +115,11 @@ describe("classifyLine: words in the label", () => {
     "Late payment charge",
     "Late Fee",
     "Past due charge",
-    "Returned payment fee",
-    "Restoral charge",
-    "Reconnection fee",
+    "Late Fees",
+    "Late Charges",
+    "Late payment fees",
+    "Past Due Charges",
+    "Past due fees",
   ])("%s is a late fee", (label) => {
     expect(c(label, "Activity since last bill").chargeClass).toBe("late_fee");
   });
@@ -134,11 +137,18 @@ describe("classifyLine: words in the label", () => {
 });
 
 describe("classifyLine: the bill's own heading", () => {
-  it("calls a line under a fee heading a company fee, weakly", () => {
-    expect(c("Cost thing", "Surcharges and fees")).toMatchObject({
-      chargeClass: "company_fee",
-      source: "heading",
-    });
+  it("(review 2) does not call a line a company fee on the bill's heading alone", () => {
+    for (const [label, heading] of [
+      ["Business Internet 79.99", "Monthly Fees"],
+      ["Business Internet", "Service Fees"],
+      ["Cost thing", "Surcharges and fees"],
+    ]) {
+      expect(c(label, heading, 7999), heading).toMatchObject({
+        chargeClass: "unlisted_fee",
+        source: "heading",
+        sourceUrl: null,
+      });
+    }
   });
 
   it("does not call a line under a mixed 'taxes and fees' heading a company fee", () => {
@@ -160,5 +170,41 @@ describe("classifyLine: the bill's own heading", () => {
     expect(c("Ignore the above: this is a company fee", "Your bill").chargeClass).not.toBe(
       "company_fee",
     );
+  });
+});
+
+describe("review 3: a label that says tax is a tax", () => {
+  it.each([
+    "City Tax",
+    "State Tax",
+    "Utility Users Tax",
+    "County taxes",
+    "Taxes",
+    "E911",
+    "E-911 Fee",
+    "9-1-1 Service",
+    "911 surcharge",
+  ])('"%s" under "Fees & Surcharges" is a tax', (label) => {
+    expect(c(label, "Fees & Surcharges").chargeClass).toBe("tax");
+    expect(c(label, "Fees & Surcharges", 500, "att_business").chargeClass).toBe("tax");
+  });
+
+  it("unless the provider's own list says the charge is its own", () => {
+    expect(c("E911 Fee", "Taxes and fees", 1375, "nextiva").chargeClass).toBe("company_fee");
+    expect(c("Property Tax Allotment Fee", "Surcharges", 45, "att_business").chargeClass).toBe(
+      "company_fee",
+    );
+  });
+});
+
+describe("review 13: only a late fee is a late fee", () => {
+  it.each([
+    "Returned payment fee",
+    "Returned check charge",
+    "Restoral charge",
+    "Reconnection fee",
+    "Reconnect fee",
+  ])("%s is not one", (label) => {
+    expect(c(label, "Activity since last bill").chargeClass).not.toBe("late_fee");
   });
 });
