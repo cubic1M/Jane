@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { MAX_DOCUMENT_BYTES, documentTooBig } from "@/config/documents";
 import { STATEMENT_TRIAL_NO_DOCUMENTS } from "@/config/statement-trial";
 import { deleteBill } from "@/lib/bills/delete";
-import { businessEnabled, requireBusiness } from "@/lib/bills/enabled";
+import { requireBusiness } from "@/lib/bills/enabled";
 import { addBill, retryBill } from "@/lib/bills/upload";
 import { noteInterest } from "@/lib/bills/view";
 import { FINDING_CODES } from "@/config/bills";
@@ -75,7 +75,9 @@ export async function handleBill(billId: string, code: string | null): Promise<F
 // The report was opened (from the page's effect, not its render: a page that loads ahead of time is
 // not someone looking at it).
 export async function reportViewed(billId: string): Promise<void> {
-  if (!businessEnabled()) return;
+  // Refuses like every other action here: returning quietly while the check is off would let a call by
+  // nobody "succeed" (the access proof runs with it off).
+  requireBusiness();
   const user = await requireUser();
   const { billStatus } = await import("@/lib/bills/view");
   if (!(await billStatus(user.id, billId))) return;

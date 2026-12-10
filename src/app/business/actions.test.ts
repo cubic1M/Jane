@@ -57,6 +57,8 @@ describe("while the bill check is off", () => {
     ["tryAgain", () => tryAgain("bill_1")],
     ["removeBill", () => removeBill("bill_1")],
     ["handleBill", () => handleBill("bill_1", null)],
+    // It refuses too, not returns quietly: the access proof runs with the check off and calls it as nobody.
+    ["reportViewed", () => reportViewed("bill_1")],
   ])("%s is a 404 and does nothing", async (_, call) => {
     vi.stubEnv("BUSINESS", "");
     await expect(call()).rejects.toThrow("NOT_FOUND");
@@ -64,11 +66,6 @@ describe("while the bill check is off", () => {
     expect(mocks.retryBill).not.toHaveBeenCalled();
     expect(mocks.deleteBill).not.toHaveBeenCalled();
     expect(mocks.noteInterest).not.toHaveBeenCalled();
-  });
-
-  it("reportViewed records nothing", async () => {
-    vi.stubEnv("BUSINESS", "");
-    await reportViewed("bill_1");
     expect(mocks.trackQuietly).not.toHaveBeenCalled();
   });
 });
