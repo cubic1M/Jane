@@ -64,8 +64,15 @@ const rows = (id: string, v: Validated): RuleBill => ({
   status: v.status === "failed" ? "failed" : v.status,
   checkLevel: v.checkLevel,
   sumChecked: v.sumChecked,
-  contractEndDate: v.contractEndDate,
-  serviceCount: v.services.length,
+  totalInFile: v.totalInFile,
+  services: v.services.map((s) => ({
+    position: s.position,
+    kind: s.kind,
+    name: s.name,
+    speedDownMbps: s.speedDownMbps,
+    speedUpMbps: s.speedUpMbps,
+    lineCount: s.lineCount,
+  })),
   lines: v.lines.map((l) => {
     const c = classifyLine(l, v.vendorKey);
     return {

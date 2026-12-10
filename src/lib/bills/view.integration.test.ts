@@ -54,27 +54,6 @@ describe.runIf(url)("what the bill pages read", () => {
     await readBillJob(userId, added.id, { client, claude: stub(raw), today: TODAY });
     return added.id;
   }
-  const month = (date: string, bump = 0) => {
-    const raw = structuredClone(loadFixture("scan-pdf").raw) as {
-      header: Record<string, string>;
-      lines: { description: string; amount: string; quote: string; is_subtotal: boolean }[];
-    };
-    Object.assign(raw.header, { bill_date: date, period_start: "", period_end: "", due_date: "" });
-    for (const line of raw.lines) {
-      if (line.description === "Business Internet 300 Mbps") {
-        const was = line.amount;
-        line.amount = (89.99 + bump / 100).toFixed(2);
-        // The bill that printed this amount prints it in its own line.
-        line.quote = line.quote.replace(`$${was}`, `$${line.amount}`);
-      }
-    }
-    const sum = raw.lines
-      .filter((l) => !l.is_subtotal)
-      .reduce((s, l) => s + Math.round(parseFloat(l.amount) * 100), 0);
-    raw.header.new_charges = (sum / 100).toFixed(2);
-    return raw;
-  };
-
   beforeAll(() => {
     client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url! }) });
   });
@@ -106,8 +85,11 @@ describe.runIf(url)("what the bill pages read", () => {
     });
     expect(view?.report.checked).toContain("The lines add up to the charges the bill states.");
     expect(view?.report.notChecked).toContain(
-      "Price changes and ended discounts need an earlier bill from the same account.",
+      "Price changes and ended discounts need an earlier bill from the same account that was also read completely.",
     );
+    // A company Jane has no fee list for: it does not claim to have checked its fees.
+    expect(view?.report.checked.join(" ")).not.toContain("company-set fees");
+    expect(view?.report.notChecked.join(" ")).toContain("no list of this provider's fees");
     expect(view?.lines.length).toBeGreaterThan(10);
     expect(view?.services).toHaveLength(3);
     expect(view?.services[0]).toMatchObject({
@@ -120,9 +102,9 @@ describe.runIf(url)("what the bill pages read", () => {
 
   it("shows a finding with its evidence, including a line on an earlier bill", async () => {
     const userId = await person();
-    const oct = await bill(userId, "scan-pdf", month("2026-10-12"));
-    const nov = await bill(userId, "corrupt-pdf", month("2026-11-12", 1000));
-    const view = await loadBillView(userId, nov, { client });
+    const september = await bill(userId, "monthly-september");
+    const november = await bill(userId, "monthly-november");
+    const view = await loadBillView(userId, november, { client });
     expect(view?.report).toMatchObject({
       state: "findings",
       headline: "1 thing on this bill may be worth a look.",
@@ -132,30 +114,25 @@ describe.runIf(url)("what the bill pages read", () => {
       code: "price_rose",
       title: "One monthly charge went up by about $10.00",
       amount: "about $10.00 a month",
+      confidencePct: 90,
     });
-    expect(item.confidencePct).toBeLessThanOrEqual(70);
     expect(item.evidence).toHaveLength(2);
     const [now, was] = item.evidence;
-    expect(now).toMatchObject({
-      kind: "line",
-      description: "Business Internet 300 Mbps",
-      amountCents: 9999,
-      onBillDated: null,
-    });
-    expect(was).toMatchObject({ kind: "line", amountCents: 8999, onBillDated: "2026-10-12" });
-    // The earlier bill had no earlier one, and says so.
-    expect((await loadBillView(userId, oct, { client }))?.report.notChecked).toContain(
-      "Price changes and ended discounts need an earlier bill from the same account.",
+    expect(now).toMatchObject({ kind: "line", amountCents: 9999, onBillDated: null });
+    expect(was).toMatchObject({ kind: "line", amountCents: 8999, onBillDated: "2026-09-03" });
+    // The earlier bill had no earlier one, and says so; the later one had.
+    const noEarlier =
+      "Price changes and ended discounts need an earlier bill from the same account that was also read completely.";
+    expect((await loadBillView(userId, september, { client }))?.report.notChecked).toContain(
+      noEarlier,
     );
-    expect((await loadBillView(userId, nov, { client }))?.report.notChecked).not.toContain(
-      "Price changes and ended discounts need an earlier bill from the same account.",
-    );
+    expect(view?.report.notChecked).not.toContain(noEarlier);
   });
 
   it("lists the person's bills newest first, with a plain word for each state", async () => {
     const userId = await person();
-    await bill(userId, "scan-pdf", month("2026-10-12"));
-    await bill(userId, "corrupt-pdf", month("2026-11-12", 1000));
+    await bill(userId, "monthly-september");
+    await bill(userId, "monthly-november");
     const waiting = loadFixture("image-png");
     const added = await addBill(
       userId,
@@ -169,10 +146,10 @@ describe.runIf(url)("what the bill pages read", () => {
     const rows = await listBills(userId, { client });
     expect(rows.map((r) => [r.billDate, r.statusLabel, r.findingCount])).toEqual([
       [null, "Reading", 0],
-      ["2026-11-12", "Checked", 1],
-      ["2026-10-12", "Checked", 0],
+      ["2026-11-03", "Checked", 1],
+      ["2026-09-03", "Checked", 0],
     ]);
-    expect(rows[1].title).toBe("Northline Business Internet");
+    expect(rows[1].title).toBe("Harbor Telecom Services");
   });
 
   it("shows a reading that could not be checked with why, and no findings", async () => {
@@ -217,30 +194,27 @@ describe.runIf(url)("what the bill pages read", () => {
 
   it("shows an earlier bill's own quote, amount and check level on its line, not this bill's", async () => {
     const userId = await person();
-    // October read from a scan (nothing to check it against), $79.99; November a PDF found in its file, $89.99.
-    const oct = await bill(userId, "scan-pdf", month("2026-10-12", -1000));
-    const nov = await bill(userId, "cable-three-page");
-    const view = await loadBillView(userId, nov, { client });
+    const september = await bill(userId, "monthly-september");
+    const november = await bill(userId, "monthly-november");
+    const view = await loadBillView(userId, november, { client });
     const [item] = view!.items;
     expect(item.code).toBe("price_rose");
     const [now, was] = item.evidence;
-    expect(now).toMatchObject({ kind: "line", amountCents: 8999, onBillDated: null });
-    expect(now.kind === "line" && now.quote).toContain("$89.99");
-    expect(["row", "page"]).toContain(now.checked);
-    expect(was).toMatchObject({
-      kind: "line",
-      amountCents: 7999,
-      onBillDated: "2026-10-12",
-      checked: "none",
-    });
-    expect(was.kind === "line" && was.quote).toContain("$79.99");
-    expect(was.kind === "line" && was.quote).not.toContain("$89.99");
-    // It is the very row saved for the earlier bill.
+    expect(now.kind === "line" && now.quote).toContain("Nov 1 - Nov 30 $99.99");
+    expect(was.kind === "line" && was.quote).toContain("Sep 1 - Sep 30 $89.99");
+    expect(was.kind === "line" && was.quote).not.toContain("$99.99");
+    // It is the very row saved for the earlier bill, with that row's own check level.
     const row = await client.businessBillLine.findFirstOrThrow({
-      where: { billId: oct, description: "Business Internet 300 Mbps" },
+      where: { billId: september, description: "Business Internet 300" },
     });
-    expect(was).toMatchObject({ id: row.id, quote: row.quote, page: row.page });
-    expect(row.quoteLevel).toBeNull();
+    expect(was).toMatchObject({
+      id: row.id,
+      quote: row.quote,
+      page: row.page,
+      amountCents: row.amountCents,
+      checked: row.quoteLevel,
+      onBillDated: "2026-09-03",
+    });
   });
 
   it("gives every line a fee list decided the provider's own page, in the evidence too", async () => {

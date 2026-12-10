@@ -23,21 +23,11 @@ test("pictures of every page of the bill check", async ({ context, page, baseURL
   const user = await signedInUser("user");
   try {
     await signInWith(context, user.sessionToken, baseURL);
-    const [october, november, clean, review, reading] = await seedBills(user.userId, [
-      {
-        fixture: "blocks-three-col",
-        vendorName: "AT&T Mobility LLC",
-        billDate: "2026-10-17",
-        asPicture: true,
-        quoteChanges: [["Nov 18 - Dec 17", "Oct 18 - Nov 17"]],
-        change: (a) => {
-          const line = a.lines.find((l) => l.description === "Internet 50 Promotional Offer")!;
-          line.amount = "54.99";
-          const header = a.header as { newCharges: string };
-          header.newCharges = (parseFloat(header.newCharges) - 10).toFixed(2);
-        },
-      },
+    const [findings, , rose, clean, review, reading] = await seedBills(user.userId, [
       { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC" },
+      // Two bills of one account that can both be read completely: a price that rose.
+      { fixture: "monthly-september" },
+      { fixture: "monthly-november" },
       {
         fixture: "cable-three-page",
         billDate: "2026-11-14",
@@ -46,10 +36,10 @@ test("pictures of every page of the bill check", async ({ context, page, baseURL
       { fixture: "carrier-invoice", change: (a) => void a.lines.pop() },
       "reading",
     ]);
-    void october;
     const pages = {
       "1-upload": "/business",
-      "2-report-findings": `/business/bills/${november}`,
+      "2-report-findings": `/business/bills/${findings}`,
+      "2b-report-price-rise": `/business/bills/${rose}`,
       "3-report-nothing-wrong": `/business/bills/${clean}`,
       "4-report-could-not-check": `/business/bills/${review}`,
       "5-reading": `/business/bills/${reading}`,
@@ -63,7 +53,7 @@ test("pictures of every page of the bill check", async ({ context, page, baseURL
           await page.goto(path);
           await page.locator("main").waitFor();
           // The findings and the nothing-wrong report open their details once, so the picture shows them.
-          if (name === "2-report-findings") {
+          if (name.startsWith("2")) {
             for (const summary of await page.getByText("Show on the bill").all())
               await summary.click();
           }

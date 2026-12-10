@@ -385,7 +385,7 @@ const NOT_DUPLICATED: ChargeClass[] = [
 
 // A service whose lines are a count of seats or lines: identical lines under it are the count, not a
 // mistake.
-const isCounted = (service: RuleService) =>
+export const isCounted = (service: Pick<RuleService, "kind" | "lineCount">) =>
   service.lineCount !== null || service.kind === "phone_line" || service.kind === "mobile_line";
 
 // The same charge twice on one bill, only when both lines are explicitly tied to the same service and

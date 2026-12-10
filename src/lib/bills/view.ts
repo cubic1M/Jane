@@ -6,10 +6,11 @@ import {
   type FindingKind,
   type FindingPer,
 } from "@/config/bills";
+import { VENDOR_FEES } from "@/config/bill-fees";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
-import type { Finding } from "./findings";
+import { isCounted, unplacedFeeCount, type Finding, type RuleLine } from "./findings";
 import { endStuckBill } from "./stuck";
 import { buildReport, reportItem, type Report, type ReportItem } from "./report";
 
@@ -190,7 +191,14 @@ export async function loadBillView(
     }),
     bill.accountHash && bill.billDate
       ? db.businessBills.count({
-          where: { accountHash: bill.accountHash, billDate: { lt: bill.billDate }, status: "read" },
+          // Only an earlier bill that was read completely can be compared with (findings.ts).
+          where: {
+            accountHash: bill.accountHash,
+            billDate: { lt: bill.billDate },
+            status: "read",
+            checkLevel: "text_checked",
+            newChargesCents: { not: null },
+          },
         })
       : Promise.resolve(0),
   ]);
@@ -252,8 +260,31 @@ export async function loadBillView(
     facts: (f.facts ?? {}) as Finding["facts"],
   }));
   const known = vendorName(bill.vendorKey);
-  const hasContractDate =
-    bill.contractEndDate !== null || notes.some((n) => n.kind === "contract_end");
+  // What the checks could and could not do on this bill, for the report to say truthfully.
+  const sumChecked = bill.newChargesCents !== null;
+  const dated = notes.filter((n) => n.kind === "promo_end" || n.kind === "contract_end");
+  const uncounted = new Set(services.filter((s) => !isCounted(s)).map((s) => s.position));
+  const summary = {
+    status,
+    reason: bill.statusReason,
+    checkLevel: bill.checkLevel as CheckLevel,
+    sumChecked,
+    complete: sumChecked && bill.checkLevel === "text_checked",
+    hasEarlier: earlier > 0,
+    hasFeeList: bill.vendorKey !== null && bill.vendorKey in VENDOR_FEES,
+    hasContractSentence: notes.some((n) => n.kind === "contract_end" && n.onDate !== null),
+    unusedDates: dated.filter((n) => n.onDate === null).length,
+    hasServiceLinks: lines.some(
+      (l) => l.servicePosition !== null && uncounted.has(l.servicePosition),
+    ),
+  };
+  // A fee under a "fees" heading that the provider's list does not name: counted, never called a fee.
+  const unplaced = unplacedFeeCount({
+    lines: lines.map((l) => ({
+      ...l,
+      chargeClass: l.chargeClass as RuleLine["chargeClass"],
+    })) as unknown as RuleLine[],
+  });
   return {
     id: bill.id,
     title: known ?? bill.vendorNameOnBill ?? bill.fileName,
@@ -271,17 +302,7 @@ export async function loadBillView(
     accountLast4: bill.accountLast4,
     totalDueCents: bill.totalDueCents,
     handleClicked: bill.handleClickedAt !== null,
-    report: buildReport(
-      {
-        status,
-        reason: bill.statusReason,
-        checkLevel: bill.checkLevel as CheckLevel,
-        sumChecked: bill.newChargesCents !== null,
-        hasEarlier: earlier > 0,
-        hasContractDate,
-      },
-      { findings: asFindings, hidden: 0 },
-    ),
+    report: buildReport(summary, { findings: asFindings, hidden: unplaced }),
     items: findings.map((f, i) => ({
       ...reportItem(asFindings[i]),
       id: f.id,
