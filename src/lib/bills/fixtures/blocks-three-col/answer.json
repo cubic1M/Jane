@@ -40,7 +40,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Monthly charges Nov 18 - Dec 17",
       "description": "Internet 50 Promotional Offer",
       "quote": "1. Internet 50 Promotional Offer Nov 18 - Dec 17 $64.99",
       "amount": "64.99",
@@ -51,7 +51,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Monthly charges Nov 18 - Dec 17",
       "description": "Static IP 8",
       "quote": "2. Static IP 8 Nov 18 - Dec 17 $25.00",
       "amount": "25.00",
@@ -62,7 +62,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Monthly charges Nov 18 - Dec 17",
       "description": "Discount for Internet bundle",
       "quote": "3. Discount for Internet bundle Nov 18 - Dec 17 ($10.00)",
       "amount": "-10.00",
@@ -73,7 +73,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Surcharges and fees",
       "description": "Administrative fee",
       "quote": "4. Administrative fee $4.50",
       "amount": "4.50",
@@ -84,7 +84,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Surcharges and fees",
       "description": "Regulatory cost recovery charge",
       "quote": "5. Regulatory cost recovery charge $2.35",
       "amount": "2.35",
@@ -95,7 +95,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Government taxes and fees",
       "description": "State 911 service fee",
       "quote": "6. State 911 service fee $0.75",
       "amount": "0.75",
@@ -106,7 +106,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Government taxes and fees",
       "description": "State sales tax",
       "quote": "7. State sales tax $5.22",
       "amount": "5.22",
@@ -117,7 +117,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Government taxes and fees",
       "description": "Total for Internet",
       "quote": "Total for Internet $92.81",
       "amount": "92.81",
@@ -128,7 +128,7 @@
     },
     {
       "page": 2,
-      "section_heading": "Equipment",
+      "section_heading": "Activity since last bill: Oct 18 - Nov 17",
       "description": "Late payment charge",
       "quote": "8. Late payment charge Oct 18 - Nov 17 $9.99",
       "amount": "9.99",
@@ -150,7 +150,7 @@
     },
     {
       "page": 3,
-      "section_heading": "Important information",
+      "section_heading": "Monthly charges Nov 18 - Dec 17",
       "description": "Phone Unlimited North America",
       "quote": "10. Phone Unlimited North America Nov 18 - Dec 17 $39.00",
       "amount": "39.00",
@@ -161,7 +161,7 @@
     },
     {
       "page": 3,
-      "section_heading": "Important information",
+      "section_heading": "Monthly charges Nov 18 - Dec 17",
       "description": "Phone Unlimited North America",
       "quote": "11. Phone Unlimited North America Nov 18 - Dec 17 $39.00",
       "amount": "39.00",
@@ -172,7 +172,7 @@
     },
     {
       "page": 3,
-      "section_heading": "Important information",
+      "section_heading": "Surcharges and fees",
       "description": "Federal universal service charge",
       "quote": "12. Federal universal service charge $5.90",
       "amount": "5.90",
@@ -183,7 +183,7 @@
     },
     {
       "page": 3,
-      "section_heading": "Important information",
+      "section_heading": "Government taxes and fees",
       "description": "City sales tax",
       "quote": "13. City sales tax $3.14",
       "amount": "3.14",
@@ -194,7 +194,7 @@
     },
     {
       "page": 3,
-      "section_heading": "Important information",
+      "section_heading": "Government taxes and fees",
       "description": "Total for Phone",
       "quote": "Total for Phone $87.04",
       "amount": "87.04",
@@ -236,7 +236,7 @@
       "quote": "Your bundle discount ends Jan 31, 2027.",
       "kind": "promo_end",
       "date": "2027-01-31",
-      "line_index": 1
+      "line_index": 4
     }
   ]
 }

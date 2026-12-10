@@ -18,7 +18,7 @@
   "lines": [
     {
       "page": 1,
-      "section_heading": "Taxes and fees",
+      "section_heading": "Service offering",
       "description": "Business Phone Service Enterprise, 36 month",
       "quote": "Business Phone Service Enterprise, 36 month 1 $15.95 $15.95",
       "amount": "15.95",
@@ -29,7 +29,7 @@
     },
     {
       "page": 1,
-      "section_heading": "Taxes and fees",
+      "section_heading": "Service offering",
       "description": "Additional users",
       "quote": "Additional users 10 $15.95 $159.50",
       "amount": "159.50",
@@ -40,7 +40,7 @@
     },
     {
       "page": 1,
-      "section_heading": "Taxes and fees",
+      "section_heading": "Recurring add-ons",
       "description": "Auto attendant",
       "quote": "Auto attendant 1 $10.00 $10.00",
       "amount": "10.00",
@@ -51,7 +51,7 @@
     },
     {
       "page": 1,
-      "section_heading": "Taxes and fees",
+      "section_heading": "Recurring add-ons",
       "description": "Call recording",
       "quote": "Call recording 2 $10.00 $20.00",
       "amount": "20.00",
