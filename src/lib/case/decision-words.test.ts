@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVERY_DECISION } from "./__fixtures__/every-decision";
+import { readPlain, readQuestion, type ReadingFacts } from "./choices";
 import { DECISIONS, FACTS, RULES, shownDecision } from "./decision-words";
 import type { Decision } from "./decisions";
 
@@ -87,6 +88,37 @@ describe("a decision in plain words", () => {
       failed: [],
     });
   });
+
+  const byAi: ReadingFacts = { source: "llm", ai: null };
+  const byWords: ReadingFacts = { source: "rules", rulesBecause: "ai_off", ai: null };
+  const question = {
+    asked: "facts" as const,
+    factsAsked: ["card_last4"],
+    knowsThem: true,
+    answersSoFar: 0,
+    answerLimit: 2,
+  };
+  const who = (d: Decision) => shownDecision(row(d)).by;
+
+  it.each(["answer", "ask", "never_share"] as const)(
+    "doesn't credit the reader with what followed a question: %s",
+    (next) => {
+      expect(who(readQuestion(byAi, next, question))).toBe(
+        "The AI read the reply, Jane's rules chose what follows",
+      );
+      expect(who(readQuestion(byWords, next, question))).toBe(
+        "Jane's word rules read the reply, Jane's rules chose what follows",
+      );
+    },
+  );
+
+  it.each(["done", "refused", "needs_person", "unclear"] as const)(
+    "names the reader alone where the reading is the whole decision: %s",
+    (outcome) => {
+      expect(who(readPlain(byAi, outcome))).toBe("The AI");
+      expect(who(readPlain(byWords, outcome))).toBe("Jane's word rules");
+    },
+  );
 
   it("says when part of a record couldn't be kept", () => {
     const trimmed = { ...EVERY_DECISION[0]!, why: ["approved_in_app", "record_trimmed"] };

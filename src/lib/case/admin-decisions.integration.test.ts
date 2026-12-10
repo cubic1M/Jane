@@ -115,7 +115,7 @@ describe.runIf(url)("the team's view of a case's decisions", { timeout: 60_000 }
       setOff: ["The person is told"],
       reason: "The company did it, so it's done",
     });
-    expect(entries.at(-1)!.decision!.by).toBe("Jane's rules");
+    expect(entries.at(-1)!.decision!.by).toBe("Jane's word rules");
     // No code shows through: every one the engine wrote had words.
     expect(JSON.stringify(entries.map((e) => e.decision))).not.toMatch(/[a-z]_[a-z]/);
   });

@@ -325,6 +325,19 @@ const WHO: Record<Decider, string> = {
   team: "The team",
 };
 
+// What a reading can lead to when the reply asked a question.
+const AFTER_A_QUESTION: readonly string[] = ["answer", "ask", "never_share"];
+
+// Who decided, with no more credit than is due: on a reply that asked a question, whoever read it
+// only read it, and Jane's rules chose between answering, asking the person and sharing nothing.
+function whoDecided({ point, chosen, decidedBy }: DecisionRow): string {
+  if (point !== "reading") return word(WHO, decidedBy);
+  const reader = decidedBy === "ai" ? "The AI" : "Jane's word rules";
+  return AFTER_A_QUESTION.includes(chosen)
+    ? `${reader} read the reply, Jane's rules chose what follows`
+    : reader;
+}
+
 const CHECKS_PASSED: Record<string, string> = {
   answered: "it answered",
   readable: "the answer could be read",
@@ -378,7 +391,7 @@ export function shownDecision(row: DecisionRow): ShownDecision {
   return {
     question: known?.question ?? spaced(row.point),
     chosen: option(row.chosen),
-    by: word(WHO, row.decidedBy),
+    by: whoDecided(row),
     why: list<string>(row.why).map((code) => word(RULES, code)),
     options: list<Option>(row.options).map((o) => ({
       words: option(o.code),
