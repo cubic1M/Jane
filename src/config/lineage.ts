@@ -212,6 +212,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   CaseEvent: "record",
   // An action's ordered attempts.
   CaseStep: cascade,
+  // What was chosen on an action, at the time. Never changed or removed.
+  CaseDecision: "record",
   AutopilotAct: "record",
   AutoInvestRun: "record",
   ControllerRun: "record",
