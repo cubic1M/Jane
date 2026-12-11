@@ -9,5 +9,41 @@
     "costCents": 0,
     "firstWordsMs": 15,
     "failed": []
+  },
+  {
+    "date": "2026-12-11",
+    "mode": "real_path",
+    "promptVersion": "chat-v36",
+    "score": 100,
+    "graded": 1460,
+    "skipped": 0,
+    "costCents": 0,
+    "firstWordsMs": null,
+    "failedCount": 0,
+    "failed": []
+  },
+  {
+    "date": "2026-12-11",
+    "mode": "rules_only",
+    "promptVersion": "chat-v36",
+    "score": 100,
+    "graded": 345,
+    "skipped": 26,
+    "costCents": 0,
+    "firstWordsMs": 195,
+    "metrics": {
+      "understoodPct": 100,
+      "figuresPct": 98,
+      "followUpsPct": 100,
+      "counts": {
+        "questions": 345,
+        "withFigures": 50,
+        "followUps": 14
+      },
+      "firstWordsMs": 195,
+      "fullAnswerMs": 195
+    },
+    "failedCount": 0,
+    "failed": []
   }
 ]
