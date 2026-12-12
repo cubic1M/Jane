@@ -103,12 +103,13 @@ export function acceptMessage(f: JaneFacts, offer: Offer): Written {
 
 // The account number's last four digits and the service address, as the bill prints them.
 export function accountMessage(f: JaneFacts): Written {
-  return {
-    subject: "Re: the account",
-    body:
-      `Hello,\n\nThe account number ends in ${f.accountLast4 ?? "(not printed on the bill)"}` +
-      `${f.serviceAddress ? ` and the service address is ${f.serviceAddress}` : ""}.${sign(f)}`,
-  };
+  const number = f.accountLast4
+    ? `The account number ends in ${f.accountLast4}.`
+    : "The bill doesn't print the account number, so I can't give it.";
+  const address = f.serviceAddress
+    ? `The service address is ${f.serviceAddress}.`
+    : "The bill doesn't print a service address, so I can't give one.";
+  return { subject: "Re: the account", body: `Hello,\n\n${number} ${address}${sign(f)}` };
 }
 
 // Asked whether it is a person or a machine, Jane says what it is.

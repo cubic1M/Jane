@@ -5,6 +5,13 @@
 // the owner with what was tried.
 export const MAX_ROUNDS = 5;
 
+// A price Jane takes on its own must hold this many months, or have no stated end. A shorter one is
+// the owner's to say yes to: it is not the same as a lower price.
+export const MIN_LIMITED_PRICE_MONTHS = 12;
+
+// How many of a vendor's questions Jane answers on its own before the owner has the case.
+export const PRACTICE_MAX_ANSWERS = 3;
+
 // What an owner may set before a case starts.
 export const LIMITS = {
   // The highest monthly price a limit can be (a business phone or internet bill).
@@ -30,7 +37,3 @@ export const NEXT_BILL_AFTER_DAYS = 30;
 // A text call's first line. Jane says what it is before anything else.
 export const CALL_DISCLOSURE =
   "an AI calling on behalf of the business, with the owner's permission";
-
-// The desk will not give more than this off a month, in total (one desk's own rule, but also the
-// most a practice vendor ever gives).
-export const DESK_MAX_OFF_CENTS = 3000;

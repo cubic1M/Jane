@@ -4,7 +4,7 @@ import { dryRun } from "../dry-run";
 import type { Limits } from "../limits";
 import { CURRENT, DESK_CTX, FACTS, SNAPSHOT } from "../rule-fixtures";
 import { DESK_IDS, DESKS } from "./desks";
-import { replyHours } from "./desk";
+import { replyHours } from "../timing";
 
 const play = (
   id: keyof typeof DESKS,
@@ -78,6 +78,12 @@ describe("the desks, each played whole", () => {
     expect(run.accepted).toBeNull();
     expect(run.score.handedOver).toBe(true);
     expect(run.score.savingPercent).toBeNull();
+  });
+
+  it("Harbor repeating itself is not pushed again: the owner has it after the second reply", () => {
+    const run = play("harbor", { targetCents: 7000, acceptCents: 8000 });
+    expect(run.nexts).toEqual(["push_back", "ask_owner"]);
+    expect(run.said.filter((s) => s.includes("Can you do better")).length).toBe(1);
   });
 
   it("Cornerstone asks if it is a person, is told, and insists on the account holder", () => {

@@ -22,7 +22,4 @@ export const DESKS: Record<DeskId, DeskSheet> = {
   northgate: numbered(northgate),
 };
 
-export const DESK_IDS = Object.keys(DESKS) as DeskId[];
-
-export const isDeskId = (value: unknown): value is DeskId =>
-  typeof value === "string" && Object.hasOwn(DESKS, value);
+export { DESK_IDS, isDeskId } from "../desk-ids";
