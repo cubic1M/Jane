@@ -233,6 +233,11 @@ export default async function BillPage({
             Practice a negotiation
           </Link>
         )}
+        {view.status === "read" && view.accountLast4 && (
+          <Link href={`/business/letters/new?bill=${view.id}`} className={BUTTON}>
+            Sign a permission letter
+          </Link>
+        )}
         {report.state === "failed" && view.canRetry && (
           <form action={retry}>
             <button type="submit" className={BUTTON}>
