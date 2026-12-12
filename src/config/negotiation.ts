@@ -24,8 +24,8 @@ export const LIMITS = {
 export const PRACTICE_MAX_LIVE_PER_OWNER = 5;
 
 // A start, and a play action, per person per window (src/config/rate-limits.ts holds the table).
-export const PRACTICE_START_LIMIT = { max: 10, windowSeconds: 3600 };
-export const PRACTICE_PLAY_LIMIT = { max: 120, windowSeconds: 3600 };
+export const PRACTICE_START_LIMIT = { limit: 10, windowSeconds: 60 * 60 };
+export const PRACTICE_PLAY_LIMIT = { limit: 200, windowSeconds: 60 * 60 };
 
 // How long the practice vendor takes to answer an email, in hours (a call is answered at once). The
 // exact hour is worked out from the case, so a run replays the same.

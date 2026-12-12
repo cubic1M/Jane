@@ -29,6 +29,17 @@ type Deps = {
 const HOW: ReadingFacts = { source: "rules", rulesBecause: "sample_person", ai: null };
 const ANSWER_LIMIT = PRACTICE_MAX_ANSWERS;
 
+// The kind of reply in words, for the team's page (the column holds a sentence, never the vendor's).
+const SUMMARY: Record<Reading["kind"], string> = {
+  offer: "an offer",
+  refusal: "a no, with no offer",
+  asks_account: "asks for the account number and address",
+  asks_secret: "asks for something Jane never shares",
+  asks_identity: "asks whether Jane is a person",
+  holder_only: "will only talk to the account holder",
+  unclear: "couldn't be placed",
+};
+
 export const channelOf = (subject: string): CaseChannel =>
   /^(Re: )?Call\b/i.test(subject) ? "voice" : "email";
 
@@ -46,7 +57,7 @@ export async function practiceReply(
   const reading: Reading = read(mail.body, { currentCents: facts.jane.currentCents });
   await scopedFor(userId, client).agentMessages.updateMany({
     where: { id: messageId },
-    data: { outcome: reading.kind, summary: `read as ${reading.kind}` },
+    data: { outcome: reading.kind, summary: SUMMARY[reading.kind] },
   });
   const options = { client, now, notify };
   const once = { dedupeKey: readKey(arrival) };

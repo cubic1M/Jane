@@ -47,3 +47,13 @@ export function checkLimits(input: {
   }
   return { ok: true, limits: { targetCents: target, acceptCents: accept } };
 }
+
+// A price typed as dollars ("85", "85.5", "$1,085.00") in whole cents; null when it is not one.
+export function parseDollars(raw: unknown): number | null {
+  if (typeof raw !== "string") return null;
+  const m = /^\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.(\d{1,2}))?\s*$/.exec(raw);
+  if (!m) return null;
+  const dollars = Number(m[1]!.replaceAll(",", ""));
+  const cents = Number((m[2] ?? "").padEnd(2, "0") || "0");
+  return dollars * 100 + cents;
+}

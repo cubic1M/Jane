@@ -1,3 +1,4 @@
+import { PRACTICE_PLAY_LIMIT, PRACTICE_START_LIMIT } from "./negotiation";
 import { RETENTION_PERIODS } from "./retention";
 import {
   STATEMENT_TRIAL_CHAT_ANSWERS,
@@ -84,6 +85,10 @@ export const RATE_LIMITS = {
   documents: { limit: 20, windowSeconds: 60 * 60 },
   // Uploading business bills (each is read by Claude), per user.
   businessBills: { limit: 20, windowSeconds: 60 * 60 },
+  // Starting a practice negotiation, and playing one a step at a time, per user. Each start makes a
+  // practice person and copies a bill.
+  practiceStart: PRACTICE_START_LIMIT,
+  practicePlay: PRACTICE_PLAY_LIMIT,
   // Tax-time pack CSV downloads, per user (spec step 72).
   taxPack: { limit: 30, windowSeconds: 60 * 60 },
   auditPack: { limit: 30, windowSeconds: 60 * 60 },
