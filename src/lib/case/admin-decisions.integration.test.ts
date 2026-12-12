@@ -14,6 +14,18 @@ vi.mock("@/lib/agent/mail", async (original) => ({
   mailMode: () => "simulated",
 }));
 
+// A record the page can't read as one: stood in for by a point that makes showing it fail.
+vi.mock("./decision-words", async (original) => {
+  const real = await original<typeof import("./decision-words")>();
+  return {
+    ...real,
+    shownDecision: (row: Parameters<typeof real.shownDecision>[0]) => {
+      if (row.point === "unreadable") throw new Error("no way to read this");
+      return real.shownDecision(row);
+    },
+  };
+});
+
 import { findingOfType } from "@/lib/__fixtures__/findings";
 import { readReplyByRules } from "@/lib/agent/read-reply";
 import { agentStep, handleReply } from "@/lib/agent/run";
@@ -118,6 +130,80 @@ describe.runIf(url)("the team's view of a case's decisions", { timeout: 60_000 }
     expect(entries.at(-1)!.decision!.by).toBe("Jane's word rules");
     // No code shows through: every one the engine wrote had words.
     expect(JSON.stringify(entries.map((e) => e.decision))).not.toMatch(/[a-z]_[a-z]/);
+  });
+
+  // A case the engine has worked, with the number of the next record.
+  async function worked() {
+    const { userId, actionId } = await approved();
+    await agentStep(userId, actionId, { client, notify });
+    const next = (await client.caseDecision.count({ where: { actionId } })) + 1;
+    const events = await client.caseEvent.findMany({
+      where: { actionId },
+      orderBy: { seq: "asc" },
+    });
+    return { userId, actionId, next, events };
+  }
+
+  const odd = (userId: string, actionId: string, seq: number, over: Record<string, unknown>) =>
+    client.caseDecision.create({
+      data: {
+        userId,
+        actionId,
+        seq,
+        point: "next_step",
+        options: [],
+        chosen: "email",
+        decidedBy: "code",
+        ...over,
+      } as Prisma.CaseDecisionUncheckedCreateInput,
+    });
+
+  it("shows a record of an odd shape, and the rest of the timeline as usual", async () => {
+    const { userId, actionId, next, events } = await worked();
+    const last = events.at(-1)!;
+    const before = (await caseTimeline(ADMIN, actionId, { client })).entries;
+    await odd(userId, actionId, next, {
+      eventSeq: last.seq,
+      options: [null, 5, { code: 7 }, { code: "email", open: "yes" }],
+      facts: { note: { deep: [1] }, limit: [{}] },
+      why: [null, 4],
+      ai: { ms: "slow", model: 5 },
+    });
+    const { entries } = await caseTimeline(ADMIN, actionId, { client });
+    expect(entries.map((e) => e.words)).toEqual(before.map((e) => e.words));
+    expect(entries.slice(0, -1)).toEqual(before.slice(0, -1));
+    expect(entries.at(-1)).toMatchObject({ unshown: false });
+    expect(entries.at(-1)!.decision!.options.map((o) => o.words)).toEqual(["Email the company"]);
+  });
+
+  it("gives a record it can't read one line and leaves the rest alone", async () => {
+    const { userId, actionId, next, events } = await worked();
+    await odd(userId, actionId, next, { point: "unreadable", eventSeq: events.at(-1)!.seq });
+    await odd(userId, actionId, next + 1, { point: "unreadable", eventSeq: null });
+    const { entries } = await caseTimeline(ADMIN, actionId, { client });
+    const unreadable = entries.filter((e) => e.unshown);
+    expect(unreadable.map((e) => [e.seq === null, e.words, e.decision])).toEqual([
+      [false, expect.any(String), null],
+      [true, "A decision was made", null],
+    ]);
+    // Every other row has its decision, as before.
+    expect(entries.filter((e) => !e.unshown && e.seq !== null).every((e) => e.decision)).toBe(true);
+  });
+
+  it("places a choice no event came of by the records' order, not by two clocks", async () => {
+    const { userId, actionId, next, events } = await worked();
+    // Written, by a runner whose clock was far behind, after the second event's record.
+    await odd(userId, actionId, next, {
+      point: "still_wanted",
+      options: [{ code: "skip", open: true, blockedBy: null }],
+      chosen: "skip",
+      eventSeq: null,
+      createdAt: new Date("2000-01-01T00:00:00Z"),
+    });
+    const { entries } = await caseTimeline(ADMIN, actionId, { client });
+    const at = entries.findIndex((e) => e.seq === null);
+    // After the event of the last record before it: the last event.
+    expect(at).toBe(events.length);
   });
 
   it("works out the steps of a case from before records, and says none was kept", async () => {

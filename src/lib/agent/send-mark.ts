@@ -112,7 +112,7 @@ export async function markBeforeSending(
     client,
   );
   if (moved) return { to: "send", n };
-  await noted(sendMark("skip", facts));
+  await noted(sendMark("skip", facts, { sameKeyStillGood }));
   return { to: "skip" };
 }
 

@@ -52,7 +52,7 @@ export async function checkResults(
         data: { savingMissedAt: now },
         decision: savingChecked("not_seen", {
           cents: 0,
-          before: "done",
+          before: "none",
           graceDays: WORKED_GRACE_DAYS,
         }),
       },
@@ -92,7 +92,7 @@ export async function checkResults(
         },
         decision: savingChecked(to, {
           cents: r?.cents ?? 0,
-          before: before ?? "done",
+          before: before ?? "none",
           graceDays: WORKED_GRACE_DAYS,
         }),
       },

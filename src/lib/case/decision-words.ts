@@ -1,6 +1,6 @@
 import { TEAM_STATUS_LABELS } from "@/lib/action-status";
 import { formatCents } from "@/lib/money";
-import type { AiPart, Decider, Fact, Option } from "./decisions";
+import type { AiPart, Decider, Fact } from "./decisions";
 import type { CaseState } from "./events";
 import type { Effect, Reason } from "./transition";
 import { HANDED, KEPT } from "./words";
@@ -9,8 +9,17 @@ import { HANDED, KEPT } from "./words";
 // records hold codes only; every code the engine writes has its words here
 // (decision-words.test.ts), and one written by newer code is shown as itself, spaced out.
 
+// A record is read back from the database, so nothing about it is taken for granted: a code that
+// isn't text is shown as text, and a name that is also a built-in one ("constructor") isn't a word.
 const spaced = (code: string) => code.replaceAll("_", " ");
-const word = (words: Record<string, string>, code: string) => words[code] ?? spaced(code);
+const asText = (value: unknown, fallback = ""): string =>
+  typeof value === "string" ? value : typeof value === "number" ? String(value) : fallback;
+const word = (words: Record<string, string>, code: unknown) => {
+  const text = asText(code);
+  return Object.hasOwn(words, text) ? words[text]! : spaced(text);
+};
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 // What was being decided, and what each option was.
 export const DECISIONS: Record<string, { question: string; options: Record<string, string> }> = {
@@ -140,7 +149,9 @@ export const RULES: Record<string, string> = {
   ...HANDED,
   ...KEPT,
   approved_outside_app: "the yes came from outside the app",
-  approved_in_app: "the yes was given in the app",
+  approved_by_a_rule: "a standing rule gave the yes",
+  this_source_is_held: "a yes from this source is held back",
+  no_hold_for_this_source: "a yes from this source isn't held back",
   time_to_take_it_back: "the person gets time to take the yes back",
   no_switch_chosen: "the person didn't choose a switch",
   not_a_phone_request: "this kind of request isn't done by phone",
@@ -150,7 +161,8 @@ export const RULES: Record<string, string> = {
   cancels_only_from_own_account: "they only cancel from the person's own account",
   partner_can_bind_it: "an insurance partner can bind it",
   call_script_passed: "the call script passed the checks",
-  they_take_requests_by_email: "they take this request by email",
+  does_not_apply: "it doesn't apply to this request",
+  not_weighed_yet: "the rules stopped before they got to this one",
   jane_can_do_it: "Jane can do it itself",
   message_passed_checks: "the message passed the checks",
   follow_ups_spent: "every follow-up has been sent",
@@ -212,7 +224,9 @@ export const RULES: Record<string, string> = {
   not_in_transactions: "it isn't in the transactions",
   it_never_showed: "it never showed",
   no_longer_in_transactions: "it stopped showing",
-  it_showed_before: "it showed before",
+  marked_as_not_showing: "it was marked as not showing",
+  not_marked_as_not_showing: "it was never marked as not showing",
+  price_missing_or_not_lower: "there's no lower price to go on",
   team_chose_it: "the team chose it",
   already_that: "it already had it",
   record_trimmed: "part of this record couldn't be kept",
@@ -277,6 +291,7 @@ const place = (key: string) => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER
 // Values that are codes and read better in other words.
 const VALUES: Record<string, string> = {
   needs_info: "a question",
+  none: "nothing recorded",
   card: "the card",
   plan: "Jane's plan",
   rule: "a standing rule",
@@ -304,16 +319,20 @@ const VALUES: Record<string, string> = {
   under_hourly_limit: "under the hourly limit",
 };
 
-export function factValue(key: string, value: Fact): string {
-  if (value === null) return "none";
+export function factValue(key: string, value: Fact | unknown): string {
+  if (value === null || value === undefined) return "none";
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "number") {
-    if (/cents$/i.test(key)) return formatCents(value);
+    if (!Number.isFinite(value)) return "not a figure";
+    if (/cents$/i.test(key)) return formatCents(Math.round(value));
     return key.endsWith("Percent") ? `${value}%` : String(value);
   }
   if (Array.isArray(value)) {
-    return value.length ? value.map((v) => word(VALUES, v)).join(", ") : "none";
+    return value.length
+      ? value.map((v) => (isRecord(v) || Array.isArray(v) ? "?" : word(VALUES, v))).join(", ")
+      : "none";
   }
+  if (typeof value !== "string") return "can't be shown";
   if (key === "from") return word(TEAM_STATUS_LABELS, value);
   return word(VALUES, value);
 }
@@ -330,10 +349,11 @@ const AFTER_A_QUESTION: readonly string[] = ["answer", "ask", "never_share"];
 
 // Who decided, with no more credit than is due: on a reply that asked a question, whoever read it
 // only read it, and Jane's rules chose between answering, asking the person and sharing nothing.
-function whoDecided({ point, chosen, decidedBy }: DecisionRow): string {
+function whoDecided({ point, chosen, decidedBy, why }: DecisionRow): string {
   if (point !== "reading") return word(WHO, decidedBy);
-  const reader = decidedBy === "ai" ? "The AI" : "Jane's word rules";
-  return AFTER_A_QUESTION.includes(chosen)
+  // Who read it is in the reasons: what is stored as the decider is the rules' for what follows.
+  const reader = list<unknown>(why).includes("read_by_ai") ? "The AI" : "Jane's word rules";
+  return AFTER_A_QUESTION.includes(asText(chosen))
     ? `${reader} read the reply, Jane's rules chose what follows`
     : reader;
 }
@@ -384,34 +404,45 @@ export type DecisionRow = {
 
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
 
+const figure = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+// Whatever is stored, never throws on its shape: what can't be read is left out or named. (A record
+// that still can't be shown is the page's to say so: src/lib/case/admin-view.ts.)
 export function shownDecision(row: DecisionRow): ShownDecision {
-  const known = DECISIONS[row.point];
-  const option = (code: string) => word(known?.options ?? {}, code);
-  const ai = row.ai as AiPart | null;
+  const known = Object.hasOwn(DECISIONS, asText(row.point)) ? DECISIONS[row.point] : undefined;
+  const option = (code: unknown) => word(known?.options ?? {}, code);
+  const ai = isRecord(row.ai) ? (row.ai as Partial<Record<keyof AiPart, unknown>>) : null;
   return {
-    question: known?.question ?? spaced(row.point),
+    question: known?.question ?? spaced(asText(row.point)),
     chosen: option(row.chosen),
     by: whoDecided(row),
-    why: list<string>(row.why).map((code) => word(RULES, code)),
-    options: list<Option>(row.options).map((o) => ({
-      words: option(o.code),
-      chosen: o.code === row.chosen,
-      ruledOutBy: o.open ? null : word(RULES, o.blockedBy ?? ""),
-    })),
-    facts: Object.entries((row.facts ?? {}) as Record<string, Fact>)
+    why: list<unknown>(row.why).map((code) => word(RULES, code)),
+    options: list<unknown>(row.options).flatMap((o) =>
+      isRecord(o) && typeof o.code === "string"
+        ? [
+            {
+              words: option(o.code),
+              chosen: o.code === row.chosen,
+              ruledOutBy: o.open === true ? null : word(RULES, o.blockedBy),
+            },
+          ]
+        : [],
+    ),
+    facts: Object.entries(isRecord(row.facts) ? row.facts : {})
       .sort(([a], [b]) => place(a) - place(b))
       .map(([key, value]) => ({ label: word(FACTS, key), value: factValue(key, value) })),
     ai: ai
       ? {
-          model: ai.model,
-          took: `${(ai.ms / 1000).toFixed(1)} seconds`,
+          model: asText(ai.model, "unknown model"),
+          took: figure(ai.ms) ? `${(ai.ms / 1000).toFixed(1)} seconds` : "unknown",
           tokens:
-            ai.inputTokens === null || ai.outputTokens === null
-              ? null
-              : `${ai.inputTokens} in, ${ai.outputTokens} out`,
-          used: ai.used ? "Its answer was used" : "Its answer wasn't used: a rule decided",
-          passed: list<string>(ai.passed).map((c) => word(CHECKS_PASSED, c)),
-          failed: list<string>(ai.failed).map((c) => word(CHECKS_FAILED, c)),
+            figure(ai.inputTokens) && figure(ai.outputTokens)
+              ? `${ai.inputTokens} in, ${ai.outputTokens} out`
+              : null,
+          used: ai.used === true ? "Its answer was used" : "Its answer wasn't used: a rule decided",
+          passed: list<unknown>(ai.passed).map((c) => word(CHECKS_PASSED, c)),
+          failed: list<unknown>(ai.failed).map((c) => word(CHECKS_FAILED, c)),
         }
       : null,
   };

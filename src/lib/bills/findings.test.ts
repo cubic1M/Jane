@@ -236,8 +236,14 @@ describe("price_rose", () => {
     ] as const;
   };
 
+  // This bill, and the bill before it: about a month apart.
+  const now = (lines: ReturnType<typeof line>[], over = {}) =>
+    bill({ billDate: "2026-11-12", lines, ...over });
+  const before = (lines: ReturnType<typeof line>[], over = {}) =>
+    bill({ billDate: "2026-10-12", lines, ...over });
+
   it("needs a bill before", () => {
-    expect(priceRose(bill({ lines: [mk(5000)] }), undefined)).toEqual([]);
+    expect(priceRose(now([mk(5000)]), undefined)).toEqual([]);
   });
 
   it("is a rise of at least $1 and at least 2%", () => {
@@ -267,27 +273,27 @@ describe("price_rose", () => {
   });
 
   it("does not match a changed label, and does not guess between two like lines", () => {
-    const now = bill({ lines: [mk(6000)] });
+    const current = now([mk(6000)]);
     expect(
-      priceRose(now, bill({ lines: [mk(5000, { description: "Business Internet 500" })] })),
-    ).toEqual([]);
-    expect(priceRose(now, bill({ lines: [mk(5000), mk(5000)] }))).toEqual([]);
-    expect(priceRose(bill({ lines: [mk(6000), mk(6000)] }), bill({ lines: [mk(5000)] }))).toEqual(
-      [],
-    );
+      priceRose(current, before([mk(5000, { description: "Business Internet 500" })])),
+    ).toHaveLength(0);
+    expect(priceRose(current, before([mk(5000)]))).toHaveLength(1);
+    expect(priceRose(current, before([mk(5000), mk(5000)]))).toEqual([]);
+    expect(priceRose(now([mk(6000), mk(6000)]), before([mk(5000)]))).toEqual([]);
   });
 
   it("does not compare a part month with a whole one", () => {
     const part = mk(2000, { periodStart: "2026-10-20", periodEnd: "2026-11-11" });
     const whole = mk(5000, { periodStart: "2026-11-12", periodEnd: "2026-12-11" });
-    expect(priceRose(bill({ lines: [whole] }), bill({ lines: [part] }))).toEqual([]);
+    expect(priceRose(now([whole]), before([part]))).toEqual([]);
+    expect(priceRose(now([part]), before([whole]))).toEqual([]);
   });
 
   it("only looks at recurring and equipment charges", () => {
     const one = (c: number) => mk(c, { chargeClass: "one_time" });
-    expect(priceRose(bill({ lines: [one(9000)] }), bill({ lines: [one(5000)] }))).toEqual([]);
+    expect(priceRose(now([one(9000)]), before([one(5000)]))).toEqual([]);
     const rent = (c: number) => mk(c, { chargeClass: "equipment" });
-    expect(priceRose(bill({ lines: [rent(1600)] }), bill({ lines: [rent(1400)] }))).toHaveLength(1);
+    expect(priceRose(now([rent(1600)]), before([rent(1400)]))).toHaveLength(1);
   });
 });
 
@@ -487,15 +493,14 @@ describe("a bill's findings", () => {
   it("makes none from a reading that was not fully checked", () => {
     for (const status of ["needs_review", "failed", "uploaded", "reading"] as const) {
       const b = bill({ status, lines: [line({ chargeClass: "late_fee", amountCents: 999 })] });
-      expect(findingsFor(b, undefined, TODAY)).toEqual({ findings: [], hidden: 0 });
+      expect(findingsFor(b, undefined, TODAY)).toMatchObject({ findings: [], hidden: 0 });
     }
   });
 
   it("says nothing for a clean bill", () => {
-    expect(findingsFor(bill({ lines: [line({ amountCents: 8999 })] }), undefined, TODAY)).toEqual({
-      findings: [],
-      hidden: 0,
-    });
+    expect(
+      findingsFor(bill({ lines: [line({ amountCents: 8999 })] }), undefined, TODAY),
+    ).toMatchObject({ findings: [], hidden: 0 });
   });
 });
 
