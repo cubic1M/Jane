@@ -103,6 +103,9 @@ export function dryRun(args: {
       evidenceAvailable: hasEvidence(facts),
     });
     nexts.push(verdict.next);
+    // What the vendor said, for the reply after a push-back.
+    progress.lastOffer =
+      verdict.next === "push_back" && reading.kind === "offer" ? reading.offer : null;
     const offer = reading.kind === "offer" ? reading.offer : null;
     switch (verdict.next) {
       case "accept":

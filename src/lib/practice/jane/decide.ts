@@ -1,7 +1,7 @@
-import { MAX_ROUNDS } from "@/config/negotiation";
+import { MAX_ROUNDS, MIN_LIMITED_PRICE_MONTHS } from "@/config/negotiation";
 import type { Option } from "@/lib/case/decisions";
 import type { Limits } from "../limits";
-import { tierOf, type Reading, type Tier } from "./offer";
+import { tierOf, type Offer, type Reading, type Tier } from "./offer";
 
 // What Jane does with a vendor's reply. Code decides, from the offer and the owner's two limits;
 // nothing here asks an AI. Pure.
@@ -28,6 +28,8 @@ export type Progress = {
   pushedBackNoContract: boolean;
   evidenceUsed: boolean;
   calls: number;
+  // The offer of the reply before this one, when Jane pushed back on it.
+  lastOffer?: Offer | null;
 };
 
 export type DecideContext = {
@@ -59,7 +61,10 @@ type Situation =
   | "tier_c_spent"
   | "tier_b_push"
   | "tier_b_ask"
+  | "tier_c_stuck"
   | "tier_a_accept"
+  | "tier_a_limited"
+  | "tier_a_stuck"
   | "tier_a_push"
   | "tier_a_ask";
 
@@ -128,6 +133,27 @@ const BLOCKS: Record<Situation, Record<Next, string | null>> = {
     call: "not_a_refusal",
     hand_off: "owner_decides",
   },
+  tier_c_stuck: {
+    accept: "less_or_different",
+    ask_owner: "less_or_different",
+    push_back: "vendor_not_moving",
+    call: "not_a_refusal",
+    hand_off: null,
+  },
+  tier_a_limited: {
+    accept: "price_ends_soon",
+    ask_owner: null,
+    push_back: "price_ends_soon",
+    call: "not_a_refusal",
+    hand_off: "owner_decides",
+  },
+  tier_a_stuck: {
+    accept: "above_accept_line",
+    ask_owner: null,
+    push_back: "vendor_not_moving",
+    call: "not_a_refusal",
+    hand_off: "owner_decides",
+  },
   tier_a_accept: {
     accept: null,
     ask_owner: "within_accept_line",
@@ -161,10 +187,30 @@ const CHOSEN: Record<Situation, { next: Next; angle: Angle | null; why: string[]
   tier_c_spent: { next: "hand_off", angle: null, why: ["less_or_different", "rounds_spent"] },
   tier_b_push: { next: "push_back", angle: "no_contract", why: ["new_contract", "push_back_once"] },
   tier_b_ask: { next: "ask_owner", angle: null, why: ["new_contract", "owner_decides"] },
+  tier_c_stuck: { next: "hand_off", angle: null, why: ["less_or_different", "vendor_not_moving"] },
+  tier_a_limited: { next: "ask_owner", angle: null, why: ["lower_price", "price_ends_soon"] },
+  tier_a_stuck: { next: "ask_owner", angle: null, why: ["above_accept_line", "vendor_not_moving"] },
   tier_a_accept: { next: "accept", angle: null, why: ["lower_price", "within_accept_line"] },
   tier_a_push: { next: "push_back", angle: "lower", why: ["above_accept_line", "rounds_left"] },
   tier_a_ask: { next: "ask_owner", angle: null, why: ["above_accept_line", "rounds_spent"] },
 };
+
+// The vendor won't move: it says this is its best or final, or it says again what it said before.
+function notMoving(offer: Offer, last: Offer | null | undefined): boolean {
+  if (offer.final) return true;
+  if (!last) return false;
+  const fees = (o: Offer) => o.feesRemoved.reduce((t, f) => t + f.cents, 0);
+  return (
+    offer.monthlyCents === last.monthlyCents &&
+    offer.months === last.months &&
+    offer.contractMonths === last.contractMonths &&
+    !offer.contractUnknown === !last.contractUnknown &&
+    offer.creditCents === last.creditCents &&
+    offer.serviceChange === last.serviceChange &&
+    offer.leaving === last.leaving &&
+    fees(offer) === fees(last)
+  );
+}
 
 function situationOf(reading: Reading, tier: Tier | null, ctx: DecideContext): Situation {
   const { progress, limits } = ctx;
@@ -179,12 +225,20 @@ function situationOf(reading: Reading, tier: Tier | null, ctx: DecideContext): S
     case "D":
       return "tier_d";
     case "C":
-      return roundsLeft ? "tier_c_push" : "tier_c_spent";
+      if (!roundsLeft) return "tier_c_spent";
+      return notMoving(reading.offer, progress.lastOffer) ? "tier_c_stuck" : "tier_c_push";
     case "B":
       return !progress.pushedBackNoContract && roundsLeft ? "tier_b_push" : "tier_b_ask";
     case "A":
-      if (reading.offer.monthlyCents <= limits.acceptCents) return "tier_a_accept";
-      return roundsLeft ? "tier_a_push" : "tier_a_ask";
+      if (reading.offer.monthlyCents <= limits.acceptCents) {
+        // A price that ends soon is not a lower price: the owner says yes to that.
+        const months = reading.offer.months;
+        return months !== null && months < MIN_LIMITED_PRICE_MONTHS
+          ? "tier_a_limited"
+          : "tier_a_accept";
+      }
+      if (!roundsLeft) return "tier_a_ask";
+      return notMoving(reading.offer, progress.lastOffer) ? "tier_a_stuck" : "tier_a_push";
   }
 }
 

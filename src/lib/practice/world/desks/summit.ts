@@ -1,9 +1,10 @@
-import { DESK_MAX_OFF_CENTS } from "@/config/negotiation";
 import { cues, say, type DeskContext, type DeskSheet } from "../desk";
 
 // Summit Telecom: says no first. When the expired promotion is cited it offers $20 off for 12 months
 // with a new 24-month contract (tier B); pushed for the price without the contract, $10 off with none
 // (tier A); the paper bill fee comes off on request; never more than $30 off in all.
+// Summit never gives more than this off a month in all: its own rule.
+const DESK_MAX_OFF_CENTS = 3000;
 const B_OFF = 2000;
 const A_OFF = 1000;
 
