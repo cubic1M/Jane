@@ -33,6 +33,12 @@ export default async function BusinessPage() {
         <UploadForm />
       </section>
 
+      <p className="text-base">
+        <Link href="/business/letters" className="font-medium underline underline-offset-4">
+          Permission letters
+        </Link>
+      </p>
+
       {practice.length > 0 && (
         <section aria-label="Practice cases" className="flex flex-col gap-3">
           <h2 className="text-xl font-semibold">Practice cases</h2>
