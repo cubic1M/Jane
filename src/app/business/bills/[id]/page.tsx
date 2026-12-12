@@ -144,10 +144,14 @@ function Read({ view }: { view: BillView }) {
   );
 }
 
-export default async function BillPage({ params }: PageProps<"/business/bills/[id]">) {
+export default async function BillPage({
+  params,
+  searchParams,
+}: PageProps<"/business/bills/[id]">) {
   requireBusiness();
   const user = await requireUser();
   const { id } = await params;
+  const { busy } = await searchParams;
   const view = await loadBillView(user.id, id);
   if (!view) notFound();
   const { report } = view;
@@ -170,6 +174,12 @@ export default async function BillPage({ params }: PageProps<"/business/bills/[i
           {view.totalDueCents !== null ? ` · ${dollars(view.totalDueCents)} due` : ""}
         </p>
       </div>
+
+      {busy === "1" && (
+        <p role="status" className="text-base font-medium">
+          That&apos;s a lot of bills at once. Try again in an hour.
+        </p>
+      )}
 
       {report.state === "reading" && <ReadingProgress billId={view.id} />}
 
@@ -218,7 +228,7 @@ export default async function BillPage({ params }: PageProps<"/business/bills/[i
         <a href={fileHref} className={BUTTON}>
           Download the original
         </a>
-        {report.state === "failed" && (
+        {report.state === "failed" && view.canRetry && (
           <form action={retry}>
             <button type="submit" className={BUTTON}>
               Try reading it again

@@ -39,7 +39,8 @@ const TWO_MONTHS = [
       header.newCharges = (parseFloat(header.newCharges) - 10).toFixed(2);
     },
   },
-  { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC" },
+  // The promotion on this bill ends in 40 days, wherever the calendar is.
+  { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC", promoInDays: 40 },
 ];
 
 test("a person gives Jane a bill, and is told plainly when it can't be read", async ({
@@ -155,7 +156,7 @@ test("a bill with nothing wrong says so, and what was and wasn't checked", async
   await page.getByText("What Jane checked").click();
   await expect(page.getByText("The lines add up to the charges the bill states.")).toBeVisible();
   await page.getByText("What Jane could not check").click();
-  await expect(page.getByText(/need an earlier bill from the same account/)).toBeVisible();
+  await expect(page.getByText(/need the bill before from the same account/)).toBeVisible();
   await page.getByText("Everything Jane read").click();
   await expect(page.getByRole("cell", { name: /Business Internet 300 Mbps/ })).toBeVisible();
 });

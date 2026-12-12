@@ -5,7 +5,9 @@ import {
   CONTRACT_ENDING_DAYS,
   DUPLICATE_MIN_CENTS,
   INT4_MAX,
+  LATE_CREDIT_WORDS,
   MIN_LABEL_CHARS,
+  PREVIOUS_BILL_DAYS,
   PRICE_ROSE_MIN_CENTS,
   PRICE_ROSE_MIN_PERCENT,
   PROMO_ENDING_DAYS,
@@ -22,6 +24,7 @@ import {
   type QuoteLevel,
 } from "@/config/bills";
 import { addDays, daysBetween } from "@/lib/dates";
+import { sameQuantity } from "./quantity";
 import { tokens } from "./text";
 
 // What a bill shows that may be worth a look, worked out by pure functions of the rows the checks
@@ -42,6 +45,8 @@ export type RuleLine = {
   id: string;
   position: number;
   description: string;
+  // The whole line as the reader copied it: only to see whether it says how many (quantity.ts).
+  quote?: string;
   sectionHeading: string;
   amountCents: number;
   isSubtotal: boolean;
@@ -70,6 +75,9 @@ export type RuleService = {
   speedDownMbps: number | null;
   speedUpMbps: number | null;
   lineCount: number | null;
+  // Where it is: two sites under one account are two services (printed values only).
+  phoneNumber?: string | null;
+  serviceAddress?: string | null;
 };
 export type RuleBill = {
   id: string;
@@ -81,13 +89,24 @@ export type RuleBill = {
   sumChecked: boolean;
   // Whether that total is itself printed in the file's text (a PDF with a text layer).
   totalInFile: boolean;
+  // The bill's own balance: previous balance, less payments, plus new charges, equals the total due. Null
+  // when the bill does not print all four. False means a missed line, or a total that is a section's.
+  statementAddsUp?: boolean | null;
+  // The period the bill's header prints, checked against the file.
+  periodStart?: string | null;
+  periodEnd?: string | null;
+  // For the report: whose bill, and why it ended as it did.
+  vendorKey?: string | null;
+  reason?: string | null;
   services: RuleService[];
   lines: RuleLine[];
   notes: RuleNote[];
 };
 
-// The reading is complete: nothing the reader left out can be hiding behind a total it made up.
-export const isComplete = (bill: RuleBill): boolean => bill.sumChecked && bill.totalInFile;
+// The reading is complete: nothing the reader left out can be hiding behind a total it made up, and the
+// bill's own balance, where it prints one, adds up.
+export const isComplete = (bill: RuleBill): boolean =>
+  bill.sumChecked && bill.totalInFile && bill.statementAddsUp !== false;
 
 export type Finding = {
   code: FindingCode;
@@ -132,20 +151,31 @@ const hasLabel = (line: RuleLine) => key(line).replaceAll(" ", "").length >= MIN
 
 // ---------------------------------------------------------------------------------------------
 
-// A late fee on the bill.
+const lateCredit = new RegExp(LATE_CREDIT_WORDS, "i");
+
+// The late fees on the bill, and which of them the bill itself takes back: a credit or a waiver for the
+// same amount, or in words about a late fee. A fee that is credited on the same bill is not one to flag.
+function lateFeeSplit(bill: RuleBill) {
+  const fees = charges(bill).filter((l) => l.chargeClass === "late_fee" && l.amountCents > 0);
+  const credits = charges(bill).filter((l) => l.amountCents < 0 && l.chargeClass !== "payment");
+  const taken = (fee: RuleLine) =>
+    /\bwaive[dr]?\b|\bwaiver\b/i.test(fee.description) ||
+    credits.some((c) => c.amountCents === -fee.amountCents || lateCredit.test(c.description));
+  return { shown: fees.filter((f) => !taken(f)), credited: fees.filter(taken) };
+}
+
+// A late fee on the bill that the bill does not also credit.
 export function lateFees(bill: RuleBill): Finding[] {
-  return charges(bill)
-    .filter((l) => l.chargeClass === "late_fee" && l.amountCents > 0)
-    .map((line) => ({
-      code: "late_fee" as const,
-      kind: "check" as const,
-      amountCents: cap(line.amountCents),
-      per: "once" as const,
-      confidencePct: confidence(BILL_CONFIDENCE.base.late_fee, bill, evidenceOf(bill, [line])),
-      lineIds: [line.id],
-      noteIds: [],
-      facts: { cents: cap(line.amountCents) },
-    }));
+  return lateFeeSplit(bill).shown.map((line) => ({
+    code: "late_fee" as const,
+    kind: "check" as const,
+    amountCents: cap(line.amountCents),
+    per: "once" as const,
+    confidencePct: confidence(BILL_CONFIDENCE.base.late_fee, bill, evidenceOf(bill, [line])),
+    lineIds: [line.id],
+    noteIds: [],
+    facts: { cents: cap(line.amountCents) },
+  }));
 }
 
 // What the bill's charges before tax come to, and the lines that count as fees of a kind, for the
@@ -163,6 +193,9 @@ function feeSums(bill: Pick<RuleBill, "lines">, fees: RuleLine[]) {
 // of the bill: at least COMPANY_FEE_MIN_CENTS and COMPANY_FEE_MIN_PERCENT of the charges before tax.
 // Only the provider's own list says a charge is a company fee: a heading on the bill never does.
 export function companyFees(bill: RuleBill): Finding[] {
+  // A share of "the charges before tax" is only as good as the lines that add up to it: with no stated
+  // total to hold them against, a line may be missing and the share too high.
+  if (!bill.sumChecked) return [];
   const fees = charges(bill).filter(
     (l) => l.chargeClass === "company_fee" && l.classSource === "label_list" && l.amountCents > 0,
   );
@@ -195,7 +228,8 @@ export function companyFees(bill: RuleBill): Finding[] {
 // Charges under a heading that says "fees" or "surcharges" that the provider's list does not name, when
 // they would be a real part of the bill: something Jane could not place, and says so instead of
 // calling them company fees.
-export function unplacedFeeCount(bill: Pick<RuleBill, "lines">): number {
+export function unplacedFeeCount(bill: Pick<RuleBill, "lines" | "sumChecked">): number {
+  if (!bill.sumChecked) return 0;
   const fees = bill.lines.filter(
     (l) => !l.isSubtotal && l.chargeClass === "unlisted_fee" && l.amountCents > 0,
   );
@@ -205,6 +239,21 @@ export function unplacedFeeCount(bill: Pick<RuleBill, "lines">): number {
 
 const inWindow = (date: string, today: string, days: number) =>
   date >= today && date <= addDays(today, days);
+
+const periodDays = (line: RuleLine) =>
+  line.periodStart && line.periodEnd ? daysBetween(line.periodStart, line.periodEnd) + 1 : null;
+// A bill's month is 28 to 31 days long, so Oct 18 to Nov 17 and Nov 18 to Dec 17 are both one month.
+const wholeMonth = (days: number) => days >= WHOLE_MONTH_DAYS.min && days <= WHOLE_MONTH_DAYS.max;
+// "A month" is said of an amount only when the line's own printed period is a month.
+const perOf = (line: RuleLine): FindingPer => {
+  const days = periodDays(line);
+  return days !== null && wholeMonth(days) ? "month" : "once";
+};
+// Whether `earlier` is the bill before `bill`: dated PREVIOUS_BILL_DAYS before it.
+export const isPreviousBill = (earlier: RuleBill, bill: RuleBill): boolean => {
+  const days = daysBetween(earlier.billDate, bill.billDate);
+  return days >= PREVIOUS_BILL_DAYS.min && days <= PREVIOUS_BILL_DAYS.max;
+};
 
 // A promotion the bill says ends within PROMO_ENDING_DAYS, by a date its sentence prints. If the sentence
 // is tied to a line that is a discount, the finding says what that discount is worth a month; otherwise
@@ -231,7 +280,7 @@ export function promoEnding(bill: RuleBill, today: string): Finding[] {
             code: "promo_ending",
             kind: "cost_ahead",
             amountCents: cap(-line.amountCents),
-            per: "month",
+            per: perOf(line),
             confidencePct: confidence(
               BILL_CONFIDENCE.base.promo_ending,
               bill,
@@ -265,7 +314,9 @@ export function promoEnding(bill: RuleBill, today: string): Finding[] {
 // bill and on or before this one, and only when no discount of the same amount is still on this bill
 // (that would be the line under another label, not an ended promotion). Both readings must be complete.
 export function promoExpired(bill: RuleBill, earlier: RuleBill | undefined): Finding[] {
-  if (!earlier || !isComplete(bill) || !isComplete(earlier)) return [];
+  if (!earlier || !isComplete(bill) || !isComplete(earlier) || !isPreviousBill(earlier, bill)) {
+    return [];
+  }
   const now = charges(bill);
   const labels = new Set(now.map(key));
   const out: Finding[] = [];
@@ -287,7 +338,7 @@ export function promoExpired(bill: RuleBill, earlier: RuleBill | undefined): Fin
       code: "promo_expired",
       kind: "cost_ahead",
       amountCents: cap(-old.amountCents),
-      per: "month",
+      per: perOf(old),
       confidencePct: confidence(BILL_CONFIDENCE.base.promo_expired, bill, [
         { quoteLevel: ended.quoteLevel, checkLevel: earlier.checkLevel },
         { quoteLevel: old.quoteLevel, checkLevel: earlier.checkLevel },
@@ -305,50 +356,93 @@ export function promoExpired(bill: RuleBill, earlier: RuleBill | undefined): Fin
 }
 
 const RECURRING: ChargeClass[] = ["recurring", "equipment"];
-const periodDays = (line: RuleLine) =>
-  line.periodStart && line.periodEnd ? daysBetween(line.periodStart, line.periodEnd) + 1 : null;
-// Two periods of the same length: the same number of days, or both a whole month (a bill's month is 28
-// to 31 days long, so Oct 18 to Nov 17 and Nov 18 to Dec 17 are both one month). A part month against a
-// whole one is not.
-const wholeMonth = (days: number) => days >= WHOLE_MONTH_DAYS.min && days <= WHOLE_MONTH_DAYS.max;
-const sameLength = (a: number, b: number) => a === b || (wholeMonth(a) && wholeMonth(b));
+
+// How long a line's charge is for, in days: the period it prints for itself, else the bill's own period,
+// and that only when it is a whole month (a part month on a first bill is not a month's charge).
+function chargeDays(bill: RuleBill, line: RuleLine): number | null {
+  const own = periodDays(line);
+  if (own !== null) return own;
+  const header =
+    bill.periodStart && bill.periodEnd ? daysBetween(bill.periodStart, bill.periodEnd) + 1 : null;
+  return header !== null && wholeMonth(header) ? header : null;
+}
 
 // What a bill says a line is for, to be the same on both bills: its service, as printed.
 function serviceOf(bill: RuleBill, line: RuleLine): RuleService | null | undefined {
   if (line.servicePosition === null) return null;
   return bill.services.find((s) => s.position === line.servicePosition);
 }
-const sameService = (a: RuleService, b: RuleService) =>
-  a.kind === b.kind &&
-  tokens(a.name ?? "").join(" ") === tokens(b.name ?? "").join(" ") &&
-  a.speedDownMbps === b.speedDownMbps &&
-  a.speedUpMbps === b.speedUpMbps &&
-  a.lineCount === b.lineCount;
+const nameKey = (s: RuleService) => tokens(s.name ?? "").join(" ");
+const addressKey = (s: RuleService) => tokens(s.serviceAddress ?? "").join(" ");
+const phoneKey = (s: RuleService) => {
+  const digits = (s.phoneNumber ?? "").replace(/\D/g, "");
+  return digits.length >= 7 ? digits.slice(-10) : "";
+};
+// Two sites under one account are two services: where each prints a place, it must be the same place. When
+// a bill has another service of the same kind and name, only a printed, equal address or number says which
+// is which.
+const sameService = (a: RuleService, b: RuleService, billA: RuleBill, billB: RuleBill): boolean => {
+  if (
+    a.kind !== b.kind ||
+    nameKey(a) !== nameKey(b) ||
+    a.speedDownMbps !== b.speedDownMbps ||
+    a.speedUpMbps !== b.speedUpMbps ||
+    a.lineCount !== b.lineCount
+  ) {
+    return false;
+  }
+  const [addrA, addrB, phoneA, phoneB] = [addressKey(a), addressKey(b), phoneKey(a), phoneKey(b)];
+  if ((addrA && addrB && addrA !== addrB) || (phoneA && phoneB && phoneA !== phoneB)) return false;
+  const twin = (bill: RuleBill, s: RuleService) =>
+    bill.services.some(
+      (o) => o.position !== s.position && o.kind === s.kind && nameKey(o) === nameKey(s),
+    );
+  if (twin(billA, a) || twin(billB, b)) return Boolean((addrA && addrB) || (phoneA && phoneB));
+  return true;
+};
 
-// A recurring charge that is higher than on the bill before: by at least PRICE_ROSE_MIN_CENTS and
-// PRICE_ROSE_MIN_PERCENT. Both readings must be complete. The two lines must have the same label as
-// words (a blank or short one never matches), exactly one such line on each bill, and a printed period
-// of the same length on both (a part month against a whole one is not a rise). When either bill lists
-// services, both lines must be tied to one, and it must be the same service with the same printed
-// speed and number of lines: a change to what is bought is not a change of price.
-export function priceRose(bill: RuleBill, earlier: RuleBill | undefined): Finding[] {
-  if (!earlier || !isComplete(bill) || !isComplete(earlier)) return [];
+type Pair = { line: RuleLine; was: RuleLine };
+
+// The monthly charges of this bill that can be held against the same charge on the bill before, and no
+// others: the bill before is a complete reading dated about a month earlier; the label is the same words,
+// once on each bill; the charge is for a month on both (by its own period, else the bill's); it is for
+// the same number of things (what the line says, when it says); and, where a bill lists services, it is
+// tied to the same one, at the same place, with the same speed and number of lines.
+function comparablePairs(bill: RuleBill, earlier: RuleBill | undefined): Pair[] {
+  if (!earlier || !isComplete(bill) || !isComplete(earlier) || !isPreviousBill(earlier, bill)) {
+    return [];
+  }
   const recurring = (b: RuleBill) =>
     charges(b).filter((l) => RECURRING.includes(l.chargeClass) && l.amountCents > 0 && hasLabel(l));
   const before = recurring(earlier);
   const now = recurring(bill);
-  const out: Finding[] = [];
+  const out: Pair[] = [];
   for (const line of now) {
     const same = (l: RuleLine) => key(l) === key(line);
     const old = before.filter(same);
     if (old.length !== 1 || now.filter(same).length !== 1) continue;
     const [was] = old;
-    const [a, b] = [periodDays(line), periodDays(was)];
-    if (a === null || b === null || !sameLength(a, b)) continue;
+    const [a, b] = [chargeDays(bill, line), chargeDays(earlier, was)];
+    if (a === null || b === null || !wholeMonth(a) || !wholeMonth(b)) continue;
+    if (!sameQuantity(line.quote ?? line.description, was.quote ?? was.description)) continue;
     if (bill.services.length > 0 || earlier.services.length > 0) {
       const [mine, theirs] = [serviceOf(bill, line), serviceOf(earlier, was)];
-      if (!mine || !theirs || !sameService(mine, theirs)) continue;
+      if (!mine || !theirs || !sameService(mine, theirs, bill, earlier)) continue;
     }
+    out.push({ line, was });
+  }
+  return out;
+}
+
+// How many monthly charges were held against the bill before: what "no monthly charge was higher" rests on.
+export const priceComparisons = (bill: RuleBill, earlier: RuleBill | undefined): number =>
+  comparablePairs(bill, earlier).length;
+
+// A recurring charge that is higher than on the bill before: by at least PRICE_ROSE_MIN_CENTS and
+// PRICE_ROSE_MIN_PERCENT (see comparablePairs for what may be held against what).
+export function priceRose(bill: RuleBill, earlier: RuleBill | undefined): Finding[] {
+  const out: Finding[] = [];
+  for (const { line, was } of comparablePairs(bill, earlier)) {
     const rise = line.amountCents - was.amountCents;
     if (rise < PRICE_ROSE_MIN_CENTS) continue;
     if (rise * 100 < PRICE_ROSE_MIN_PERCENT * was.amountCents) continue;
@@ -359,7 +453,7 @@ export function priceRose(bill: RuleBill, earlier: RuleBill | undefined): Findin
       per: "month",
       confidencePct: confidence(BILL_CONFIDENCE.base.price_rose, bill, [
         ...evidenceOf(bill, [line]),
-        { quoteLevel: was.quoteLevel, checkLevel: earlier.checkLevel },
+        { quoteLevel: was.quoteLevel, checkLevel: earlier!.checkLevel },
       ]),
       lineIds: [line.id, was.id],
       noteIds: [],
@@ -367,7 +461,7 @@ export function priceRose(bill: RuleBill, earlier: RuleBill | undefined): Findin
         fromCents: cap(was.amountCents),
         toCents: cap(line.amountCents),
         cents: cap(rise),
-        earlierBillDate: earlier.billDate,
+        earlierBillDate: earlier!.billDate,
       },
     });
   }
@@ -388,6 +482,18 @@ const NOT_DUPLICATED: ChargeClass[] = [
 export const isCounted = (service: Pick<RuleService, "kind" | "lineCount">) =>
   service.lineCount !== null || service.kind === "phone_line" || service.kind === "mobile_line";
 
+// The charge lines the repeat rule can look at within one bill: tied to a service that is not a count.
+export function repeatLines(bill: RuleBill): RuleLine[] {
+  return charges(bill).filter((line) => {
+    if (line.amountCents < DUPLICATE_MIN_CENTS || NOT_DUPLICATED.includes(line.chargeClass)) {
+      return false;
+    }
+    if (!hasLabel(line) || line.servicePosition === null) return false;
+    const service = bill.services.find((s) => s.position === line.servicePosition);
+    return service !== undefined && !isCounted(service);
+  });
+}
+
 // The same charge twice on one bill, only when both lines are explicitly tied to the same service and
 // that service is not a count of seats or lines; or a one-time charge repeated on the bill just before.
 // Both readings must be complete (the reader copying one printed row twice is caught in validate.ts).
@@ -395,18 +501,13 @@ export function duplicateCharges(bill: RuleBill, earlier: RuleBill | undefined):
   if (!isComplete(bill)) return [];
   const out: Finding[] = [];
   const groups = new Map<string, RuleLine[]>();
-  for (const line of charges(bill)) {
-    if (line.amountCents < DUPLICATE_MIN_CENTS || NOT_DUPLICATED.includes(line.chargeClass))
-      continue;
-    if (!hasLabel(line) || line.servicePosition === null) continue;
-    const service = bill.services.find((s) => s.position === line.servicePosition);
-    if (!service || isCounted(service)) continue;
+  for (const line of repeatLines(bill)) {
     const id = [
       key(line),
       line.amountCents,
       line.periodStart,
       line.periodEnd,
-      service.position,
+      line.servicePosition,
     ].join("|");
     groups.set(id, [...(groups.get(id) ?? []), line]);
   }
@@ -496,12 +597,32 @@ export function contractEnding(bill: RuleBill, today: string): Finding[] {
 
 // ---------------------------------------------------------------------------------------------
 
+// What the rules really looked at, for a report that lists a check only if it ran and could have found
+// something.
+export type Looked = {
+  // The bill before, when it could be held against this one: a complete reading, dated about a month earlier.
+  earlierBillDate: string | null;
+  // How many monthly charges were held against it.
+  priceCompared: number;
+  // How many charge lines the rule for the same charge twice in one bill could look at.
+  repeatLines: number;
+  // Late fees on this bill that the bill itself credits or waives.
+  lateFeeCredited: number;
+};
+const NOTHING_LOOKED: Looked = {
+  earlierBillDate: null,
+  priceCompared: 0,
+  repeatLines: 0,
+  lateFeeCredited: 0,
+};
+
 export type BillFindings = {
   // Shown: at least BILL_CONFIDENCE.showMin sure, most sure first.
   findings: Finding[];
   // Found but not shown (too unsure), or something Jane could not place (a fee under a "fees" heading that
   // the provider's list does not name): the report says it could not tell, and does not say "nothing".
   hidden: number;
+  looked: Looked;
 };
 
 const order = (a: Finding, b: Finding) =>
@@ -515,7 +636,7 @@ export function findingsFor(
   earlier: RuleBill | undefined,
   today: string,
 ): BillFindings {
-  if (bill.status !== "read") return { findings: [], hidden: 0 };
+  if (bill.status !== "read") return { findings: [], hidden: 0, looked: NOTHING_LOOKED };
   const all = [
     ...lateFees(bill),
     ...companyFees(bill),
@@ -529,6 +650,15 @@ export function findingsFor(
   return {
     findings: shown.sort(order),
     hidden: all.length - shown.length + unplacedFeeCount(bill),
+    looked: {
+      earlierBillDate:
+        earlier && isComplete(bill) && isComplete(earlier) && isPreviousBill(earlier, bill)
+          ? earlier.billDate
+          : null,
+      priceCompared: priceComparisons(bill, earlier),
+      repeatLines: isComplete(bill) ? repeatLines(bill).length : 0,
+      lateFeeCredited: lateFeeSplit(bill).credited.length,
+    },
   };
 }
 

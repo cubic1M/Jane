@@ -1,18 +1,13 @@
-import {
-  VENDORS,
-  type BillStatus,
-  type CheckLevel,
-  type FindingCode,
-  type FindingKind,
-  type FindingPer,
-} from "@/config/bills";
+import { RETRY_REFUSED_REASONS, VENDORS, type BillStatus, type CheckLevel } from "@/config/bills";
 import { VENDOR_FEES } from "@/config/bill-fees";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
-import { isCounted, unplacedFeeCount, type Finding, type RuleLine } from "./findings";
+import { todayOf } from "@/lib/today";
+import { buildFindings, isComplete, type RuleBill } from "./findings";
+import { loadRuleBills } from "./rule-bills";
 import { endStuckBill } from "./stuck";
-import { buildReport, reportItem, type Report, type ReportItem } from "./report";
+import { buildReport, reportItem, type BillSummary, type Report, type ReportItem } from "./report";
 
 // What the pages show: the person's bills and one bill's report, read through their own scoped client.
 // The file is never read here (src/lib/bills/file.ts). Every word that came from a bill stays in
@@ -39,12 +34,30 @@ export type BillRow = {
   status: BillStatus;
   statusLabel: string;
   billDate: string | null;
-  findingCount: number;
+  // What the list says of the bill: what its report says, in a few words ("2 to look at", "Nothing to flag").
+  outcome: string;
 };
+
+// What the bill check can say about one bill, as of the person's own day: the rules are run on the rows the
+// checks kept, never read back from what was stored when the bill was read.
+function summaryOf(bill: RuleBill): BillSummary {
+  const dated = bill.notes.filter((n) => n.kind === "promo_end" || n.kind === "contract_end");
+  return {
+    status: bill.status,
+    reason: bill.reason ?? null,
+    checkLevel: bill.checkLevel,
+    sumChecked: bill.sumChecked,
+    complete: isComplete(bill),
+    balanceOff: bill.statementAddsUp === false,
+    hasFeeList: bill.vendorKey != null && bill.vendorKey in VENDOR_FEES,
+    hasContractSentence: bill.notes.some((n) => n.kind === "contract_end" && n.onDate !== null),
+    unusedDates: dated.filter((n) => n.onDate === null).length,
+  };
+}
 
 export async function listBills(
   userId: string,
-  { client = defaultClient }: Options = {},
+  { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<BillRow[]> {
   const bills = await scopedFor(userId, client).businessBills.findMany({
     select: {
@@ -54,7 +67,6 @@ export async function listBills(
       vendorKey: true,
       vendorNameOnBill: true,
       billDate: true,
-      _count: { select: { findings: true } },
     },
     orderBy: [
       { billDate: { sort: "desc", nulls: "first" } },
@@ -62,16 +74,33 @@ export async function listBills(
       { id: "asc" },
     ],
   });
+  const today = await todayOf(userId, { client, now });
+  const rules = await loadRuleBills(userId, client);
+  const found = buildFindings(rules, today);
+  const ruleOf = new Map(rules.map((r) => [r.id, r]));
   return bills.map((bill) => {
     const known = vendorName(bill.vendorKey);
+    const status = bill.status as BillStatus;
+    const rule = ruleOf.get(bill.id);
+    const result = found.get(bill.id);
+    // The same report the bill's own page shows: the list never says more than it does.
+    const report = rule && result ? buildReport(summaryOf(rule), result) : null;
+    const outcome =
+      status !== "read" || !report
+        ? (STATUS_LABEL[status] ?? bill.status)
+        : report.state === "findings"
+          ? `${report.items.length} to look at`
+          : report.hidden > 0
+            ? "Nothing sure enough to flag"
+            : "Nothing to flag";
     return {
       id: bill.id,
       title: known ?? bill.vendorNameOnBill ?? bill.fileName,
       titleIsFromBill: known === null,
-      status: bill.status as BillStatus,
-      statusLabel: STATUS_LABEL[bill.status as BillStatus] ?? bill.status,
+      status,
+      statusLabel: STATUS_LABEL[status] ?? bill.status,
       billDate: day(bill.billDate),
-      findingCount: bill._count.findings,
+      outcome,
     };
   });
 }
@@ -111,6 +140,8 @@ export type BillView = {
   accountLast4: string | null;
   totalDueCents: number | null;
   handleClicked: boolean;
+  // A failed bill can be read again, unless the failure is one a second read cannot change.
+  canRetry: boolean;
   report: Report;
   items: ViewItem[];
   lines: {
@@ -144,6 +175,8 @@ export type BillView = {
     checked: Evidence["checked"];
   }[];
 };
+
+const NO_LOOK = { earlierBillDate: null, priceCompared: 0, repeatLines: 0, lateFeeCredited: 0 };
 
 const level = (value: string | null): Evidence["checked"] =>
   value === "row" || value === "page" ? value : "none";
@@ -181,30 +214,25 @@ export async function loadBillView(
     },
   });
   if (!bill) return null;
-  const [lines, services, notes, findings, earlier] = await Promise.all([
+  const [lines, services, notes] = await Promise.all([
     db.businessBillLines.findMany({ where: { billId }, orderBy: { position: "asc" } }),
     db.businessBillServices.findMany({ where: { billId }, orderBy: { position: "asc" } }),
     db.businessBillNotes.findMany({ where: { billId }, orderBy: { position: "asc" } }),
-    db.businessBillFindings.findMany({
-      where: { billId },
-      orderBy: [{ confidencePct: "desc" }, { amountCents: "desc" }, { id: "asc" }],
-    }),
-    bill.accountHash && bill.billDate
-      ? db.businessBills.count({
-          // Only an earlier bill that was read completely can be compared with (findings.ts).
-          where: {
-            accountHash: bill.accountHash,
-            billDate: { lt: bill.billDate },
-            status: "read",
-            checkLevel: "text_checked",
-            newChargesCents: { not: null },
-          },
-        })
-      : Promise.resolve(0),
   ]);
 
+  // The findings are worked out now, as of the person's own day, from this bill's rows and those of its
+  // account (a window that has passed or come near, and what was found but not sure enough, are as of
+  // today). Nothing here is read back from what was stored when the bill was read.
+  const today = await todayOf(userId, { client, now });
+  const account = await loadRuleBills(userId, client, {
+    OR: [{ id: billId }, ...(bill.accountHash ? [{ accountHash: bill.accountHash }] : [])],
+  });
+  const rule = account.find((r) => r.id === billId);
+  const result = rule ? buildFindings(account, today).get(billId) : undefined;
+  const found = result ?? { findings: [], hidden: 0, looked: NO_LOOK };
+
   // The rows a finding rests on can be on an earlier bill.
-  const wanted = new Set(findings.flatMap((f) => f.lineIds));
+  const wanted = new Set(found.findings.flatMap((f) => f.lineIds));
   const own = new Map(lines.map((l) => [l.id, l]));
   const outside = [...wanted].filter((id) => !own.has(id));
   const elsewhere =
@@ -214,13 +242,15 @@ export async function loadBillView(
           include: { bill: { select: { billDate: true } } },
         })
       : [];
+  // What a line's evidence shows is what the check found in the file: its label, with the amount beside it.
+  // The reader's whole copy of the line is not shown as found: only the label and the amount were looked for.
   const lineEvidence = new Map<string, Evidence>();
   for (const l of lines) {
     lineEvidence.set(l.id, {
       kind: "line",
       id: l.id,
       description: l.description,
-      quote: l.quote,
+      quote: l.description || l.quote,
       page: l.page,
       amountCents: l.amountCents,
       onBillDated: null,
@@ -233,7 +263,7 @@ export async function loadBillView(
       kind: "line",
       id: l.id,
       description: l.description,
-      quote: l.quote,
+      quote: l.description || l.quote,
       page: l.page,
       amountCents: l.amountCents,
       onBillDated: day(l.bill.billDate),
@@ -249,42 +279,7 @@ export async function loadBillView(
   );
 
   const status = bill.status as BillStatus;
-  const asFindings: Finding[] = findings.map((f) => ({
-    code: f.code as FindingCode,
-    kind: f.kind as FindingKind,
-    amountCents: f.amountCents,
-    per: f.per as FindingPer,
-    confidencePct: f.confidencePct,
-    lineIds: f.lineIds,
-    noteIds: f.noteIds,
-    facts: (f.facts ?? {}) as Finding["facts"],
-  }));
   const known = vendorName(bill.vendorKey);
-  // What the checks could and could not do on this bill, for the report to say truthfully.
-  const sumChecked = bill.newChargesCents !== null;
-  const dated = notes.filter((n) => n.kind === "promo_end" || n.kind === "contract_end");
-  const uncounted = new Set(services.filter((s) => !isCounted(s)).map((s) => s.position));
-  const summary = {
-    status,
-    reason: bill.statusReason,
-    checkLevel: bill.checkLevel as CheckLevel,
-    sumChecked,
-    complete: sumChecked && bill.checkLevel === "text_checked",
-    hasEarlier: earlier > 0,
-    hasFeeList: bill.vendorKey !== null && bill.vendorKey in VENDOR_FEES,
-    hasContractSentence: notes.some((n) => n.kind === "contract_end" && n.onDate !== null),
-    unusedDates: dated.filter((n) => n.onDate === null).length,
-    hasServiceLinks: lines.some(
-      (l) => l.servicePosition !== null && uncounted.has(l.servicePosition),
-    ),
-  };
-  // A fee under a "fees" heading that the provider's list does not name: counted, never called a fee.
-  const unplaced = unplacedFeeCount({
-    lines: lines.map((l) => ({
-      ...l,
-      chargeClass: l.chargeClass as RuleLine["chargeClass"],
-    })) as unknown as RuleLine[],
-  });
   return {
     id: bill.id,
     title: known ?? bill.vendorNameOnBill ?? bill.fileName,
@@ -302,10 +297,26 @@ export async function loadBillView(
     accountLast4: bill.accountLast4,
     totalDueCents: bill.totalDueCents,
     handleClicked: bill.handleClickedAt !== null,
-    report: buildReport(summary, { findings: asFindings, hidden: unplaced }),
-    items: findings.map((f, i) => ({
-      ...reportItem(asFindings[i]),
-      id: f.id,
+    canRetry: status === "failed" && !RETRY_REFUSED_REASONS.includes(bill.statusReason ?? ""),
+    report: rule
+      ? buildReport(summaryOf(rule), found)
+      : buildReport(
+          {
+            status,
+            reason: bill.statusReason,
+            checkLevel: bill.checkLevel as CheckLevel,
+            sumChecked: false,
+            complete: false,
+            balanceOff: false,
+            hasFeeList: false,
+            hasContractSentence: false,
+            unusedDates: 0,
+          },
+          found,
+        ),
+    items: found.findings.map((f, i) => ({
+      ...reportItem(f),
+      id: `${i}-${f.code}`,
       evidence: [
         ...f.lineIds
           .map((id) => lineEvidence.get(id))
