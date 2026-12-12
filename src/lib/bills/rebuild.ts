@@ -1,85 +1,42 @@
-import type { BillStatus, CheckLevel, ChargeClass, ClassSource, NoteKind } from "@/config/bills";
 import { FINDINGS_RULE_VERSION } from "@/config/bills";
 import { personTransaction, type PersonTx } from "@/lib/db-scoped";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
-import { feeEntryFor } from "./classify";
 import { buildFindings, type RuleBill } from "./findings";
+import { BILL_ROWS_SELECT, toRuleBill } from "./rule-bills";
 
 // Findings are rebuilt, never edited: when a bill finishes reading, is deleted, or another bill of its
 // account arrives, every finding of that account's bills is deleted and made again, in one
 // transaction. A finding on a bill rests on the bills before it, so a change to any of them can change
 // what a later one shows; rebuilding the whole account is the one rule with no exceptions.
-
-const ready = (level: string | null) => (level === "row" || level === "page" ? level : null);
-const day = (date: Date | null) => (date ? date.toISOString().slice(0, 10) : null);
+//
+// What these rows hold is a record of what was found when the bill last changed, as of that day. What a
+// page shows is worked out again from the bill's rows whenever it is opened (view.ts), so a window that
+// has since passed, or come near, is as of today, and what was found but not sure enough is counted.
 
 // The bills of an account, as the rules take them. A bill with no account hash is its own account.
 async function ruleBills(tx: PersonTx, userId: string, where: object): Promise<RuleBill[]> {
   const bills = await tx.businessBill.findMany({
     where: { userId, ...where },
     select: {
-      id: true,
-      status: true,
-      checkLevel: true,
-      accountHash: true,
-      billDate: true,
-      vendorKey: true,
-      newChargesCents: true,
+      ...BILL_ROWS_SELECT,
       lines: true,
       notes: true,
-      services: {
-        select: {
-          position: true,
-          kind: true,
-          name: true,
-          speedDownMbps: true,
-          speedUpMbps: true,
-          lineCount: true,
-        },
-      },
+      services: true,
     },
   });
-  return bills.map((bill) => ({
-    id: bill.id,
-    billDate: day(bill.billDate) ?? "1970-01-01",
-    accountHash: bill.accountHash,
-    status: bill.status as BillStatus,
-    checkLevel: bill.checkLevel as CheckLevel,
-    // Lines are held to a stated total only when the bill states one.
-    sumChecked: bill.newChargesCents !== null,
-    // The checks end a bill with a text layer as needs_review unless the total it states is printed in
-    // the file (validate.ts), so for a bill that passed them the total was found. A scan or a picture has
-    // no text to find it in.
-    totalInFile: bill.checkLevel === "text_checked" && bill.newChargesCents !== null,
-    services: bill.services,
-    lines: bill.lines.map((l) => ({
-      id: l.id,
-      position: l.position,
-      description: l.description,
-      sectionHeading: l.sectionHeading,
-      amountCents: l.amountCents,
-      isSubtotal: l.isSubtotal,
-      chargeClass: l.chargeClass as ChargeClass,
-      classSource: l.classSource as ClassSource,
-      pageRead:
-        l.classSource === "label_list"
-          ? (feeEntryFor(bill.vendorKey, l.description)?.read ?? null)
-          : null,
-      periodStart: day(l.periodStart),
-      periodEnd: day(l.periodEnd),
-      servicePosition: l.servicePosition,
-      quoteLevel: ready(l.quoteLevel),
-    })),
-    notes: bill.notes.map((n) => ({
-      id: n.id,
-      position: n.position,
-      kind: n.kind as NoteKind,
-      onDate: day(n.onDate),
-      linePosition: n.linePosition,
-      quoteLevel: ready(n.quoteLevel),
-    })),
-  }));
+  return bills.map((bill) => toRuleBill(bill, bill.lines, bill.notes, bill.services));
+}
+
+// One person's bills are put together one transaction at a time. Every transaction that reads other bills
+// of theirs to decide something, or writes findings that rest on them (a bill saved, failed or deleted),
+// takes this as its FIRST statement, before it writes any row: a transaction that has already written (so
+// holds a row lock) and then waits here can wait on one that holds this and needs that row. Held to the end
+// of the transaction, and taking it again in the same transaction is harmless.
+// The lock upload.ts takes ("business:<user>") is another thing: it guards making the person's one business
+// row, and a transaction never takes both.
+export async function lockBills(tx: PersonTx, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bills:${userId}`}, 0))::text`;
 }
 
 // Inside a transaction the caller already holds. `accountHash`: the account whose bills to rebuild;
@@ -92,6 +49,8 @@ export async function rebuildFindingsIn(
 ): Promise<number> {
   const any = [...(accountHash ? [{ accountHash }] : []), ...(billId ? [{ id: billId }] : [])];
   if (any.length === 0) return 0;
+  // Already held by every caller from its first statement; here so no caller can forget it.
+  await lockBills(tx, userId);
   const bills = await ruleBills(tx, userId, { OR: any });
   if (bills.length === 0) return 0;
   const found = buildFindings(bills, today);

@@ -53,7 +53,9 @@ const OUTSIDE = [
   // A beta user's share link: the invite page a friend lands on.
   "/join/[code]",
 ];
-const outside = (route: string) => OUTSIDE.includes(route) || route.startsWith("/admin");
+// The bill check (/business) is its own small product, reached by its address: not in the menu.
+const outside = (route: string) =>
+  OUTSIDE.includes(route) || route.startsWith("/admin") || route.startsWith("/business");
 
 describe("navigation", () => {
   const all = pages();

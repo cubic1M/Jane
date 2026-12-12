@@ -191,7 +191,7 @@ export const VENDORS: readonly Vendor[] = [
 // a probability. Change one only with the rule's tests beside it.
 
 // Bump when a rule or a threshold changes, so old findings can be told from new ones.
-export const FINDINGS_RULE_VERSION = 1;
+export const FINDINGS_RULE_VERSION = 2;
 
 // Today is the person's own day ("YYYY-MM-DD", src/lib/today.ts); a window is inclusive at both ends.
 export const PROMO_ENDING_DAYS = 60;
@@ -210,8 +210,10 @@ export const COMPANY_FEE_MIN_PERCENT = 3;
 
 // Two identical lines are a duplicate only at or above this amount.
 export const DUPLICATE_MIN_CENTS = 500;
-// The same one-time charge on the bill before is only a repeat when that bill is this close in time.
-export const REPEAT_WITHIN_DAYS = 45;
+// The bill before: dated this many days before the bill it is held against. A bill from months ago, or from
+// days ago (a corrected copy), is not "the bill before", so a price, or a discount that went, is not
+// compared across it.
+export const PREVIOUS_BILL_DAYS = { min: 20, max: 45 } as const;
 
 export const BILL_CONFIDENCE = {
   // The rule's own starting percent, before what could not be checked takes some off.
@@ -244,7 +246,7 @@ export const BILL_CONFIDENCE = {
 } as const;
 
 // Words, as case-insensitive patterns on a line's own label, in the order classify.ts tries them.
-export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fees?|charges?)|past due (fees?|charges?))\b`;
+export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fees?|charges?|penalt(y|ies))|late payment|(past due|overdue|delinquen(t|cy)|finance|interest) (fees?|charges?))\b`;
 export const TAX_WORDS = String.raw`\b(taxe?s?|excise|gross receipts|e-?911|9-?1-?1|988|franchise (fees?|costs?)|relay|municipal)\b`;
 export const DISCOUNT_WORDS = String.raw`\b(discount|promo|promotion|promotional offer|offer|bundle|autopay|paperless)\b`;
 // ("Other charges" is not here: providers put monthly add-ons under it, so it says nothing about one-time.)
@@ -257,6 +259,9 @@ export const HEADING_WORDS = {
   usage: String.raw`\b(usage|overage|long distance)\b`,
   equipment: String.raw`\b(equipment|device|rental|installment)\b`,
 } as const;
+
+// A bill that failed for one of these reasons fails again if it is read again: it is not offered "try again".
+export const RETRY_REFUSED_REASONS: readonly string[] = ["not_a_bill", "too_long"];
 
 // A bill that has been "uploaded" or "reading" this long ends as failed, whatever became of its job, so
 // its owner is offered "try again" (src/lib/bills/stuck.ts). Longer than all the job runner's waits

@@ -21,9 +21,19 @@ export type FeeEntry = {
   url: string;
   read: boolean;
   checkedOn: string;
+  // For a federal universal service or 911 charge the file calls a company fee: the provider's own
+  // sentence, as its page prints it (under 15 words), that says the charge is the company's and not
+  // government-required. `url` is the page and `checkedOn` the day it was read. Without one it is a
+  // pass-through (src/lib/bills/review3-fees.test.ts fails on an entry that has none).
+  quote?: string;
 };
 
 const CHECKED = "2026-12-09";
+// The federal universal service and 911 entries were read again on this day (bill-check/status.md, F7).
+const AGAIN = "2026-12-12";
+const again = (entries: FeeEntry[]): FeeEntry[] => entries.map((e) => ({ ...e, checkedOn: AGAIN }));
+const said = (quote: string, entries: FeeEntry[]): FeeEntry[] =>
+  entries.map((e) => ({ ...e, quote }));
 const fee = (klass: FeeClass, url: string, read: boolean, ...labels: string[]): FeeEntry[] =>
   labels.map((label) => ({ label, class: klass, url, read, checkedOn: CHECKED }));
 const company = (url: string, read: boolean, ...labels: string[]) =>
@@ -48,6 +58,7 @@ const FRONTIER =
   "https://content.frontier.com/-/media/documents/corporate/terms/general-terms-business-2020.pdf";
 const LUMEN = "http://docs.lumen.com/content/dam/docs/assets/taxes-fees-and-surcharges.pdf";
 const RINGCENTRAL = "https://www.ringcentral.com/legal/taxes-and-fees/taxes-and-compliance.html";
+const RINGCENTRAL_E911 = "https://www.ringcentral.com/legal/taxes-and-fees/e911.html";
 const NEXTIVA =
   "https://www.nextiva.com/support/articles/how-to-read-and-understand-your-bill.html";
 const EIGHT_X_EIGHT = "https://help.8x8.com/docs/understanding-your-8x8-billing-statement";
@@ -59,12 +70,22 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       COMCAST,
       true,
       "Regulatory Cost Recovery",
-      "Universal Connectivity Charge",
-      "Federal USF Fee",
       "Broadcast TV Fee",
       "Regional Sports Fee",
       "Directory Listing Management Fee",
       "Voice Network Investment",
+    ),
+    ...said(
+      "This is not a tax or government-mandated fee.",
+      again(
+        company(
+          COMCAST,
+          true,
+          "Universal Connectivity Charge",
+          "Federal Universal Service Fee",
+          "Federal USF Fee",
+        ),
+      ),
     ),
     ...government(
       COMCAST,
@@ -74,10 +95,11 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       "Gross Receipts Tax",
       "State Communications Tax",
       "Sales Tax",
-      "911 Fee",
       "988 Fee",
       "California Public Purpose Fund",
     ),
+    // The page says the 911 fee funds states' and localities' systems; it never says tax or its own.
+    ...again(passThrough(COMCAST, true, "911 Fee")),
   ],
   att_business: [
     ...company(
@@ -85,49 +107,49 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       true,
       "Administrative Fee",
       "Regulatory Cost Recovery",
-      "Federal Universal Service",
-      "State Universal Service",
       "Property Tax Allotment",
       "Cost Assessment",
       "State Cost Recovery",
     ),
+    // The page lists "911 and 988 taxes", so these two are a tax by the provider's own word.
+    ...again(government(ATT, true, "911 Service Fee", "State 911 Service Fee")),
     ...government(
       ATT,
       true,
-      "911 Service Fee",
-      "State 911 Service Fee",
       "State and Municipal Telecommunications Tax",
       "State Sales Tax",
       "County Sales Tax",
       "City Sales Tax",
     ),
+    // The page calls these cost recovery fees for contributions the government requires; the words "not a
+    // tax or charge the government requires" were seen on one read of it and not on the next, so they are
+    // not taken as the company's own.
+    ...again(passThrough(ATT, true, "Federal Universal Service", "State Universal Service")),
   ],
   verizon_business: [
     ...company(
       VERIZON_WIRELESS,
       true,
       "Regulatory Charge",
-      "State Universal Service Charge",
       "Administrative Charge",
       "Administrative and Telco Recovery Charge",
     ),
     ...company(VERIZON_WIRELINE, true, "Carrier Cost Recovery Charge", "Broadcast Fee"),
-    // The federal fund: Verizon's wireless page calls its own charge for it "not a tax", and its
-    // wireline page lists the federal fund with the FCC's own charges. The two lists disagree about one
-    // label, so that label is neither a company fee nor a tax here: it makes no finding.
-    ...passThrough(
-      VERIZON_WIRELESS,
-      true,
-      "Federal Universal Service Charge",
-      "Federal Universal Service Fund USF Charge",
+    // The universal service funds: Verizon's wireless page calls its own charges for them "not taxes", and
+    // its wireline page says the FCC regulates the federal one and that some states assess the state one.
+    // The two pages disagree, so these are neither a company fee nor a tax here: no finding.
+    ...again(
+      passThrough(
+        VERIZON_WIRELESS,
+        true,
+        "Federal Universal Service Charge",
+        "Federal Universal Service Fund USF Charge",
+        "State Universal Service Charge",
+      ),
     ),
-    ...government(
-      VERIZON_WIRELINE,
-      true,
-      "Federal Excise Tax",
-      "FCC Line Charge",
-      "Emergency Service Fee for 911",
-    ),
+    ...government(VERIZON_WIRELINE, true, "Federal Excise Tax", "FCC Line Charge"),
+    // The wireline page says state law mandates the 911 fee; it does not call it a tax.
+    ...again(passThrough(VERIZON_WIRELINE, true, "Emergency Service Fee for 911")),
   ],
   spectrum_business: [
     ...company(SPECTRUM, false, "Broadcast TV Surcharge", "Regulatory Recovery Fee"),
@@ -146,7 +168,8 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
   tmobile_business: [...company(TMOBILE, false, "Regulatory Programs and Telco Recovery Fee")],
   frontier_business: [
     ...company(FRONTIER, false, "Carrier Cost Recovery Surcharge", "HSI Surcharge"),
-    ...government(FRONTIER, false, "E-911"),
+    // The terms list "E-911" among charges "government mandated or Frontier initiated" without saying which.
+    ...again(passThrough(FRONTIER, true, "E-911")),
   ],
   lumen_business: [
     // Lumen files all of these under its own word "Tax" but says in the same document that they are
@@ -157,34 +180,43 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       "Cost Recovery Fee",
       "Property Surcharge",
       "Administrative Expense Fee",
-      "Federal Universal Service Fund",
       "Texas Recovery Surcharge",
       "Virginia Recovery Surcharge",
     ),
+    // The same document says the federal fund's rate is set by the FCC and that carriers are required to
+    // contribute: a regulatory charge, not the company's own.
+    ...again(passThrough(LUMEN, true, "Federal Universal Service Fund")),
   ],
   ringcentral: [
-    ...company(
-      RINGCENTRAL,
-      true,
-      "Compliance and Administrative Cost Recovery Fee",
-      "E911 Service Fee",
+    ...company(RINGCENTRAL, true, "Compliance and Administrative Cost Recovery Fee"),
+    ...said(
+      "This is not a government-mandated charge.",
+      again(company(RINGCENTRAL_E911, true, "E911 Service Fee")),
     ),
   ],
   nextiva: [
-    ...company(NEXTIVA, true, "Regulatory Recovery Fee", "E911 Fee"),
+    ...company(NEXTIVA, true, "Regulatory Recovery Fee"),
+    ...said(
+      "This fee is not a tax or charge assessed by any governmental agency.",
+      again(company(NEXTIVA, true, "E911 Fee")),
+    ),
     ...government(
       NEXTIVA,
       true,
       "Federal FCC Regulatory Fee VoIP",
       "State Communications Service Tax",
-      "State E-911",
     ),
-    ...passThrough(NEXTIVA, true, "Federal FUSF VoIP"),
+    // The page says states and localities charge their own USF and 911 fees; it names neither label.
+    ...again(passThrough(NEXTIVA, true, "Federal FUSF VoIP", "State E-911")),
   ],
   "8x8": [
     ...company(EIGHT_X_EIGHT, false, "Regulatory Recovery Fee"),
-    ...company(EIGHT_X_EIGHT_E911, true, "E911 Service Fee"),
-    ...government(EIGHT_X_EIGHT_E911, true, "E911 Tax"),
-    ...passThrough(EIGHT_X_EIGHT, true, "Universal Service Surcharge"),
+    // The 911 tax is the one a state or local authority assesses.
+    ...said(
+      "is not a tax, and it is not remitted to any government agency",
+      again(company(EIGHT_X_EIGHT_E911, true, "E911 Service Fee")),
+    ),
+    ...again(government(EIGHT_X_EIGHT_E911, true, "E911 Tax")),
+    ...again(passThrough(EIGHT_X_EIGHT, true, "Universal Service Surcharge")),
   ],
 };

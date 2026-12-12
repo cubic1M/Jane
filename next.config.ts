@@ -54,6 +54,12 @@ const nextConfig: NextConfig = {
         source: "/api/documents/:documentId",
         headers: [{ key: "Content-Security-Policy", value: DOCUMENT_FILE_CSP }],
       },
+      // The bill check's uploaded bill, sent back to its owner: the same sandbox, or the API policy above
+      // would replace the one its route sets (src/lib/bills/file-headers.test.ts).
+      {
+        source: "/api/business/bills/:id/file",
+        headers: [{ key: "Content-Security-Policy", value: DOCUMENT_FILE_CSP }],
+      },
     ];
   },
   turbopack: {

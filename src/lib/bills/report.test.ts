@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkGuardrails } from "@/lib/guardrails";
 import { localTime } from "@/lib/jane-agent/quiet-hours";
 import { FINDING_CODES, type FindingCode } from "@/config/bills";
-import { findingsFor, promoEnding, type Finding } from "./findings";
+import { findingsFor, promoEnding, type Finding, type Looked } from "./findings";
 import { buildReport, longDay, REASON_TEXT, reportItem, type BillSummary } from "./report";
 import { bill, line, note } from "./rule-fixtures";
 
@@ -149,13 +149,20 @@ const read: BillSummary = {
   checkLevel: "text_checked",
   sumChecked: true,
   complete: true,
-  hasEarlier: true,
+  balanceOff: false,
   hasFeeList: true,
   hasContractSentence: true,
   unusedDates: 0,
-  hasServiceLinks: true,
 };
-const NOTHING = { findings: [], hidden: 0 };
+// What the rules really looked at on a bill whose every check could run: three monthly charges held
+// against the bill before, and lines tied to a service.
+const LOOKED: Looked = {
+  earlierBillDate: "2026-10-12",
+  priceCompared: 3,
+  repeatLines: 2,
+  lateFeeCredited: 0,
+};
+const NOTHING = { findings: [], hidden: 0, looked: LOOKED };
 
 describe("the report", () => {
   it("says plainly that nothing is wrong, and what it looked at, when every check could run", () => {
@@ -168,12 +175,12 @@ describe("the report", () => {
     });
     expect(report.checked).toEqual([
       "The lines add up to the charges the bill states.",
-      "No late fee.",
-      "No company-set fees large enough to stand out.",
-      "The bill states no promotion ending in the next 60 days.",
-      "The bill states no agreement ending in the next 90 days.",
-      "No charge listed twice for the same service.",
-      "No monthly charge higher than on the bill before.",
+      "Jane saw no late fee on this bill.",
+      "Jane saw no company-set fees large enough to stand out.",
+      "Jane saw no promotion end date on this bill within the next 60 days.",
+      "Jane saw no agreement end date on this bill within the next 90 days.",
+      "Jane saw no charge listed twice for the same service.",
+      "Jane compared 3 monthly charges with the bill dated Oct 12, 2026, and none was higher by enough to flag.",
     ]);
     expect(report.notChecked).toEqual([]);
   });
@@ -185,7 +192,6 @@ describe("the report", () => {
         checkLevel: "image",
         sumChecked: false,
         complete: false,
-        hasEarlier: false,
         hasFeeList: false,
         hasContractSentence: false,
       },
@@ -193,8 +199,8 @@ describe("the report", () => {
     );
     expect(report.headline).toBe("Jane read this bill from a picture and found nothing to flag.");
     expect(report.checked).toEqual([
-      "No late fee.",
-      "The bill states no promotion ending in the next 60 days.",
+      "Jane saw no late fee on this bill.",
+      "Jane saw no promotion end date on this bill within the next 60 days.",
     ]);
     expect(report.notChecked.join(" ")).toMatch(/picture or a scan/);
     expect(report.notChecked.join(" ")).toMatch(/states no total/);
@@ -207,35 +213,77 @@ describe("the report", () => {
 
   it("(review 9) never says 'nothing to flag' when something could not be confirmed", () => {
     for (const hidden of [1, 3]) {
-      const report = buildReport(read, { findings: [], hidden });
+      const report = buildReport(read, { ...NOTHING, hidden });
       expect(report.headline).toBe("Jane found nothing it was sure enough to flag.");
       expect(report.headline).not.toContain("nothing to flag");
       expect(report.notChecked.at(-1)).toMatch(/could not be confirmed/);
     }
     // Even from a picture.
-    expect(buildReport({ ...read, checkLevel: "scan" }, { findings: [], hidden: 1 }).headline).toBe(
+    expect(buildReport({ ...read, checkLevel: "scan" }, { ...NOTHING, hidden: 1 }).headline).toBe(
       "Jane found nothing it was sure enough to flag.",
     );
   });
 
+  const NO_EARLIER = { ...LOOKED, earlierBillDate: null, priceCompared: 0 };
+  const NONE_MATCHED = { ...LOOKED, priceCompared: 0 };
+  const NO_TIED_LINE = { ...LOOKED, repeatLines: 0 };
   it.each([
     [
       "the reading is not complete",
       { complete: false },
-      [/No charge listed twice/, /higher than on the bill before/],
+      LOOKED,
+      [/charge listed twice/, /compared .* monthly/],
     ],
-    ["no line is tied to a service", { hasServiceLinks: false }, [/No charge listed twice/]],
-    ["there is no earlier bill", { hasEarlier: false }, [/higher than on the bill before/]],
-    ["the vendor has no fee list", { hasFeeList: false }, [/company-set fees/]],
+    ["no line is tied to a service", {}, NO_TIED_LINE, [/charge listed twice/]],
+    ["there is no bill before", {}, NO_EARLIER, [/compared .* monthly/]],
+    [
+      "the bill before had no charge to match (the periods or labels did not line up)",
+      {},
+      NONE_MATCHED,
+      [/compared .* monthly/],
+    ],
+    ["the vendor has no fee list", { hasFeeList: false }, LOOKED, [/company-set fees/]],
+    [
+      "the bill states no total to measure the fees against",
+      { sumChecked: false, complete: false },
+      LOOKED,
+      [/company-set fees/, /add up to the charges/],
+    ],
     [
       "no sentence gives an agreement's end",
       { hasContractSentence: false },
-      [/no agreement ending/],
+      LOOKED,
+      [/agreement end date/],
     ],
-  ])("(review 9) does not list a check that did not run: %s", (_, over, absent) => {
-    const report = buildReport({ ...read, ...over }, NOTHING);
+  ])("(review 9) does not list a check that did not run: %s", (_, over, looked, absent) => {
+    const report = buildReport({ ...read, ...over }, { ...NOTHING, looked });
     for (const pattern of absent) expect(report.checked.join(" ")).not.toMatch(pattern);
     expect(report.notChecked.length).toBeGreaterThan(0);
+  });
+
+  it("(F1) says why price changes were not checked when no charge could be held against the bill before", () => {
+    const text = (looked: Looked) => buildReport(read, { ...NOTHING, looked }).notChecked.join(" ");
+    expect(text(NO_EARLIER)).toMatch(/need the bill before from the same account/);
+    expect(text(NONE_MATCHED)).toMatch(
+      /could not match any monthly charge on this bill to the same charge on the bill dated Oct 12, 2026/,
+    );
+    expect(text(LOOKED)).not.toMatch(/monthly charge|bill before/);
+  });
+
+  it("(F11) says a balance that does not add up is why the reading is not complete", () => {
+    const report = buildReport({ ...read, complete: false, balanceOff: true }, NOTHING);
+    expect(report.notChecked.join(" ")).toMatch(
+      /previous balance, payments, new charges and total due/,
+    );
+    expect(report.checked.join(" ")).not.toMatch(/charge listed twice|compared/);
+  });
+
+  it("(F8) says a late fee the bill itself credits was not flagged, not that there was none", () => {
+    const credited = buildReport(read, { ...NOTHING, looked: { ...LOOKED, lateFeeCredited: 1 } });
+    expect(credited.checked).toContain(
+      "A late fee on this bill has a credit or a waiver beside it on the same bill, so Jane did not flag it.",
+    );
+    expect(credited.checked.join(" ")).not.toMatch(/saw no late fee/);
   });
 
   it("says when a date on the bill was not used", () => {
@@ -251,19 +299,24 @@ describe("the report", () => {
     const flags = [
       "sumChecked",
       "complete",
-      "hasEarlier",
+      "balanceOff",
       "hasFeeList",
       "hasContractSentence",
-      "hasServiceLinks",
     ] as const;
-    for (let mask = 0; mask < 2 ** flags.length; mask++) {
+    for (let mask = 0; mask < 2 ** (flags.length + 3); mask++) {
       const summary: BillSummary = {
         ...read,
         unusedDates: mask % 3,
         checkLevel: mask % 2 ? "scan" : "text_checked",
       };
       flags.forEach((flag, i) => (summary[flag] = Boolean(mask & (1 << i))));
-      const report = buildReport(summary, { findings: [], hidden: mask % 3 });
+      const looked = {
+        earlierBillDate: mask & (1 << 5) ? "2026-10-12" : null,
+        priceCompared: mask & (1 << 6) ? 2 : 0,
+        repeatLines: mask & (1 << 7) ? 2 : 0,
+        lateFeeCredited: mask % 2,
+      };
+      const report = buildReport(summary, { findings: [], hidden: mask % 3, looked });
       for (const text of [report.headline, ...report.checked, ...report.notChecked]) {
         expect(checkGuardrails(text, []), text).toEqual({ ok: true });
         for (const banned of FORBIDDEN) expect(text).not.toMatch(banned);
@@ -276,14 +329,14 @@ describe("the report", () => {
       finding("late_fee", 999, { per: "once", confidencePct: 90 }),
       finding("company_fee", 1527, { confidencePct: 50 }),
     ];
-    const report = buildReport(read, { findings: found, hidden: 1 });
+    const report = buildReport(read, { ...NOTHING, findings: found, hidden: 1 });
     expect(report.state).toBe("findings");
     expect(report.headline).toBe("2 things on this bill may be worth a look.");
     expect(report.items.map((i) => [i.code, i.confidencePct])).toEqual([
       ["late_fee", 90],
       ["company_fee", 50],
     ]);
-    expect(buildReport(read, { findings: [found[0]], hidden: 0 }).headline).toBe(
+    expect(buildReport(read, { ...NOTHING, findings: [found[0]] }).headline).toBe(
       "1 thing on this bill may be worth a look.",
     );
   });
@@ -292,28 +345,25 @@ describe("the report", () => {
     for (const reason of Object.keys(REASON_TEXT)) {
       const report = buildReport(
         { ...read, status: "needs_review", reason },
-        { findings: [finding("late_fee", 999)], hidden: 0 },
+        { ...NOTHING, findings: [finding("late_fee", 999)] },
       );
       expect(report.state).toBe("needs_review");
       expect(report.items).toEqual([]);
       expect(report.notChecked).toEqual([REASON_TEXT[reason]]);
     }
-    const unknown = buildReport(
-      { ...read, status: "needs_review", reason: "mystery" },
-      { findings: [], hidden: 0 },
-    );
+    const unknown = buildReport({ ...read, status: "needs_review", reason: "mystery" }, NOTHING);
     expect(unknown.notChecked).toEqual(["Jane could not use this reading."]);
   });
 
   it("says a failed or a waiting bill plainly", () => {
-    expect(
-      buildReport({ ...read, status: "failed", reason: "not_a_bill" }, { findings: [], hidden: 0 }),
-    ).toMatchObject({
-      state: "failed",
-      headline: "This does not look like a phone or internet bill.",
-    });
+    expect(buildReport({ ...read, status: "failed", reason: "not_a_bill" }, NOTHING)).toMatchObject(
+      {
+        state: "failed",
+        headline: "This does not look like a phone or internet bill.",
+      },
+    );
     for (const status of ["uploaded", "reading"] as const) {
-      expect(buildReport({ ...read, status }, { findings: [], hidden: 0 })).toMatchObject({
+      expect(buildReport({ ...read, status }, NOTHING)).toMatchObject({
         state: "reading",
         headline: "Jane is reading this bill.",
       });
