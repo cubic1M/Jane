@@ -291,7 +291,7 @@ function cable() {
           r("Business Internet 300 Mbps", cents(89.99), { svc: 0 }),
           r("New customer promotional discount", cents(-20), { svc: 0 }),
           {
-            t: "Promotional discount ends Feb 20, 2027",
+            t: "Promotional price ends Feb 20, 2027",
             note: { kind: "promo_end", date: "2027-02-20", onLast: true },
           },
           r("Voice line (5 lines)", cents(75), { svc: 1 }),

@@ -5,13 +5,12 @@ import {
   CONTRACT_ENDING_DAYS,
   DUPLICATE_MIN_CENTS,
   INT4_MAX,
-  LATE_CREDIT_WORDS,
+  LATE_FEE_WORDS,
   MIN_LABEL_CHARS,
   PREVIOUS_BILL_DAYS,
   PRICE_ROSE_MIN_CENTS,
   PRICE_ROSE_MIN_PERCENT,
   PROMO_ENDING_DAYS,
-  REPEAT_WITHIN_DAYS,
   WHOLE_MONTH_DAYS,
   type BillStatus,
   type ChargeClass,
@@ -151,17 +150,51 @@ const hasLabel = (line: RuleLine) => key(line).replaceAll(" ", "").length >= MIN
 
 // ---------------------------------------------------------------------------------------------
 
-const lateCredit = new RegExp(LATE_CREDIT_WORDS, "i");
+const lateWords = new RegExp(LATE_FEE_WORDS, "i");
+const WAIVED = /\b(waive[dr]?|waiver)\b/i;
+const TAKEN_BACK = /\b(waive[dr]?|waiver|reversal|reversed|credit|credited|adjustment)\b/i;
 
-// The late fees on the bill, and which of them the bill itself takes back: a credit or a waiver for the
-// same amount, or in words about a late fee. A fee that is credited on the same bill is not one to flag.
+// What a late-fee line's own label calls it, as a closed set of words the report can say without quoting
+// the bill: "a late fee", "a past-due charge", "a finance charge", "an interest charge".
+export type LateWord = "late" | "past_due" | "finance" | "interest";
+export function lateWordOf(label: string): LateWord {
+  if (/\bfinance\b/i.test(label)) return "finance";
+  if (/\binterest\b/i.test(label)) return "interest";
+  if (/\b(past due|overdue|delinquen(t|cy))\b/i.test(label)) return "past_due";
+  return "late";
+}
+
+// The late fees on the bill, and which of them the bill itself takes back. A fee is taken back only by
+// (a) its own label saying it is waived, or (b) a negative line that is neither a discount nor a payment and
+// whose label names a late, past-due or finance charge, or whose amount is exactly the fee's and whose
+// label says waived, reversed, credit or adjustment. Each credit takes back at most one fee: an unrelated
+// credit of the same amount (an autopay discount), or a credit that only has "waived" in its words (an
+// installation fee), takes back nothing.
 function lateFeeSplit(bill: RuleBill) {
   const fees = charges(bill).filter((l) => l.chargeClass === "late_fee" && l.amountCents > 0);
-  const credits = charges(bill).filter((l) => l.amountCents < 0 && l.chargeClass !== "payment");
-  const taken = (fee: RuleLine) =>
-    /\bwaive[dr]?\b|\bwaiver\b/i.test(fee.description) ||
-    credits.some((c) => c.amountCents === -fee.amountCents || lateCredit.test(c.description));
-  return { shown: fees.filter((f) => !taken(f)), credited: fees.filter(taken) };
+  const credits = charges(bill).filter(
+    (l) => l.amountCents < 0 && l.chargeClass !== "payment" && l.chargeClass !== "discount",
+  );
+  const used = new Set<string>();
+  const shown: RuleLine[] = [];
+  const credited: RuleLine[] = [];
+  for (const fee of fees) {
+    if (WAIVED.test(fee.description)) {
+      credited.push(fee);
+      continue;
+    }
+    const credit = credits.find(
+      (c) =>
+        !used.has(c.id) &&
+        (lateWords.test(c.description) ||
+          (c.amountCents === -fee.amountCents && TAKEN_BACK.test(c.description))),
+    );
+    if (credit) {
+      used.add(credit.id);
+      credited.push(fee);
+    } else shown.push(fee);
+  }
+  return { shown, credited };
 }
 
 // A late fee on the bill that the bill does not also credit.
@@ -174,7 +207,7 @@ export function lateFees(bill: RuleBill): Finding[] {
     confidencePct: confidence(BILL_CONFIDENCE.base.late_fee, bill, evidenceOf(bill, [line])),
     lineIds: [line.id],
     noteIds: [],
-    facts: { cents: cap(line.amountCents) },
+    facts: { cents: cap(line.amountCents), word: lateWordOf(line.description) },
   }));
 }
 
@@ -529,11 +562,9 @@ export function duplicateCharges(bill: RuleBill, earlier: RuleBill | undefined):
       facts: { cents: cap(first.amountCents), count: group.length },
     });
   }
-  if (
-    earlier &&
-    isComplete(earlier) &&
-    daysBetween(earlier.billDate, bill.billDate) <= REPEAT_WITHIN_DAYS
-  ) {
+  // The same one-time charge on the bill before (the same window as the price rule uses: a corrected copy
+  // from days ago is not "the bill before").
+  if (earlier && isComplete(earlier) && isPreviousBill(earlier, bill)) {
     for (const line of charges(bill)) {
       if (line.chargeClass !== "one_time" || line.amountCents < DUPLICATE_MIN_CENTS) continue;
       if (!hasLabel(line)) continue;
@@ -622,6 +653,9 @@ export type BillFindings = {
   // Found but not shown (too unsure), or something Jane could not place (a fee under a "fees" heading that
   // the provider's list does not name): the report says it could not tell, and does not say "nothing".
   hidden: number;
+  // The kinds of finding among those hidden (the fees Jane could not place count as company fees), so a
+  // report never says it saw none of a kind it found and held back.
+  hiddenCodes?: FindingCode[];
   looked: Looked;
 };
 
@@ -647,9 +681,15 @@ export function findingsFor(
     ...contractEnding(bill, today),
   ];
   const shown = all.filter((f) => f.confidencePct >= BILL_CONFIDENCE.showMin);
+  const unplaced = unplacedFeeCount(bill);
+  const hiddenCodes = new Set<FindingCode>(
+    all.filter((f) => f.confidencePct < BILL_CONFIDENCE.showMin).map((f) => f.code),
+  );
+  if (unplaced > 0) hiddenCodes.add("company_fee");
   return {
     findings: shown.sort(order),
-    hidden: all.length - shown.length + unplacedFeeCount(bill),
+    hidden: all.length - shown.length + unplaced,
+    hiddenCodes: [...hiddenCodes],
     looked: {
       earlierBillDate:
         earlier && isComplete(bill) && isComplete(earlier) && isPreviousBill(earlier, bill)
@@ -662,24 +702,36 @@ export function findingsFor(
   };
 }
 
-// The findings of every bill in a set: bills are grouped by account, and each is held against the
-// latest bill of its account that is strictly earlier (a bill uploaded twice is never its own
-// "earlier"). A bill with no account hash has nothing to be compared with.
+// The bill before, for a bill: among the account's read bills dated a month earlier (PREVIOUS_BILL_DAYS),
+// the one the most of this bill's monthly charges can be held against (two invoices on one account can
+// share a date: internet and voice), the latest of those when several tie. None when no bill of the
+// account is dated a month earlier.
+export function billBefore(bill: RuleBill, others: RuleBill[]): RuleBill | undefined {
+  if (bill.accountHash === null) return undefined;
+  const near = others
+    .filter(
+      (other) =>
+        other.id !== bill.id &&
+        other.accountHash === bill.accountHash &&
+        other.status === "read" &&
+        other.billDate < bill.billDate &&
+        isPreviousBill(other, bill),
+    )
+    .sort((a, b) => b.billDate.localeCompare(a.billDate) || a.id.localeCompare(b.id));
+  let best = near[0];
+  let most = best ? priceComparisons(bill, best) : 0;
+  for (const other of near.slice(1)) {
+    const pairs = priceComparisons(bill, other);
+    if (pairs > most) [best, most] = [other, pairs];
+  }
+  return best;
+}
+
+// The findings of every bill in a set: bills are grouped by account, and each is held against its bill
+// before (billBefore; a bill uploaded twice is never its own "earlier"). A bill with no account hash has
+// nothing to be compared with.
 export function buildFindings(bills: RuleBill[], today: string): Map<string, BillFindings> {
   const result = new Map<string, BillFindings>();
-  for (const bill of bills) {
-    const earlier =
-      bill.accountHash === null
-        ? undefined
-        : bills
-            .filter(
-              (other) =>
-                other.accountHash === bill.accountHash &&
-                other.status === "read" &&
-                other.billDate < bill.billDate,
-            )
-            .sort((a, b) => b.billDate.localeCompare(a.billDate))[0];
-    result.set(bill.id, findingsFor(bill, earlier, today));
-  }
+  for (const bill of bills) result.set(bill.id, findingsFor(bill, billBefore(bill, bills), today));
   return result;
 }

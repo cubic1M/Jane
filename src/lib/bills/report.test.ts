@@ -281,7 +281,7 @@ describe("the report", () => {
   it("(F8) says a late fee the bill itself credits was not flagged, not that there was none", () => {
     const credited = buildReport(read, { ...NOTHING, looked: { ...LOOKED, lateFeeCredited: 1 } });
     expect(credited.checked).toContain(
-      "A late fee on this bill is credited on the same bill, so Jane did not flag it.",
+      "A late fee on this bill has a credit or a waiver beside it on the same bill, so Jane did not flag it.",
     );
     expect(credited.checked.join(" ")).not.toMatch(/saw no late fee/);
   });
