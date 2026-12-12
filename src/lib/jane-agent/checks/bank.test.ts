@@ -17,6 +17,8 @@ const NOT_ASKABLE = new Set([
   "admin",
   "gift",
   "api",
+  // The bill check (BUSINESS=1) is a separate business product: the consumer chat knows nothing of it.
+  "business",
   "goodbye",
   "icons",
   "join",

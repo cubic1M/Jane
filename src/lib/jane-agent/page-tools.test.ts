@@ -15,6 +15,8 @@ const tools = new Set(CHAT_TOOLS.map((t) => t.name));
 const NOT_ASKABLE = new Set([
   "admin",
   "api",
+  // The bill check (BUSINESS=1) is a separate business product: the consumer chat knows nothing of it.
+  "business",
   "favicon.ico",
   // A sheet opened from a card ("I'll do it myself"): its words are the card's, so nothing new to ask.
   "fill",
