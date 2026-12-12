@@ -17,7 +17,11 @@ function walk(dir: string): string[] {
 describe("checkLetter is not wired into anything", () => {
   it("is named only in its own file and in tests", () => {
     const users = walk("src").filter(
-      (file) => !/\.test\.tsx?$/.test(file) && readFileSync(file, "utf8").includes("checkLetter"),
+      (file) =>
+        !/\.test\.tsx?$/.test(file) &&
+        readFileSync(file, "utf8")
+          .split("\n")
+          .some((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && line.includes("checkLetter")),
     );
     expect(users).toEqual(["src/lib/letters/check.ts"]);
   });
