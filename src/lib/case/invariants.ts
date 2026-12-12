@@ -1,3 +1,4 @@
+import { AGENT_MAX_FOLLOW_UPS } from "@/config/agent";
 import { CASE_JOB_OVERDUE_MINUTES, CASE_REPLAY_DAYS } from "@/config/case";
 import { TICK_JOB_KINDS } from "@/config/jobs";
 import { TRIAL_ID_PREFIX } from "@/config/trial";
@@ -141,8 +142,9 @@ type Row = Omit<LoggedEvent, "createdAt"> & { createdAt: string };
 // 1, 2, 3. And none had to be trimmed: something the engine put in a record that a record may not
 // hold is a fault to fix, even though the case went on.
 //
-// Cases are older than their records, so a case is held to the first rule from the first event it
-// has a record for: before that, none were being kept.
+// Cases are older than their records, so the first rule holds for the events from the moment the
+// first record was ever written: before that, none were being kept. A case none of whose records
+// were kept, or whose first choice has none, is caught from then on.
 
 export type RecordedDecision = {
   seq: number;
@@ -167,9 +169,15 @@ const AGREES: { [T in ChoiceEventType]: Agrees<T> } = {
   request_due: (_, d) => is(d, "next_step", "email"),
   request_sent: (e, d) =>
     e.channel === "voice" ? is(d, "next_step", "call") : is(d, "message_check", "send"),
+  // What the event implies is the table's: the follow-ups are spent at the limit. The record must
+  // say that limit, and how many had been sent, not just agree with itself.
   follow_up_due: (e, d) => {
-    const limit = (d.facts as { limit?: unknown } | null)?.limit;
-    return typeof limit === "number" && is(d, "timer", e.sentSoFar >= limit ? "team" : "follow_up");
+    const facts = (d.facts ?? {}) as { limit?: unknown; sentSoFar?: unknown };
+    return (
+      is(d, "timer", e.sentSoFar >= AGENT_MAX_FOLLOW_UPS ? "team" : "follow_up") &&
+      facts.limit === AGENT_MAX_FOLLOW_UPS &&
+      facts.sentSoFar === e.sentSoFar
+    );
   },
   send_started: (_, d) => is(d, "send_mark", "send"),
   // The hand-off's own code is the first of its reasons.
@@ -206,14 +214,15 @@ export type DecisionFaults = {
   trimmed: boolean;
 };
 
-// What is wrong with one case's records, against its log.
+// What is wrong with one case's records, against its log. `since`: records were being kept from
+// then (null: none ever were, so none are asked for).
 export function decisionFaults(
   log: readonly LoggedEvent[],
   decisions: readonly RecordedDecision[],
+  since: Date | null,
 ): DecisionFaults {
   const inOrder = [...decisions].sort((a, b) => a.seq - b.seq);
   const linked = inOrder.filter((d) => d.eventSeq !== null);
-  const since = Math.min(...linked.map((d) => d.eventSeq!));
   const choices = new Map(log.filter((e) => isChoiceEvent(e.type)).map((e) => [e.seq, e]));
   const matched = (event: LoggedEvent) => {
     const records = linked.filter((d) => d.eventSeq === event.seq);
@@ -227,7 +236,7 @@ export function decisionFaults(
   return {
     unrecorded:
       linked.some((d) => !choices.has(d.eventSeq!)) ||
-      [...choices.values()].some((e) => e.seq >= since && !matched(e)),
+      [...choices.values()].some((e) => since !== null && e.createdAt >= since && !matched(e)),
     choseRuledOut: inOrder.some(
       (d) => !((d.options ?? []) as Option[]).some((o) => o.code === d.chosen && o.open),
     ),
@@ -246,9 +255,10 @@ export async function decisionChecks({
 }: { client?: PrismaClient; now?: Date; only?: string } = {}): Promise<DecisionChecks> {
   // One statement, so a case's log and its records are read as of one moment.
   const cases = await systemDb(WHY, client).$queryRaw<
-    { id: string; log: Row[] | null; decisions: RecordedDecision[] }[]
+    { id: string; since: string | null; log: Row[] | null; decisions: RecordedDecision[] | null }[]
   >(Prisma.sql`
     SELECT a.id,
+      (SELECT min(created_at) FROM case_decisions) AS since,
       (SELECT json_agg(json_build_object('seq', e.seq, 'type', e.type, 'channel', e.channel,
         'payload', e.payload, 'createdAt', e.created_at) ORDER BY e.seq)
        FROM case_events e WHERE e.action_id = a.id) AS log,
@@ -257,7 +267,9 @@ export async function decisionChecks({
        FROM case_decisions d WHERE d.action_id = a.id) AS decisions
     FROM actions a
     WHERE ${people("a.user_id", only)}
-      AND EXISTS (SELECT 1 FROM case_decisions d WHERE d.action_id = a.id)
+      AND (EXISTS (SELECT 1 FROM case_decisions d WHERE d.action_id = a.id)
+        OR EXISTS (SELECT 1 FROM case_events e WHERE e.action_id = a.id
+          AND e.created_at >= (SELECT min(created_at) FROM case_decisions)))
       AND (a.status::text IN ('queued', 'in_progress', 'waiting_on_user')
         OR a.updated_at > ${new Date(now.getTime() - CASE_REPLAY_DAYS * DAY_MS)})
     ORDER BY a.id`);
@@ -267,11 +279,11 @@ export async function decisionChecks({
     numberGaps: [],
     trimmed: [],
   };
-  for (const { id, log, decisions } of cases) {
+  for (const { id, since, log, decisions } of cases) {
     const events = (log ?? []).map((e) => ({ ...e, createdAt: new Date(e.createdAt) }));
     let faults: DecisionFaults;
     try {
-      faults = decisionFaults(events, decisions);
+      faults = decisionFaults(events, decisions ?? [], since ? new Date(since) : null);
     } catch {
       // An event this code doesn't know can't be checked.
       faults = { unrecorded: true, choseRuledOut: false, numberGaps: false, trimmed: false };

@@ -61,18 +61,27 @@ const WORDS: Record<FindingCode, (f: Finding) => { title: string; detail: string
     title: `One monthly charge went up by about ${money(num(f, "cents"))}`,
     detail: `It was ${money(num(f, "fromCents"))} on the bill dated ${day(f, "earlierBillDate")} and is ${money(num(f, "toCents"))} on this one.`,
   }),
+  // "A month" is said only when the discount line's own printed period is a month (findings.ts perOf).
   promo_ending: (f) =>
     f.amountCents > 0
-      ? {
-          title: `A discount worth about ${money(num(f, "cents"))} a month is stated to end on ${day(f, "date")}`,
-          detail: `The bill says a promotional price ends on ${day(f, "date")}. The bill may be about ${money(num(f, "cents"))} a month higher after that.`,
-        }
+      ? f.per === "month"
+        ? {
+            title: `A discount worth about ${money(num(f, "cents"))} a month is stated to end on ${day(f, "date")}`,
+            detail: `The bill says a promotional price ends on ${day(f, "date")}. The bill may be about ${money(num(f, "cents"))} a month higher after that.`,
+          }
+        : {
+            title: `A discount of ${money(num(f, "cents"))} on this bill is stated to end on ${day(f, "date")}`,
+            detail: `The bill says a promotional price ends on ${day(f, "date")}. The bill may be higher after that, by about the amount of that discount.`,
+          }
       : {
           title: `The bill states a promotion ends on ${day(f, "date")}`,
           detail: "Jane could not tell which charge the promotion is on, so it shows no amount.",
         },
   promo_expired: (f) => ({
-    title: `A discount of about ${money(num(f, "cents"))} a month on the bill before is not on this one`,
+    title:
+      f.per === "month"
+        ? `A discount of about ${money(num(f, "cents"))} a month on the bill before is not on this one`
+        : `A discount of ${money(num(f, "cents"))} on the bill before is not on this one`,
     detail: `That bill stated a promotion would end on ${day(f, "date")}.`,
   }),
   duplicate_charge: (f) =>
@@ -119,6 +128,7 @@ export const REASON_TEXT: Record<string, string> = {
   copied_twice: "Jane read one line of the bill as if it were printed twice.",
   amount_too_large: "An amount on the bill is too large to be right.",
   no_bill_date: "Jane could not read the bill's date.",
+  bill_date_not_found: "The bill's date, as Jane read it, is not printed in your file.",
   same_bill_twice: "Jane already has this bill.",
   not_a_bill: "This does not look like a phone or internet bill.",
   too_long: "This bill is too long for Jane to read in one go yet.",
@@ -132,18 +142,16 @@ export type BillSummary = {
   checkLevel: CheckLevel;
   // The lines add up to a total the bill states.
   sumChecked: boolean;
-  // That total is printed in the file's own text, so the reading is complete.
+  // That total is printed in the file's own text and the bill's own balance adds up: the reading is complete.
   complete: boolean;
-  // An earlier bill of the same account, also complete, was there to compare with.
-  hasEarlier: boolean;
+  // The bill prints its previous balance, payments, new charges and total due, and they do not add up.
+  balanceOff: boolean;
   // Jane has the provider's own list of fees for this bill's vendor.
   hasFeeList: boolean;
   // A sentence on the bill gives an agreement's end date.
   hasContractSentence: boolean;
   // Some date sentences were printed without a year or a single date, and were not used.
   unusedDates: number;
-  // Some line is tied to a service that is not a count of seats or lines (what repeated charges need).
-  hasServiceLinks: boolean;
 };
 
 export type Report = {
@@ -185,20 +193,37 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
   }
 
   const fromPicture = bill.checkLevel !== "text_checked";
-  const ranRepeats = bill.complete && bill.hasServiceLinks;
-  const ranChanges = bill.complete && bill.hasEarlier;
+  const { looked } = result;
+  // A check is listed only if it was held against something: a price check that matched no charge to the
+  // bill before did not run.
+  const ranRepeats = bill.complete && looked.repeatLines > 0;
+  const ranChanges = bill.complete && looked.priceCompared > 0 && looked.earlierBillDate !== null;
+  const fees = bill.hasFeeList && bill.sumChecked;
 
-  // What was looked at. Each line is here only because the check ran on this bill and could have fired.
+  // What Jane saw, in words that claim no more than was looked for: each line is here only because the check
+  // ran on this bill and could have fired.
   const checked: string[] = [];
   if (bill.sumChecked) checked.push("The lines add up to the charges the bill states.");
-  checked.push("No late fee.");
-  if (bill.hasFeeList) checked.push("No company-set fees large enough to stand out.");
-  checked.push(`The bill states no promotion ending in the next ${PROMO_ENDING_DAYS} days.`);
+  checked.push(
+    looked.lateFeeCredited > 0
+      ? "A late fee on this bill is credited on the same bill, so Jane did not flag it."
+      : "Jane saw no late fee on this bill.",
+  );
+  if (fees) checked.push("Jane saw no company-set fees large enough to stand out.");
+  checked.push(
+    `Jane saw no promotion end date on this bill within the next ${PROMO_ENDING_DAYS} days.`,
+  );
   if (bill.hasContractSentence) {
-    checked.push(`The bill states no agreement ending in the next ${CONTRACT_ENDING_DAYS} days.`);
+    checked.push(
+      `Jane saw no agreement end date on this bill within the next ${CONTRACT_ENDING_DAYS} days.`,
+    );
   }
-  if (ranRepeats) checked.push("No charge listed twice for the same service.");
-  if (ranChanges) checked.push("No monthly charge higher than on the bill before.");
+  if (ranRepeats) checked.push("Jane saw no charge listed twice for the same service.");
+  if (ranChanges) {
+    checked.push(
+      `Jane compared ${looked.priceCompared} monthly ${looked.priceCompared === 1 ? "charge" : "charges"} with the bill dated ${longDay(looked.earlierBillDate ?? "")}, and none was higher by enough to flag.`,
+    );
+  }
 
   // What was not, and why.
   const notChecked: string[] = [];
@@ -211,6 +236,10 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
     notChecked.push(
       "The bill states no total to hold the lines against, so a missed line can't be ruled out.",
     );
+  } else if (bill.balanceOff) {
+    notChecked.push(
+      "The previous balance, payments, new charges and total due on the bill do not add up, so a line may have been missed, or a total may be only part of the bill.",
+    );
   } else if (!bill.complete) {
     notChecked.push(
       "The bill's total could not be found in the file's text, so a missed line can't be ruled out.",
@@ -218,15 +247,19 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
   }
   if (!bill.complete) {
     notChecked.push(
-      "Price changes, ended discounts and charges listed twice are looked for only when the lines add up to a total printed in the file, so they were not looked for.",
+      "Price changes, ended discounts and charges listed twice are looked for only when the lines add up to a total printed in the file and the bill's own balance adds up, so they were not looked for.",
     );
   } else {
-    if (!bill.hasEarlier) {
+    if (looked.earlierBillDate === null) {
       notChecked.push(
-        "Price changes and ended discounts need an earlier bill from the same account that was also read completely.",
+        "Price changes and ended discounts need the bill before from the same account (dated about a month earlier) that was also read completely.",
+      );
+    } else if (looked.priceCompared === 0) {
+      notChecked.push(
+        `Jane could not match any monthly charge on this bill to the same charge on the bill dated ${longDay(looked.earlierBillDate)} (the labels, periods, places or counts did not line up), so price changes were not checked.`,
       );
     }
-    if (!bill.hasServiceLinks) {
+    if (looked.repeatLines === 0) {
       notChecked.push(
         "Charges listed twice can only be found when a line is tied to a service on the bill, so they were not looked for.",
       );
@@ -235,6 +268,10 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
   if (!bill.hasFeeList) {
     notChecked.push(
       "Jane has no list of this provider's fees, so it can't tell which charges the company sets itself.",
+    );
+  } else if (!bill.sumChecked) {
+    notChecked.push(
+      "Company-set fees are measured against the bill's stated total, which this bill does not give, so they were not looked for.",
     );
   }
   if (!bill.hasContractSentence) {

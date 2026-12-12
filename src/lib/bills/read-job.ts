@@ -174,21 +174,32 @@ async function readBillOnce(
     ? accountHash(checked.account.normalized, checked.vendorKey ?? "unknown")
     : null;
   // The same bill uploaded twice (a file saved again, not the same bytes): the second makes no findings.
-  const twin =
-    checked.billDate && (hash || checked.invoiceNumber)
+  // Two invoices on one account can share a date (internet and voice), so a date alone is not the same
+  // bill: when both print an invoice number it must be the same one, and when they do not, the charges
+  // must be the same too.
+  const sameDay =
+    checked.billDate && hash
+      ? await db.businessBills.findMany({
+          where: { id: { not: billId }, accountHash: hash, billDate: toDate(checked.billDate) },
+          select: { invoiceNumber: true, newChargesCents: true, totalDueCents: true },
+        })
+      : [];
+  const sameInvoice =
+    checked.billDate && hash && checked.invoiceNumber
       ? await db.businessBills.findFirst({
-          where: {
-            id: { not: billId },
-            OR: [
-              ...(hash ? [{ accountHash: hash, billDate: toDate(checked.billDate) }] : []),
-              ...(hash && checked.invoiceNumber
-                ? [{ accountHash: hash, invoiceNumber: checked.invoiceNumber }]
-                : []),
-            ],
-          },
+          where: { id: { not: billId }, accountHash: hash, invoiceNumber: checked.invoiceNumber },
           select: { id: true },
         })
       : null;
+  const twin =
+    sameInvoice !== null ||
+    sameDay.some((other) =>
+      other.invoiceNumber !== null && checked.invoiceNumber !== null
+        ? other.invoiceNumber === checked.invoiceNumber
+        : other.newChargesCents !== null &&
+          other.newChargesCents === checked.newChargesCents &&
+          other.totalDueCents === checked.totalDueCents,
+    );
   const status = twin ? "needs_review" : checked.status;
   const reason = twin ? "same_bill_twice" : checked.reason;
 

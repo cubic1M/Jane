@@ -161,11 +161,36 @@ describe.runIf(url)("the checks on decision records", { timeout: 60_000 }, () =>
     await advanceCase(
       userId,
       actionId,
-      { type: "reply_kept", at: new Date(), messageId: "m", why: "unverified" },
+      // From before the first record was written.
+      {
+        type: "reply_kept",
+        at: new Date("2020-01-01T00:00:00Z"),
+        messageId: "m",
+        why: "unverified",
+      },
       {},
       client,
     );
     expect(await client.caseEvent.count({ where: { actionId } })).toBe(1);
     expect(await checks(userId)).toEqual(clean);
+  });
+
+  it("list a case none of whose records were kept, once records were being kept", async () => {
+    // Records have been written by now (the cases above).
+    await worked();
+    const { userId, actionId } = await approved("insurance_reshop");
+    await client.action.update({
+      where: { id: actionId },
+      data: { status: "in_progress", agentState: "waiting_reply" },
+    });
+    await advanceCase(
+      userId,
+      actionId,
+      { type: "reply_kept", at: new Date(), messageId: "m", why: "unverified" },
+      {},
+      client,
+    );
+    expect(await client.caseDecision.count({ where: { actionId } })).toBe(0);
+    expect(await checks(userId)).toEqual({ ...clean, unrecorded: [actionId] });
   });
 });

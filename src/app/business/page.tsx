@@ -47,13 +47,7 @@ export default async function BusinessPage() {
                       {bill.billDate ? `Bill dated ${longDay(bill.billDate)}` : "Date not read yet"}
                     </span>
                   </span>
-                  <span className="text-sm font-medium">
-                    {bill.status === "read"
-                      ? bill.findingCount === 0
-                        ? "Nothing to flag"
-                        : `${bill.findingCount} to look at`
-                      : bill.statusLabel}
-                  </span>
+                  <span className="text-sm font-medium">{bill.outcome}</span>
                 </Link>
               </li>
             ))}

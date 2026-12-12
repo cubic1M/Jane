@@ -60,6 +60,11 @@ export function toRuleBill(
     checkLevel: result.checkLevel,
     sumChecked: result.sumChecked,
     totalInFile: result.totalInFile,
+    statementAddsUp: result.statementAddsUp,
+    periodStart: result.periodStart,
+    periodEnd: result.periodEnd,
+    vendorKey: result.vendorKey,
+    reason: result.reason,
     services: result.services.map((svc) => ({
       position: svc.position,
       kind: svc.kind,
@@ -67,6 +72,8 @@ export function toRuleBill(
       speedDownMbps: svc.speedDownMbps,
       speedUpMbps: svc.speedUpMbps,
       lineCount: svc.lineCount,
+      phoneNumber: svc.phoneNumber,
+      serviceAddress: svc.serviceAddress,
     })),
     lines: result.lines.map((l) => {
       const c = classifyLine(l, result.vendorKey);
@@ -74,6 +81,7 @@ export function toRuleBill(
         id: `${id}:line:${l.position}`,
         position: l.position,
         description: l.description,
+        quote: l.quote,
         sectionHeading: l.sectionHeading,
         amountCents: l.amountCents,
         isSubtotal: l.isSubtotal,

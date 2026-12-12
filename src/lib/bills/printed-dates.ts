@@ -90,6 +90,30 @@ export function datesIn(text: string): string[] {
   return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.date))];
 }
 
+// Whether a text prints this month and day with no year after it: "Dec 5", "December 5th", "12/5".
+const MONTH_PATTERNS = [
+  "jan(?:uary)?",
+  "feb(?:ruary)?",
+  "mar(?:ch)?",
+  "apr(?:il)?",
+  "may",
+  "june?",
+  "july?",
+  "aug(?:ust)?",
+  "sept?(?:ember)?",
+  "oct(?:ober)?",
+  "nov(?:ember)?",
+  "dec(?:ember)?",
+];
+export function printsMonthDay(text: string, month: number, day: number): boolean {
+  const named = new RegExp(
+    `\\b${MONTH_PATTERNS[month - 1]}\\.?\\s+0?${day}(?:st|nd|rd|th)?\\b(?!,?\\s*\\d{4}\\b)`,
+    "i",
+  );
+  const numeric = new RegExp(`(?<![\\d/])0?${month}/0?${day}(?![\\d/])`);
+  return named.test(text) || numeric.test(text);
+}
+
 // Whether a text writes some date without its year.
 export const hasYearlessDate = (text: string): boolean => {
   // A date with a year is not "without": take those out first.

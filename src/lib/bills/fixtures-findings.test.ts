@@ -30,10 +30,11 @@ describe("a made-up bill, end to end", () => {
     const { rule } = await rows("cable-three-page");
     // 73 days ahead is outside the 60-day window.
     expect(findingsFor(rule, undefined, "2026-12-09").findings).toEqual([]);
-    // Sixty days ahead of the promotion's end, it is in the window and tied to its discount line.
+    // Sixty days ahead of the promotion's end, it is in the window and tied to its discount line. That line
+    // prints no period of its own, so it is not called a month's worth (F6).
     const near = findingsFor(rule, undefined, "2026-12-22");
     expect(near.findings.map((f) => [f.code, f.amountCents, f.per])).toEqual([
-      ["promo_ending", 2000, "month"],
+      ["promo_ending", 2000, "once"],
     ]);
     expect(near.findings[0].confidencePct).toBe(85);
   });
@@ -65,7 +66,9 @@ describe("a made-up bill, end to end", () => {
     const fee = findingsFor(rule, undefined, "2026-12-09").findings.find(
       (f) => f.code === "company_fee",
     );
-    expect(fee).toMatchObject({ amountCents: 1275, confidencePct: 85 });
+    // The provider's page calls its universal service charges cost recovery for what a government requires
+    // (F7), so the $5.90 federal one is no longer counted: $12.75 less $5.90.
+    expect(fee).toMatchObject({ amountCents: 685, confidencePct: 85 });
   });
 
   it("wireless: twelve lines, none of it a duplicate, no total left out", async () => {
@@ -124,7 +127,7 @@ describe("a made-up bill, end to end", () => {
 describe("two completely read bills of one account", () => {
   it("find the price that rose, from the bills as drawn, as sure as the rule gets", async () => {
     const [september, november] = await Promise.all([
-      rows("monthly-september"),
+      rows("monthly-october"),
       rows("monthly-november"),
     ]);
     for (const { result } of [september, november]) {
@@ -134,7 +137,7 @@ describe("two completely read bills of one account", () => {
     expect(
       found.get("monthly-november")?.findings.map((f) => [f.code, f.amountCents, f.confidencePct]),
     ).toEqual([["price_rose", 1000, 90]]);
-    expect(found.get("monthly-september")?.findings).toEqual([]);
+    expect(found.get("monthly-october")?.findings).toEqual([]);
   });
 });
 
@@ -148,17 +151,16 @@ describe("what the person is shown", () => {
         checkLevel: result.checkLevel,
         sumChecked: result.sumChecked,
         complete: result.sumChecked && result.totalInFile,
-        hasEarlier: false,
+        balanceOff: false,
         hasFeeList: false,
         hasContractSentence: false,
         unusedDates: 0,
-        hasServiceLinks: true,
       },
       findingsFor(rule, undefined, "2026-12-09"),
     );
     expect(report.state).toBe("nothing");
     expect(report.checked).toContain("The lines add up to the charges the bill states.");
     expect(report.checked.join(" ")).not.toMatch(/company-set fees|bill before/);
-    expect(report.notChecked.join(" ")).toMatch(/need an earlier bill from the same account/);
+    expect(report.notChecked.join(" ")).toMatch(/need the bill before from the same account/);
   });
 });
