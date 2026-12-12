@@ -85,6 +85,10 @@ export const RATE_LIMITS = {
   documents: { limit: 20, windowSeconds: 60 * 60 },
   // Uploading business bills (each is read by Claude), per user.
   businessBills: { limit: 20, windowSeconds: 60 * 60 },
+  // The permission letter (src/lib/letters): looking at one and signing it (a typed account number is
+  // checked each time, so this also stops guessing one), and ending one. Per user.
+  letterTry: { limit: 30, windowSeconds: 60 * 60 },
+  letterEnd: { limit: 20, windowSeconds: 60 * 60 },
   // Starting a practice negotiation, and playing one a step at a time, per user. Each start makes a
   // practice person and copies a bill.
   practiceStart: PRACTICE_START_LIMIT,
