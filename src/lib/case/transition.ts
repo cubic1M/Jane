@@ -55,6 +55,13 @@ export type Reason =
   | "price_needs_check"
   | "offer_accepted"
   | "offer_declined"
+  | "offer_taken"
+  | "offer_pushed_back"
+  | "ladder_call"
+  | "owner_has_it"
+  | "owner_accepts"
+  | "waiting_for_next_bill"
+  | "price_not_applied"
   | "money_came_back"
   | "money_after_done"
   | "saving_looked_at"
@@ -257,6 +264,49 @@ const savingChecked: Rule<"saving_checked"> = when(["done"], (state) =>
 const kept = <T extends CaseEventType>(): Row<T> =>
   row<T>(same, same, same, same, same, same, same);
 
+// A practice negotiation: Jane's rules weighed a vendor's reply (src/lib/practice/jane/decide.ts) and
+// the event says which way it went.
+const offerRead: Rule<"offer_read"> = (state, event) => {
+  switch (event.next) {
+    case "accept":
+      return because("offer_taken", stay(state, { kind: "send", message: "answer" }));
+    case "ask_owner":
+      return because(
+        "offer_for_person",
+        to(state, { status: "waiting_on_user", agent: "confirming" }),
+      );
+    case "push_back":
+      return because("offer_pushed_back", stay(state, { kind: "send", message: "answer" }));
+    case "call":
+      return because("ladder_call", stay(state, { kind: "send", message: "answer" }));
+    case "hand_off":
+      return because("owner_has_it", toPerson(state));
+    default:
+      return unreachable(event.next);
+  }
+};
+// The owner answered an offer that was theirs: yes goes out as an acceptance, no closes the case.
+const offerDecided: Rule<"offer_decided"> = when(["waiting_on_user"], (s, e) =>
+  e.accepted
+    ? because(
+        "owner_accepts",
+        to(s, { status: "in_progress", agent: "working" }, { kind: "send", message: "answer" }),
+      )
+    : because("offer_declined", to(s, { status: "failed", agent: "finished" })),
+);
+// The acceptance has left: the case waits for the bill that should show the price.
+const acceptanceSent: Rule<"acceptance_sent"> = (s) =>
+  because(
+    "waiting_for_next_bill",
+    to(s, { status: "in_progress", agent: "switching" }, { kind: "wake" }),
+  );
+// The next bill is in: it shows the price, or it doesn't and the owner has it.
+const billChecked: Rule<"bill_checked"> = when(["in_progress"], (s, e) =>
+  e.result === "proven"
+    ? because("price_lowered", finish(s))
+    : because("price_not_applied", toPerson(s)),
+);
+
 // What the rows below do, where one line says it.
 const givenBack: Rule<"start_failed"> = (s) =>
   because("agent_gives_it_back", to(s, { agent: null }));
@@ -323,6 +373,10 @@ const RULES: { [T in CaseEventType]: Row<T> } = {
   answer_sent:         row(no,       answerSent,   answerSent,     no,            no,         no,         no),
   call_read:           row(no,       callRead,     no,             no,            no,         no,         no),
   offer_answered:      row(no,       no,           no,             offerAnswered, no,         no,         no),
+  offer_read:          row(no,       offerRead,    no,             no,            no,         no,         no),
+  offer_decided:       row(no,       no,           no,             offerDecided,  no,         no,         no),
+  acceptance_sent:     row(no,       acceptanceSent, no,           no,            no,         no,         no),
+  bill_checked:        row(no,       no,           no,             no,            billChecked, no,        no),
   resumed:             row(no,       no,           no,             no,            no,         resumed,    no),
   refund_seen:         row(refundSeen, refundSeen, refundSeen,     refundSeen,    refundSeen, refundSeen, refundSeen),
   saving_checked:      row(savingChecked, savingChecked, savingChecked, savingChecked, savingChecked, savingChecked, savingChecked),

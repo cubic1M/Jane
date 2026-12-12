@@ -55,6 +55,16 @@ export function stepChange(event: CaseEvent, after: CaseState): StepChange | nul
       return event.result === "offer" ? waiting : failed(event.result);
     case "offer_answered":
       return event.accepted ? done("offer_accepted") : failed("offer_declined");
+    // A practice negotiation: Jane at work, waiting on the owner, or at the wall.
+    case "offer_read":
+      if (event.next === "ask_owner") return waiting;
+      return event.next === "hand_off" ? failed("hand_off") : running;
+    case "offer_decided":
+      return event.accepted ? running : failed("offer_declined");
+    case "acceptance_sent":
+      return waiting;
+    case "bill_checked":
+      return event.result === "proven" ? done("proven") : failed("not_applied");
     case "self_cancel_asked":
       return { begins: "owner", ...waiting, deadlineAt: new Date(event.confirmAfter) };
     case "self_cancel_reported":
@@ -112,6 +122,9 @@ export function underWay(event: CaseEvent): CaseChannel | null {
     "answer_sent",
     "call_read",
     "offer_answered",
+    "offer_read",
+    "offer_decided",
+    "acceptance_sent",
     "self_cancel_reported",
     "cancel_reminded",
     "cancel_confirmed",

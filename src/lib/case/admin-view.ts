@@ -3,6 +3,7 @@ import { TRIAL_ID_PREFIX } from "@/config/trial";
 import type { ActionStatus, AgentState, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { logQueueView, type Admin } from "@/lib/concierge";
+import { isPracticeUser } from "@/lib/practice/ids";
 import { systemDb } from "@/lib/system-db";
 import {
   effectWords,
@@ -63,9 +64,9 @@ function wordsOf(row: Row): string {
   }
 }
 
-const ruleOf = (step: Step): TimelineEntry["rule"] => ({
-  before: stateWords(step.before),
-  after: stateWords(step.after),
+const ruleOf = (step: Step, practice: boolean): TimelineEntry["rule"] => ({
+  before: stateWords(step.before, { practice }),
+  after: stateWords(step.after, { practice }),
   setOff: step.effects.map(effectWords),
   reason: step.reason ? REASONS[step.reason] : "This version doesn't know this event",
 });
@@ -114,6 +115,9 @@ export async function caseTimeline(
     }),
   ]);
   const position = new Map(steps.map((s) => [s.id, s.position]));
+  // A practice case has no team: the words say the owner has it, and what next month's bill is for.
+  const owner = await db.action.findUnique({ where: { id: actionId }, select: { userId: true } });
+  const practice = isPracticeUser(owner?.userId);
   const explained = new Map(explainCase(events).map((s) => [s.seq, s]));
   const behind = new Map(decisions.map((d) => [d.eventSeq, d]));
   const entries: TimelineEntry[] = events.map((row) => {
@@ -126,7 +130,7 @@ export async function caseTimeline(
       channel: row.channel,
       step: row.stepId ? (position.get(row.stepId) ?? null) : null,
       messageId: typeof messageId === "string" ? messageId : null,
-      rule: ruleOf(explained.get(row.seq)!),
+      rule: ruleOf(explained.get(row.seq)!, practice),
       decision: decision ? shownDecision(decision) : null,
       noRecord: !decision && isChoiceEvent(row.type),
     };

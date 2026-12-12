@@ -54,6 +54,13 @@ export type CallRead =
 export type ReplyKept = "unverified" | "other_sender" | "not_waiting" | "taken";
 export type SavingState = "verified" | "held" | "not_seen" | "done";
 
+// A practice negotiation (src/lib/practice/): what the vendor's reply was, and what Jane did about it.
+// "unclear" is a reply the rules could not place.
+export type OfferReadKind = "offer" | "refusal" | "unclear";
+export type OfferNext = "accept" | "ask_owner" | "push_back" | "call" | "hand_off";
+export type OfferAngle = "evidence" | "no_contract" | "lower" | "service";
+export type BillResult = "proven" | "not_applied";
+
 type Happened =
   // The agent's hand-over: taken on, or given back because its first step couldn't be queued
   // (no longer written, since the job now lands with "started"; older logs have it).
@@ -98,6 +105,38 @@ type Happened =
   // Money seen in the person's own transactions.
   | { type: "refund_seen"; cents: number; seenOn: string; closed: boolean }
   | { type: "saving_checked"; to: SavingState; cents: number }
+  // A practice vendor's reply read as an offer, a refusal or neither, and what Jane does about it.
+  // The figures are the offer's (whole cents, months, 0 for none); a refusal has none.
+  | {
+      type: "offer_read";
+      kind: OfferReadKind;
+      next: OfferNext;
+      round: number;
+      messageId?: string;
+      // A, B, C or D; none for a refusal or a reply that wasn't placed.
+      tier?: string;
+      angle?: OfferAngle;
+      monthlyCents?: number;
+      months?: number;
+      contractMonths?: number;
+      serviceChange?: string;
+      creditCents?: number;
+      feesRemovedCents?: number;
+      paperFeeRemoved?: boolean;
+    }
+  // The owner's yes or no to an offer that was theirs to take.
+  | { type: "offer_decided"; accepted: boolean }
+  // The acceptance has left; the case now waits for the bill that should show the price.
+  | { type: "acceptance_sent"; messageId: string; billOn: string }
+  // The next bill, set against what was agreed.
+  | {
+      type: "bill_checked";
+      result: BillResult;
+      oldCents: number;
+      newCents: number;
+      agreedCents: number;
+      why?: string;
+    }
   // The team changed the status on the queue.
   | { type: "team_changed"; to: ActionStatus }
   // Finished with nothing to hear back (a sample person's past wins).
