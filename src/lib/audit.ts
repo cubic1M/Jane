@@ -270,6 +270,12 @@ export type AuditEvent =
   | "business_bill_failed"
   | "business_bill_viewed"
   | "business_bill_deleted"
+  // A permission letter (src/lib/letters): signed, ended, opened to be printed, or refused. Never the
+  // letter's text, a name or the account number: the letter, bill, vendor, last four digits and version.
+  | "business_letter_signed"
+  | "business_letter_ended"
+  | "business_letter_viewed"
+  | "business_letter_refused"
   // An owner started a practice negotiation on one of their bills: no company is contacted. Not the
   // paper account's "practice_started" below.
   | "practice_case_started"
