@@ -85,6 +85,7 @@ test("pictures of the practice case", async ({ context, page }) => {
         await page.goto(`${HOST}${midway}`);
         const admin = await page.getByRole("link", { name: /team's page/ }).getAttribute("href");
         await page.goto(`${HOST}${admin}`);
+        await page.waitForLoadState("networkidle");
         await page.locator("main").waitFor();
         const offer = page.getByText("What should Jane do about the vendor's reply?").first();
         for (let i = 0; i < 12 && !(await offer.isVisible()); i++) {
