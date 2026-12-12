@@ -356,6 +356,7 @@ model User {
   documents              Document[]
   businesses             Business[]
   businessBills          BusinessBill[]
+  permissionLetters      PermissionLetter[]
   businessBillFiles      BusinessBillFile[]
   businessBillLines      BusinessBillLine[]
   businessBillServices   BusinessBillService[]
@@ -2809,8 +2810,9 @@ model Business {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bills BusinessBill[]
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bills   BusinessBill[]
+  letters PermissionLetter[]
 
   @@index([userId])
   @@map("businesses")
@@ -2867,6 +2869,7 @@ model BusinessBill {
   services BusinessBillService[]
   notes    BusinessBillNote[]
   findings BusinessBillFinding[]
+  letters  PermissionLetter[]
 
   @@unique([userId, fileSha256])
   @@index([userId, billDate])
@@ -5912,4 +5915,53 @@ model TryFeedback {
 
   @@index([createdAt])
   @@map("try_feedback")
+}
+
+// A letter a business signed so that Jane may speak to its phone or internet vendor about one account
+// (src/lib/letters, behind BUSINESS=1). A record: the text exactly as signed, its SHA-256, who signed
+// and when. Nothing here changes after signing except the ending (revoked_at, revoked_on), once; the
+// database refuses everything else (the trigger in the migration). The account number is only in
+// account_number_enc (src/lib/crypto.ts); `text` has the token {ACCOUNT} where it stood.
+model PermissionLetter {
+  id                String    @id @default(cuid())
+  userId            String    @map("user_id")
+  businessId        String    @map("business_id")
+  // The bill it was started from. Set to null if the bill is deleted: the letter stays.
+  billId            String?   @map("bill_id")
+  vendorKey         String    @map("vendor_key")
+  vendorName        String    @map("vendor_name")
+  accountHash       String    @map("account_hash")
+  accountLast4      String    @map("account_last4")
+  accountNumberEnc  String    @map("account_number_enc")
+  businessName      String    @map("business_name")
+  businessAddress   String    @map("business_address")
+  serviceAddress    String?   @map("service_address")
+  signerName        String    @map("signer_name")
+  signerTitle       String    @map("signer_title")
+  // The address the signer signed in with at that moment (the user id is user_id).
+  signerSignInEmail String    @map("signer_sign_in_email")
+  contactPhone      String    @map("contact_phone")
+  contactEmail      String    @map("contact_email")
+  // Jane's own details as printed in this letter ("" when not set).
+  agentLegalName    String    @map("agent_legal_name")
+  agentAddress      String    @map("agent_address")
+  agentPhone        String    @map("agent_phone")
+  agentEmail        String    @map("agent_email")
+  templateVersion   String    @map("template_version")
+  text              String
+  textSha256        String    @map("text_sha256")
+  signedAt          DateTime  @map("signed_at") @db.Timestamptz(3)
+  // The person's own day (src/lib/today.ts); expires_on is the last day it counts.
+  signedOn          DateTime  @map("signed_on") @db.Date
+  expiresOn         DateTime  @map("expires_on") @db.Date
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedOn         DateTime? @map("revoked_on") @db.Date
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bill     BusinessBill? @relation(fields: [billId], references: [id], onDelete: SetNull)
+
+  @@index([userId, vendorKey, accountHash])
+  @@index([userId, signedAt])
+  @@map("permission_letters")
 }
