@@ -21,12 +21,19 @@ export type FeeEntry = {
   url: string;
   read: boolean;
   checkedOn: string;
+  // For a federal universal service or 911 charge the file calls a company fee: the provider's own
+  // sentence, as its page prints it (under 15 words), that says the charge is the company's and not
+  // government-required. `url` is the page and `checkedOn` the day it was read. Without one it is a
+  // pass-through (src/lib/bills/review3-fees.test.ts fails on an entry that has none).
+  quote?: string;
 };
 
 const CHECKED = "2026-12-09";
 // The federal universal service and 911 entries were read again on this day (bill-check/status.md, F7).
 const AGAIN = "2026-12-12";
 const again = (entries: FeeEntry[]): FeeEntry[] => entries.map((e) => ({ ...e, checkedOn: AGAIN }));
+const said = (quote: string, entries: FeeEntry[]): FeeEntry[] =>
+  entries.map((e) => ({ ...e, quote }));
 const fee = (klass: FeeClass, url: string, read: boolean, ...labels: string[]): FeeEntry[] =>
   labels.map((label) => ({ label, class: klass, url, read, checkedOn: CHECKED }));
 const company = (url: string, read: boolean, ...labels: string[]) =>
@@ -68,14 +75,16 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
       "Directory Listing Management Fee",
       "Voice Network Investment",
     ),
-    // Comcast's own words: "not a tax or government-mandated fee".
-    ...again(
-      company(
-        COMCAST,
-        true,
-        "Universal Connectivity Charge",
-        "Federal Universal Service Fee",
-        "Federal USF Fee",
+    ...said(
+      "This is not a tax or government-mandated fee.",
+      again(
+        company(
+          COMCAST,
+          true,
+          "Universal Connectivity Charge",
+          "Federal Universal Service Fee",
+          "Federal USF Fee",
+        ),
       ),
     ),
     ...government(
@@ -180,13 +189,17 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
   ],
   ringcentral: [
     ...company(RINGCENTRAL, true, "Compliance and Administrative Cost Recovery Fee"),
-    // Its 911 page: "not a government-mandated charge".
-    ...again(company(RINGCENTRAL_E911, true, "E911 Service Fee")),
+    ...said(
+      "This is not a government-mandated charge.",
+      again(company(RINGCENTRAL_E911, true, "E911 Service Fee")),
+    ),
   ],
   nextiva: [
     ...company(NEXTIVA, true, "Regulatory Recovery Fee"),
-    // Its page: the 911 fee is "not a tax or charge assessed by any governmental agency".
-    ...again(company(NEXTIVA, true, "E911 Fee")),
+    ...said(
+      "This fee is not a tax or charge assessed by any governmental agency.",
+      again(company(NEXTIVA, true, "E911 Fee")),
+    ),
     ...government(
       NEXTIVA,
       true,
@@ -198,9 +211,11 @@ export const VENDOR_FEES: Readonly<Record<string, readonly FeeEntry[]>> = {
   ],
   "8x8": [
     ...company(EIGHT_X_EIGHT, false, "Regulatory Recovery Fee"),
-    // Its 911 page: "not a tax, and it is not remitted to any government agency"; the 911 tax is the one
-    // a state or local authority assesses.
-    ...again(company(EIGHT_X_EIGHT_E911, true, "E911 Service Fee")),
+    // The 911 tax is the one a state or local authority assesses.
+    ...said(
+      "is not a tax, and it is not remitted to any government agency",
+      again(company(EIGHT_X_EIGHT_E911, true, "E911 Service Fee")),
+    ),
     ...again(government(EIGHT_X_EIGHT_E911, true, "E911 Tax")),
     ...again(passThrough(EIGHT_X_EIGHT, true, "Universal Service Surcharge")),
   ],

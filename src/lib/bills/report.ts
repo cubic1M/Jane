@@ -48,11 +48,23 @@ const amountText = (finding: Finding): string | null => {
     : money(finding.amountCents);
 };
 
+const LATE_NOUN: Record<string, string> = {
+  late: "a late fee",
+  past_due: "a past-due charge",
+  finance: "a finance charge",
+  interest: "an interest charge",
+};
+
 const WORDS: Record<FindingCode, (f: Finding) => { title: string; detail: string }> = {
-  late_fee: (f) => ({
-    title: `A late fee of ${money(num(f, "cents"))} is on this bill`,
-    detail: "The bill lists a late payment charge.",
-  }),
+  // Said as the bill's own label calls it, by a closed set of words (findings.ts lateWordOf): never a
+  // late fee for what the label says is a finance charge.
+  late_fee: (f) => {
+    const noun = LATE_NOUN[String(f.facts.word)] ?? LATE_NOUN.late;
+    return {
+      title: `${noun[0].toUpperCase()}${noun.slice(1)} of ${money(num(f, "cents"))} is on this bill`,
+      detail: `The bill lists ${noun}.`,
+    };
+  },
   company_fee: (f) => ({
     title: `Company-set fees add up to about ${money(num(f, "cents"))} a month`,
     detail: `${num(f, "feeCount")} ${num(f, "feeCount") === 1 ? "charge" : "charges"} on this bill ${num(f, "feeCount") === 1 ? "is" : "are"} set by the company itself: not taxes, and not required by a government. Together that is about ${percent(num(f, "shareTenths"))} of the charges before tax.`,
@@ -157,6 +169,8 @@ export type BillSummary = {
 export type Report = {
   state: "reading" | "findings" | "nothing" | "needs_review" | "failed";
   headline: string;
+  // The headline in a few words, for the list of bills: it says what the headline says and no more.
+  outcome: string;
   items: ReportItem[];
   // What Jane looked at and found fine, and what it could not look at (and why). A check is listed only
   // if it really ran and could have found something.
@@ -166,9 +180,10 @@ export type Report = {
   hidden: number;
 };
 
-const none = (state: Report["state"], headline: string): Report => ({
+const none = (state: Report["state"], headline: string, outcome: string): Report => ({
   state,
   headline,
+  outcome,
   items: [],
   checked: [],
   notChecked: [],
@@ -177,16 +192,17 @@ const none = (state: Report["state"], headline: string): Report => ({
 
 export function buildReport(bill: BillSummary, result: BillFindings): Report {
   if (bill.status === "uploaded" || bill.status === "reading") {
-    return none("reading", "Jane is reading this bill.");
+    return none("reading", "Jane is reading this bill.", "Reading");
   }
   if (bill.status === "failed") {
-    return none("failed", REASON_TEXT[bill.reason ?? ""] ?? UNKNOWN_REASON);
+    return none("failed", REASON_TEXT[bill.reason ?? ""] ?? UNKNOWN_REASON, "Couldn't read");
   }
   if (bill.status === "needs_review") {
     return {
       ...none(
         "needs_review",
         "Jane couldn't check this reading, so it isn't making findings from it.",
+        "Couldn't check",
       ),
       notChecked: [REASON_TEXT[bill.reason ?? ""] ?? UNKNOWN_REASON],
     };
@@ -201,25 +217,32 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
   const fees = bill.hasFeeList && bill.sumChecked;
 
   // What Jane saw, in words that claim no more than was looked for: each line is here only because the check
-  // ran on this bill and could have fired.
+  // ran on this bill and could have fired, and none for a kind of finding that was found and held back.
+  const held = new Set(result.hiddenCodes ?? []);
   const checked: string[] = [];
   if (bill.sumChecked) checked.push("The lines add up to the charges the bill states.");
-  checked.push(
-    looked.lateFeeCredited > 0
-      ? "A late fee on this bill is credited on the same bill, so Jane did not flag it."
-      : "Jane saw no late fee on this bill.",
-  );
-  if (fees) checked.push("Jane saw no company-set fees large enough to stand out.");
-  checked.push(
-    `Jane saw no promotion end date on this bill within the next ${PROMO_ENDING_DAYS} days.`,
-  );
-  if (bill.hasContractSentence) {
+  if (looked.lateFeeCredited > 0) {
+    checked.push(
+      "A late fee on this bill has a credit or a waiver beside it on the same bill, so Jane did not flag it.",
+    );
+  } else if (!held.has("late_fee")) checked.push("Jane saw no late fee on this bill.");
+  if (fees && !held.has("company_fee")) {
+    checked.push("Jane saw no company-set fees large enough to stand out.");
+  }
+  if (!held.has("promo_ending") && !held.has("promo_expired")) {
+    checked.push(
+      `Jane saw no promotion end date on this bill within the next ${PROMO_ENDING_DAYS} days.`,
+    );
+  }
+  if (bill.hasContractSentence && !held.has("contract_ending")) {
     checked.push(
       `Jane saw no agreement end date on this bill within the next ${CONTRACT_ENDING_DAYS} days.`,
     );
   }
-  if (ranRepeats) checked.push("Jane saw no charge listed twice for the same service.");
-  if (ranChanges) {
+  if (ranRepeats && !held.has("duplicate_charge")) {
+    checked.push("Jane saw no charge listed twice for the same service.");
+  }
+  if (ranChanges && !held.has("price_rose")) {
     checked.push(
       `Jane compared ${looked.priceCompared} monthly ${looked.priceCompared === 1 ? "charge" : "charges"} with the bill dated ${longDay(looked.earlierBillDate ?? "")}, and none was higher by enough to flag.`,
     );
@@ -289,20 +312,38 @@ export function buildReport(bill: BillSummary, result: BillFindings): Report {
   }
 
   if (result.findings.length === 0) {
-    // "Nothing to flag" is a claim: it is made only when nothing was left unconfirmed.
-    const headline =
+    // "Nothing to flag" is a claim: it is made only for what was checked, and when nothing was left
+    // unconfirmed.
+    const [headline, outcome] =
       result.hidden > 0
-        ? "Jane found nothing it was sure enough to flag."
+        ? ["Jane found nothing it was sure enough to flag.", "Nothing sure enough to flag"]
         : fromPicture
-          ? "Jane read this bill from a picture and found nothing to flag."
-          : "Jane checked this bill and found nothing to flag.";
-    return { state: "nothing", headline, items: [], checked, notChecked, hidden: result.hidden };
+          ? [
+              "Jane read this bill from a picture and found nothing to flag.",
+              "Read from a picture: nothing to flag",
+            ]
+          : !bill.complete
+            ? [
+                "Jane found nothing to flag in what it could check.",
+                "Nothing to flag in what was checked",
+              ]
+            : ["Jane checked this bill and found nothing to flag.", "Nothing to flag"];
+    return {
+      state: "nothing",
+      headline,
+      outcome,
+      items: [],
+      checked,
+      notChecked,
+      hidden: result.hidden,
+    };
   }
 
   const count = result.findings.length;
   return {
     state: "findings",
     headline: `${count} ${count === 1 ? "thing" : "things"} on this bill may be worth a look.`,
+    outcome: `${count} to look at`,
     items: result.findings.map(reportItem),
     checked: [],
     notChecked,

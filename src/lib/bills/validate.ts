@@ -143,7 +143,8 @@ export function parseDay(raw: string): string | null {
 }
 
 const PAYMENT = /\b(payments?|pmt|thank you)\b/i;
-const NOT_A_PAYMENT = /\b(discount|credit|promo|promotion|offer|bundle)\b/i;
+const NOT_A_PAYMENT =
+  /\b(discount|credit|promo|promotion|offer|bundle|waive[dr]?|waiver|reversal|reversed|adjustment)\b/i;
 
 // A payment received, shown on a bill as a negative line: it is not a charge and is not summed.
 export const isPayment = (description: string, heading: string, cents: number): boolean =>
@@ -187,9 +188,12 @@ export type ValidateInput = {
   today: string;
 };
 
-// A sentence about a promotion is tied to a discount line only if the sentence itself says which: it prints
-// the line's amount, or it shares at least two of the label's words and at least half of them. The reader's
-// own pointer is not enough: a sentence that only says "discount" fits any discount on the bill.
+// A sentence about a promotion is tied to a discount line only if the sentence itself says which. It does
+// when it prints the line's amount; or shares at least two of the label's words (and at least half of them);
+// or shares the one distinctive word the label has ("promotional") and no other credit on the bill shares
+// one with it. Words match by their first five letters, so "promo" and "promotional" are one. A sentence
+// that only says "discount" or "price" fits any discount on the bill, and ties to none. The reader's own
+// pointer is not enough.
 const FILLER = new Set([
   "the",
   "a",
@@ -204,13 +208,59 @@ const FILLER = new Set([
   "your",
   "per",
 ]);
-function sentenceNamesLine(sentence: string, line: ValidatedLine): boolean {
+const GENERIC = new Set([
+  "discount",
+  "discounts",
+  "credit",
+  "credits",
+  "offer",
+  "offers",
+  "price",
+  "prices",
+  "pricing",
+  "rate",
+  "rates",
+  "monthly",
+  "month",
+  "service",
+  "services",
+  "charge",
+  "charges",
+  "fee",
+  "fees",
+  "bill",
+  "new",
+  "customer",
+  "off",
+  "ends",
+  "end",
+  "ending",
+  "expires",
+]);
+const sameStem = (a: string, b: string) =>
+  a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5));
+const labelWords = (line: ValidatedLine) =>
+  tokens(line.description).filter((word) => !FILLER.has(word));
+
+function sentenceNamesLine(
+  sentence: string,
+  line: ValidatedLine,
+  credits: ValidatedLine[],
+): boolean {
   if (moneyIn(sentence).some((m) => m.cents === Math.abs(line.amountCents))) return true;
-  const label = tokens(line.description).filter((word) => !FILLER.has(word));
+  const label = labelWords(line);
   if (label.join("").length < MIN_LABEL_CHARS) return false;
-  const words = new Set(tokens(sentence));
-  const shared = label.filter((word) => words.has(word)).length;
-  return shared >= 2 && shared * 2 >= label.length;
+  const words = tokens(sentence);
+  const shared = (list: string[]) => list.filter((w) => words.some((s) => sameStem(w, s)));
+  const all = shared(label);
+  if (all.length >= 2 && all.length * 2 >= label.length) return true;
+  const specific = shared(label.filter((w) => !GENERIC.has(w) && !/^\d+$/.test(w)));
+  if (specific.length !== 1) return false;
+  return !credits.some(
+    (other) =>
+      other.position !== line.position &&
+      shared(labelWords(other).filter((w) => !GENERIC.has(w) && !/^\d+$/.test(w))).length > 0,
+  );
 }
 
 const levelOf = (result: QuoteResult): QuoteLevel | null =>
@@ -372,7 +422,10 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
 
   const linkedLine = (note: { lineIndex: number; quote: string }): number | null => {
     const line = lines.find((l) => l.position === note.lineIndex);
-    return line && sentenceNamesLine(note.quote, line) ? line.position : null;
+    const credits = lines.filter(
+      (l) => l.amountCents < 0 && !isPayment(l.description, l.sectionHeading, l.amountCents),
+    );
+    return line && sentenceNamesLine(note.quote, line, credits) ? line.position : null;
   };
   const notes: ValidatedNote[] = [];
   answer.notes.forEach((note, position) => {
