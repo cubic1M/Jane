@@ -94,9 +94,13 @@ export async function practiceReport(
   const events: CaseEvent[] = rows.map((r) => eventOf(r as never));
   const byId = new Map(messages.map((m) => [m.id, m]));
   const began = rows[0]?.createdAt ?? new Date();
+  // A message is shown once: with the first event that points at it.
+  const shown = new Set<string>();
   const timeline: TimelineItem[] = rows.map((row, i) => {
     const messageId = (row.payload as { messageId?: unknown }).messageId;
-    const m = typeof messageId === "string" ? byId.get(messageId) : undefined;
+    const m =
+      typeof messageId === "string" && !shown.has(messageId) ? byId.get(messageId) : undefined;
+    if (typeof messageId === "string") shown.add(messageId);
     return {
       seq: row.seq,
       at: row.createdAt,
