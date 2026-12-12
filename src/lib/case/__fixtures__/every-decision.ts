@@ -99,7 +99,7 @@ export const EVERY_DECISION: Decision[] = [
     }),
   ),
   ...(["verified", "held", "not_seen", "done"] as const).map((to) =>
-    choices.savingChecked(to, { cents: 100, before: "done", graceDays: 45 }),
+    choices.savingChecked(to, { cents: 100, before: "none", graceDays: 45 }),
   ),
   choices.teamSet("queued", "in_progress", true),
 ];

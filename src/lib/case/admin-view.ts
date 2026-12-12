@@ -43,7 +43,18 @@ export type TimelineEntry = {
   decision: ShownDecision | null;
   // A choice from before records were kept.
   noRecord: boolean;
+  // A record is there but can't be read as one (written by something this version doesn't know).
+  unshown: boolean;
 };
+
+// A record that can't be shown is one line on its row; it never takes the page down with it.
+function showing(row: Parameters<typeof shownDecision>[0]) {
+  try {
+    return { decision: shownDecision(row), unshown: false };
+  } catch {
+    return { decision: null, unshown: true };
+  }
+}
 
 export type TimelineStep = {
   position: number;
@@ -109,6 +120,7 @@ export async function caseTimeline(
         facts: true,
         ai: true,
         eventSeq: true,
+        seq: true,
         createdAt: true,
       },
     }),
@@ -127,25 +139,31 @@ export async function caseTimeline(
       step: row.stepId ? (position.get(row.stepId) ?? null) : null,
       messageId: typeof messageId === "string" ? messageId : null,
       rule: ruleOf(explained.get(row.seq)!),
-      decision: decision ? shownDecision(decision) : null,
+      ...(decision ? showing(decision) : { decision: null, unshown: false }),
       noRecord: !decision && isChoiceEvent(row.type),
     };
   });
-  // A choice no event came of goes where it was made: after the last event by then.
+  // A choice no event came of goes where it was made: after the event of the record before it,
+  // in the records' own order (so two clocks can't misplace it).
   for (const decision of decisions.filter((d) => d.eventSeq === null)) {
-    const shown = shownDecision(decision);
-    let after = entries.length;
-    while (after > 0 && entries[after - 1]!.at > decision.createdAt) after -= 1;
-    entries.splice(after, 0, {
+    const { decision: shown, unshown } = showing(decision);
+    const before = decisions.filter((d) => d.seq < decision.seq && d.eventSeq !== null).at(-1);
+    let at = before ? entries.findIndex((e) => e.seq === before.eventSeq) + 1 : 0;
+    // After any of these already put there.
+    while (entries[at] && entries[at]!.seq === null) at += 1;
+    entries.splice(at, 0, {
       seq: null,
       at: decision.createdAt,
-      words: `Decided: ${shown.chosen.charAt(0).toLowerCase()}${shown.chosen.slice(1)}`,
+      words: shown
+        ? `Decided: ${shown.chosen.charAt(0).toLowerCase()}${shown.chosen.slice(1)}`
+        : "A decision was made",
       channel: null,
       step: null,
       messageId: null,
       rule: null,
       decision: shown,
       noRecord: false,
+      unshown,
     });
   }
   return {
