@@ -1,6 +1,7 @@
 import { MIN_LABEL_CHARS, ROW_TOLERANCE_OF_FONT, type QuoteLevel } from "@/config/bills";
 import { DASH_CHARS } from "./money";
 import type { PageText, PdfText, TextPiece } from "./pdf-text";
+import { datesIn, printsMonthDay } from "./printed-dates";
 import { charCount, tokens } from "./text";
 
 // Was this really on the bill? The reader copies each line's text, and a PDF's text layer rarely
@@ -203,4 +204,76 @@ export function amountInFile(pdf: PdfText | null, cents: number): boolean | null
       moneyIn(row.text).some((m) => m.cents === Math.abs(cents) && m.negative === cents < 0),
     ),
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The header's own values, held against the file the way a line is: a value the reader wrote that is not
+// printed in the file is not used. Each is null for a file with no text layer (nothing to check against).
+
+// A row's text with the space before punctuation taken out ("Dec 5 , 2026" is "Dec 5, 2026").
+const plain = (row: Row) => row.text.replace(/\s+([,.:;])/g, "$1");
+const textOf = (pdf: PdfText & { kind: "text" }) => pdf.pages.flatMap((page) => rowsOf(page));
+
+// Whether a day is printed in the file: with its year, or as month and day with the year printed somewhere
+// in the text (a header that says "Dec 5" over a page that says 2026).
+export function dayInFile(pdf: PdfText | null, iso: string): boolean | null {
+  if (pdf?.kind !== "text") return null;
+  const [year, month, day] = iso.split("-").map(Number);
+  const rows = textOf(pdf);
+  if (rows.some((row) => datesIn(plain(row)).includes(iso))) return true;
+  const yearPrinted = rows.some((row) => new RegExp(`(?<!\\d)${year}(?!\\d)`).test(row.text));
+  return yearPrinted && rows.some((row) => printsMonthDay(plain(row), month, day));
+}
+
+const alnum = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+// Whether an account or invoice number is printed in the file: the same letters and digits, in up to six
+// words side by side ("1234 5678 9012"), however it is spaced or dashed, and not a piece of a longer one.
+export function numberInFile(pdf: PdfText | null, value: string): boolean | null {
+  if (pdf?.kind !== "text") return null;
+  const wanted = alnum(value);
+  if (wanted === "") return false;
+  for (const row of textOf(pdf)) {
+    const words = row.text.split(/[\s#:/.\-–—]+/u).filter((w) => alnum(w) !== "");
+    for (let start = 0; start < words.length; start++) {
+      let joined = "";
+      for (let end = start; end < Math.min(words.length, start + 6); end++) {
+        joined += alnum(words[end]);
+        if (joined === wanted) return true;
+        if (joined.length >= wanted.length) break;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether a section heading is printed on the line's page or an earlier one (a heading carries over a page
+// break). An empty heading says nothing to check.
+export function headingInFile(pdf: PdfText | null, page: number, heading: string): boolean | null {
+  if (pdf?.kind !== "text") return null;
+  const words = tokens(heading);
+  if (words.length === 0) return true;
+  return pdf.pages
+    .filter((p) => p.page <= page)
+    .some((p) => {
+      const rows = rowsOf(p);
+      return rows.some(
+        (row, i) =>
+          rowHas(row, words) || (rows[i + 1] !== undefined && spans(row, rows[i + 1], words)),
+      );
+    });
+}
+
+// The text of the file's own rows that print a line whole (its words and, as the last amount, its amount):
+// where a period or any other date on a line is read from, so that it comes from the file and not from the
+// reader's copy. Empty when there is no text layer or the line is not on one row.
+export function printedRowTexts(pdf: PdfText | null, target: QuoteTarget): string[] {
+  if (pdf?.kind !== "text") return [];
+  const words = wordsFor(target);
+  const here = pdf.pages.find((p) => p.page === target.page);
+  if (!words || !here || target.cents === null) return [];
+  const cents = target.cents;
+  return rowsOf(here)
+    .filter((row) => rowHas(row, words) && isAmount(row, cents))
+    .map(plain);
 }

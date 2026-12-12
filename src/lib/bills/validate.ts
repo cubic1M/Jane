@@ -5,6 +5,7 @@ import {
   CONTRACT_END_YEARS,
   DUE_DAYS_AFTER_BILL,
   INT4_MAX,
+  MIN_LABEL_CHARS,
   NOTE_KINDS,
   PERIOD_DAYS,
   SERVICE_KINDS,
@@ -19,7 +20,17 @@ import { normalizeAccount } from "./account";
 import { parseAmountCents } from "./money";
 import type { PdfText } from "./pdf-text";
 import { dateOfSentence, periodOfLine } from "./printed-dates";
-import { amountInFile, checkQuote, printedRows, type QuoteResult } from "./quotes";
+import {
+  amountInFile,
+  checkQuote,
+  dayInFile,
+  headingInFile,
+  moneyIn,
+  numberInFile,
+  printedRows,
+  printedRowTexts,
+  type QuoteResult,
+} from "./quotes";
 import type { ReaderAnswer } from "./schema";
 import { tokens } from "./text";
 import { resolveVendor } from "./vendor";
@@ -79,7 +90,8 @@ export type Reason =
   | "total_not_found"
   | "copied_twice"
   | "amount_too_large"
-  | "no_bill_date";
+  | "no_bill_date"
+  | "bill_date_not_found";
 
 export type Validated = {
   // `read`: every check that could be made passed. `needs_review`: something failed. `failed`: not a
@@ -113,7 +125,8 @@ export type Validated = {
   // only): a total the reader invented is not there. A reading is complete only when both are true.
   totalInFile: boolean;
   sumCents: number;
-  // previous - payments + new = total, when all four are stated; null when they are not.
+  // previous - payments + new = total, when all four are stated (and, for a PDF with a text layer, printed
+  // in the file); null when they are not.
   statementAddsUp: boolean | null;
   dropped: { amounts: number; dates: number; rows: number };
 };
@@ -174,6 +187,32 @@ export type ValidateInput = {
   today: string;
 };
 
+// A sentence about a promotion is tied to a discount line only if the sentence itself says which: it prints
+// the line's amount, or it shares at least two of the label's words and at least half of them. The reader's
+// own pointer is not enough: a sentence that only says "discount" fits any discount on the bill.
+const FILLER = new Set([
+  "the",
+  "a",
+  "an",
+  "of",
+  "for",
+  "on",
+  "to",
+  "and",
+  "or",
+  "with",
+  "your",
+  "per",
+]);
+function sentenceNamesLine(sentence: string, line: ValidatedLine): boolean {
+  if (moneyIn(sentence).some((m) => m.cents === Math.abs(line.amountCents))) return true;
+  const label = tokens(line.description).filter((word) => !FILLER.has(word));
+  if (label.join("").length < MIN_LABEL_CHARS) return false;
+  const words = new Set(tokens(sentence));
+  const shared = label.filter((word) => words.has(word)).length;
+  return shared >= 2 && shared * 2 >= label.length;
+}
+
 const levelOf = (result: QuoteResult): QuoteLevel | null =>
   result === "unchecked" ? null : result;
 
@@ -219,22 +258,31 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
     }
     return value;
   };
-  const billDate = within(
+  // The header's own values are held against the file's text as lines are: one the reader wrote that is
+  // not printed there is not used (a bill date orders the bills, an account number groups them).
+  const billDateRead = within(
     day(header.billDate),
     addMonths(today, -12 * BILL_DATE_YEARS_BACK),
     addDays(today, 1),
   );
+  const billDateNotFound = billDateRead !== null && dayInFile(pdf, billDateRead) === false;
+  const billDate = billDateNotFound ? null : billDateRead;
   let periodStart = day(header.periodStart);
   let periodEnd = day(header.periodEnd);
   if (periodStart && periodEnd) {
     const length = daysBetween(periodStart, periodEnd) + 1;
-    if (length < PERIOD_DAYS.min || length > PERIOD_DAYS.max) {
+    if (
+      length < PERIOD_DAYS.min ||
+      length > PERIOD_DAYS.max ||
+      dayInFile(pdf, periodStart) === false ||
+      dayInFile(pdf, periodEnd) === false
+    ) {
       dropped.dates += 1;
       periodStart = periodEnd = null;
     }
   }
   const dueRaw = day(header.dueDate);
-  const dueDate =
+  const dueInRange =
     dueRaw && billDate
       ? within(
           dueRaw,
@@ -242,6 +290,8 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
           addDays(billDate, DUE_DAYS_AFTER_BILL.max),
         )
       : dueRaw;
+  const dueDate = dueInRange && dayInFile(pdf, dueInRange) === false ? null : dueInRange;
+  if (dueInRange && !dueDate) dropped.dates += 1;
   const contractRaw = within(
     day(header.contractEndDate),
     addMonths(today, -12 * CONTRACT_END_YEARS.back),
@@ -264,13 +314,21 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       droppedLines += 1;
       return;
     }
-    // The period a line prints for itself is found in its own text: the reader's dates are not used.
-    const period = periodOfLine(line.quote, billDate);
+    // The period a line prints for itself is read from the file's own row for it: the reader's copy is not
+    // a date source, so a picture or a scan (no row to read) gives none.
     const label = line.description || line.quote;
+    const periods = printedRowTexts(pdf, { page: line.page, label, cents, quote: line.quote }).map(
+      (row) => periodOfLine(row, billDate),
+    );
+    const [first] = periods;
+    const period =
+      first && periods.every((p) => p?.start === first.start && p.end === first.end) ? first : null;
     lines.push({
       position,
       page: line.page,
-      sectionHeading: line.sectionHeading,
+      // A heading drives what a line is called (a fee, a tax, one-time): only one printed in the file does.
+      sectionHeading:
+        headingInFile(pdf, line.page, line.sectionHeading) === false ? "" : line.sectionHeading,
       description: line.description,
       quote: line.quote,
       amountCents: cents,
@@ -312,6 +370,10 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
     });
   });
 
+  const linkedLine = (note: { lineIndex: number; quote: string }): number | null => {
+    const line = lines.find((l) => l.position === note.lineIndex);
+    return line && sentenceNamesLine(note.quote, line) ? line.position : null;
+  };
   const notes: ValidatedNote[] = [];
   answer.notes.forEach((note, position) => {
     if (!pageOk(note.page)) {
@@ -325,7 +387,7 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
       position,
       page: note.page,
       quote: note.quote,
-      linePosition: kept.has(note.lineIndex) ? note.lineIndex : null,
+      linePosition: linkedLine(note),
       kind: (NOTE_KINDS as readonly string[]).includes(note.kind)
         ? (note.kind as NoteKind)
         : "other",
@@ -339,11 +401,23 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
   const contractEndDate =
     contractRaw && notes.some((n) => n.onDate === contractRaw) ? contractRaw : null;
 
-  // The header's amounts.
-  const previous = money(header.previousBalance, "previous");
-  const payments = money(header.payments, "payments");
+  // The header's amounts: one that is not printed in the file, with either sign, is not used.
+  const printedAnySign = (cents: number | null): number | null =>
+    cents !== null && amountInFile(pdf, cents) === false && amountInFile(pdf, -cents) === false
+      ? null
+      : cents;
+  const previous = printedAnySign(money(header.previousBalance, "previous"));
+  const payments = printedAnySign(money(header.payments, "payments"));
   const newCharges = money(header.newCharges, "new");
-  const totalDue = money(header.totalDue, "total");
+  const totalDue = printedAnySign(money(header.totalDue, "total"));
+  const account = (() => {
+    const read = normalizeAccount(header.accountNumber);
+    return read && numberInFile(pdf, read.normalized) === false ? null : read;
+  })();
+  const invoiceNumber =
+    header.invoiceNumber && numberInFile(pdf, header.invoiceNumber) !== false
+      ? header.invoiceNumber
+      : null;
 
   // Do the lines add up to the new charges the bill states? Subtotals restate what is already in the
   // lines and payments are not charges, so neither is summed.
@@ -394,7 +468,8 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
   // A sum that could not be held in a whole-number column is not a bill to trust.
   const biggest = Math.max(Math.abs(sumCents), ...lines.map((l) => Math.abs(l.amountCents)));
   if (biggest > INT4_MAX) reasons.push("amount_too_large");
-  if (!billDate) reasons.push("no_bill_date");
+  if (billDateNotFound) reasons.push("bill_date_not_found");
+  else if (!billDate) reasons.push("no_bill_date");
   if (charges.length === 0) reasons.push("not_a_bill");
 
   if (charges.length === 0) return failed("not_a_bill", checkLevel, pageCount);
@@ -408,8 +483,8 @@ export function validateReading({ answer, pdf, contentType, today }: ValidateInp
     pageCount,
     vendorKey: header.vendorName ? (vendor?.key ?? "other") : null,
     vendorNameOnBill: header.vendorName || null,
-    account: normalizeAccount(header.accountNumber),
-    invoiceNumber: header.invoiceNumber || null,
+    account,
+    invoiceNumber,
     billDate,
     periodStart,
     periodEnd,

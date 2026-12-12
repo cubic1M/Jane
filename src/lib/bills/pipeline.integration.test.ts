@@ -388,7 +388,7 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
     async function twoMonths() {
       const userId = await person();
       const [september, november] = [
-        loadFixture("monthly-september"),
+        loadFixture("monthly-october"),
         loadFixture("monthly-november"),
       ];
       const sep = await upload(userId, september.bytes, "september.pdf");
@@ -410,7 +410,7 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
       expect(finding).toMatchObject({
         amountCents: 1000,
         per: "month",
-        ruleVersion: 1,
+        ruleVersion: 2,
         confidencePct: 90,
       });
       expect(finding.lineIds).toHaveLength(2);
@@ -458,7 +458,7 @@ describe.runIf(url)("a bill, from upload to findings, on a real database", () =>
       if (!first.ok || !second.ok) throw new Error("upload");
       // The monthly answers over files with no text layer: read, but never complete.
       for (const [id, name] of [
-        [first.id, "monthly-september"],
+        [first.id, "monthly-october"],
         [second.id, "monthly-november"],
       ] as const) {
         const raw = loadFixture(name).raw;

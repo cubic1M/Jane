@@ -88,6 +88,7 @@ function Detail({ row }: { row: Row }) {
     <div className="mt-2 flex flex-col gap-4 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900">
       {row.decision && <DecisionDetail decision={row.decision} />}
       {row.noRecord && <p className={MUTED}>No record was kept of this decision.</p>}
+      {row.unshown && <p className={MUTED}>This record can&apos;t be shown.</p>}
       {row.rule && (
         <div className="flex flex-col gap-1">
           <h3 className="font-semibold">What changed</h3>

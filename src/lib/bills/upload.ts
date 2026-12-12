@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { BILL_MAX_PAGES } from "@/config/bills";
+import { BILL_MAX_PAGES, RETRY_REFUSED_REASONS } from "@/config/bills";
 import { MAX_DOCUMENT_TOTAL_BYTES } from "@/config/documents";
 import { SAMPLE_NO_DOCUMENTS } from "@/config/statement-trial";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -121,14 +121,19 @@ export async function addBill(
 }
 
 // A bill that failed, read again: back to the start, with a new job. Only the owner's, only a failed
-// one (a read that is finished or running is left alone).
+// one (a read that is finished or running is left alone), and not one that failed for a reason a second
+// read can not change (not a bill, too long): that would only send the whole file to Claude again.
 export async function retryBill(
   userId: string,
   billId: string,
   { client = defaultClient, now = new Date() }: Options = {},
 ): Promise<{ ok: boolean; jobId: string | null }> {
   const { count } = await scopedFor(userId, client).businessBills.updateMany({
-    where: { id: billId, status: "failed" },
+    where: {
+      id: billId,
+      status: "failed",
+      OR: [{ statusReason: null }, { statusReason: { notIn: [...RETRY_REFUSED_REASONS] } }],
+    },
     data: { status: "uploaded", statusReason: null },
   });
   if (count === 0) return { ok: false, jobId: null };

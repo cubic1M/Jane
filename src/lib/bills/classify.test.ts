@@ -65,10 +65,11 @@ describe("classifyLine: the provider's own list", () => {
   });
 
   it("puts the same name on the side its own provider does", () => {
-    // Federal Universal Service: the provider's own charge at AT&T, a regulated pass-through at Nextiva.
+    // Federal Universal Service: a government-required contribution passed on, at AT&T as at Nextiva (F7:
+    // AT&T's page calls it cost recovery for what the government requires, so it is not called its own).
     expect(
       c("Federal Universal Service Charge", "Surcharges & fees", 590, "att_business").chargeClass,
-    ).toBe("company_fee");
+    ).toBe("pass_through");
     expect(c("Federal FUSF (VoIP)", "Taxes and fees", 1091, "nextiva").chargeClass).toBe(
       "pass_through",
     );
@@ -91,7 +92,8 @@ describe("classifyLine: the provider's own list", () => {
 
   it("tells Nextiva's look-alike lines apart", () => {
     expect(c("E911 Fee", "Taxes and fees", 1375, "nextiva").chargeClass).toBe("company_fee");
-    expect(c("State E-911", "Taxes and fees", 825, "nextiva").chargeClass).toBe("tax");
+    // Its page names neither a tax nor its own for the state charge: a pass-through.
+    expect(c("State E-911", "Taxes and fees", 825, "nextiva").chargeClass).toBe("pass_through");
   });
 
   it("always gives a line the fee list decided the provider's own page, and a line no list decided none", () => {

@@ -305,7 +305,7 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
     const step = (await records(actionId))[1]!;
     expect(step.options).toEqual([
       { code: "email", open: true, blockedBy: null },
-      { code: "own_cancel", open: false, blockedBy: "they_take_requests_by_email" },
+      { code: "own_cancel", open: false, blockedBy: "does_not_apply" },
       { code: "switch", open: false, blockedBy: "no_switch_chosen" },
       { code: "insurance_switch", open: false, blockedBy: "no_switch_chosen" },
       { code: "call", open: false, blockedBy: "not_a_phone_request" },
@@ -629,6 +629,9 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
       const d = await last(actionId);
       expect(d).toMatchObject({ point: "next_step", chosen: "team", why: [why] });
       expect(d.ruledOut.email).toBe(why);
+      // The person's own cancel is looked at only later: it wasn't weighed, so it isn't said to be
+      // ruled out by this. (For a real account nothing was open at all.)
+      expect(d.ruledOut.own_cancel).toBe(why === "real_account" ? why : "not_weighed_yet");
     },
   );
 
@@ -639,7 +642,8 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
     await chose(actionId);
     expect(await last(actionId)).toMatchObject({
       why: ["no_support_email"],
-      ruledOut: { email: "no_support_email" },
+      // It was looked at, and doesn't apply to this request.
+      ruledOut: { email: "no_support_email", own_cancel: "does_not_apply" },
     });
   });
 
@@ -1088,6 +1092,58 @@ describe.runIf(url)("what the agent chose, as it goes", { timeout: 120_000 }, ()
     // Not due yet: the agent does nothing, and records nothing.
     expect(await step(userId, actionId)).toBe("waiting");
     expect(await records(actionId)).toEqual(before);
+  });
+
+  it("doesn't say a yes was given in the app for a follow-up Jane starts itself", async () => {
+    const userId = await person();
+    const actionId = await approve(userId, "insurance_reshop");
+    await startAgent(userId, actionId, { client, source: "auto" });
+    expect(await last(actionId)).toMatchObject({
+      point: "take_on",
+      chosen: "start_now",
+      why: ["no_hold_for_this_source"],
+      ruledOut: { hold: "no_hold_for_this_source" },
+      facts: { approvedFrom: "auto", holdHours: 0 },
+    });
+    await chose(actionId);
+  });
+
+  it("says so when a call said the price came down and gave no price to go on", async () => {
+    const { actionId } = await sent("bill_negotiation");
+    await call(actionId, heard({ outcome: "lowered", newMonthlyCents: null }));
+    expect(await chose(actionId)).toContainEqual(["call_read", "call_reading", "unclear", "code"]);
+    const d = await last(actionId);
+    expect(d.why).toEqual(["price_missing_or_not_lower"]);
+    expect(d.facts).toMatchObject({ heard: "lowered" });
+    expect(d.ruledOut.lowered).toBe("price_missing_or_not_lower");
+    expect(d.ruledOut.refused).toBe("not_what_was_heard");
+  });
+
+  it("makes the rules the decider of what follows a question, whoever read the reply", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+    try {
+      const { actionId } = await sent();
+      await reply(
+        actionId,
+        "Could you confirm the email address on the account?",
+        {},
+        readingWith(
+          JSON.stringify({
+            outcome: "needs_info",
+            summary: "They need the email.",
+            question: "the email address on the account",
+          }),
+        ),
+      );
+      const d = await last(actionId);
+      expect(d).toMatchObject({ point: "reading", chosen: "answer", by: "code" });
+      // The AI read it: that is on the record, in the reasons and its own part.
+      expect(d.why).toContain("read_by_ai");
+      expect(d.ai).toMatchObject({ used: true, passed: ["answered", "readable", "known_outcome"] });
+      await chose(actionId);
+    } finally {
+      vi.stubEnv("ANTHROPIC_API_KEY", "");
+    }
   });
 
   // Last: every case above, held to what the health page checks.
