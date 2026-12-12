@@ -35,6 +35,10 @@ const KEPT: Record<string, { uses: number; why: string }> = {
   },
   "lib/snapshots.ts": { uses: 1, why: "the 10:00 UTC sync's day, the same day across the US" },
   "lib/insurance/demo-partner.ts": { uses: 3, why: "the stand-in insurer's own day" },
+  "lib/practice/engine/send.ts": {
+    uses: 1,
+    why: "the practice vendor's own day: the deal, the next bill's date and the check all use UTC's day",
+  },
   "lib/compare.ts": { uses: 1, why: "the sample options' checked-on stamp, one for everyone" },
   "lib/evidence/orphans.ts": { uses: 1, why: "an upper bound; no line is dated later" },
 };
