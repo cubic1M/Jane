@@ -274,6 +274,9 @@ export const RULES: Record<string, string> = {
   price_unchanged: "the price on the next bill didn't change",
   price_higher_than_agreed: "the price on the next bill is higher than agreed",
   service_changed: "the service on the next bill changed",
+  dated_before_agreement: "the bill is dated before the deal was made",
+  price_ends_soon: "the price ends after a few months, so it's the owner's call",
+  vendor_not_moving: "the vendor said the same again, or that it is its best",
 };
 
 export const FACTS: Record<string, string> = {

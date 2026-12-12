@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DeskId } from "./desk-ids";
+import type { DeskContext, DeskId } from "./desk-ids";
 
 // A practice vendor desk: code with a hidden rule sheet, never an AI, and the same answers for the
 // same case every time. Nothing under src/lib/practice/jane/ may import a desk (a test proves it):
@@ -7,16 +7,7 @@ import type { DeskId } from "./desk-ids";
 
 export type { DeskId } from "./desk-ids";
 
-// What the vendor knows about the account, from the bill the case was made from.
-export type DeskContext = {
-  // Makes the run replay the same: the case's own id.
-  seed: string;
-  currentCents: number;
-  priceBeforeCents: number | null;
-  paperFeeCents: number | null;
-  accountLast4: string | null;
-  serviceAddress: string | null;
-};
+export type { DeskContext } from "./desk-ids";
 
 export type DeskInput = {
   channel: "email" | "call";

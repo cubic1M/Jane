@@ -60,6 +60,7 @@ import { findSupportContact } from "./find-contact";
 import { composeAnswer, whatIsAsked } from "./auto-answer";
 import { simulatedAddress } from "./simulated-company";
 import { practiceReply } from "@/lib/practice/engine/reply";
+import { checkNextBill } from "@/lib/practice/engine/referee";
 import { practiceStep } from "@/lib/practice/engine/step";
 import { isPracticeUser } from "@/lib/practice/ids";
 import { practiceClaimed } from "@/lib/practice/engine/facts";
@@ -278,6 +279,7 @@ export async function agentStep(
       now,
       notify,
       send: (planned) => sendNow(planned, { client, now, notify, deliver }),
+      checkBill: checkNextBill,
     });
   }
 

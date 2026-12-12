@@ -31,7 +31,7 @@ import {
 } from "../jane/messages";
 import type { Angle } from "../jane/decide";
 import { historyOf, practiceFactsOf } from "./facts";
-import { replyHours } from "../world/desk";
+import { replyHours } from "../timing";
 
 // One email (or call) of a practice case. It never reaches a provider: the practice vendor's desk
 // answers from a job, and nothing here imports the mail door. What Jane says is a template filled

@@ -1,3 +1,4 @@
+import { isPracticeUser } from "@/lib/practice/ids";
 import { AGENT_CALL_LOWEST_SHARE, AGENT_CALL_TYPES } from "@/config/agent";
 import { isTrialUser } from "@/lib/trial-ids";
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -77,6 +78,8 @@ export async function startCall(
   action: LoadedAction,
   { client = defaultClient, now = new Date(), notify = sendStatusEmail }: Options = {},
 ): Promise<"called" | "handed_off"> {
+  // The door: a practice case's calls are text, played by the practice; nothing starts a real one.
+  if (isPracticeUser(userId)) throw new Error("A practice case never starts a call");
   const options = { client, now, notify };
   // Belt and braces: only the person's own yes on this bill starts a call.
   if (action.decision.source === "rule" || action.decision.source === "auto") {

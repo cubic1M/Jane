@@ -5,8 +5,7 @@ import type { Snapshot, SnapLine } from "../bill-math";
 import type { Progress } from "../jane/decide";
 import type { JaneFacts } from "../jane/messages";
 import type { Limits } from "../limits";
-import type { DeskContext, DeskId } from "../world/desk";
-import { isDeskId } from "../world/desks";
+import { isDeskId, type DeskContext, type DeskId } from "../world/desk-ids";
 import type { Offer } from "../jane/offer";
 import type { ChargeClass, ClassSource } from "@/config/bills";
 
@@ -141,6 +140,9 @@ export async function historyOf(
       progress.calls += 1;
       progress.evidenceUsed = true;
     }
+    // What the vendor said before this reply, when Jane pushed back on it: to tell a vendor that
+    // won't move.
+    progress.lastOffer = null;
     if (p.kind === "offer" && num(p.monthlyCents) !== null) {
       const fee = num(p.feesRemovedCents) ?? 0;
       lastOffer = {
@@ -151,7 +153,9 @@ export async function historyOf(
         creditCents: num(p.creditCents) ?? 0,
         feesRemoved: p.paperFeeRemoved === true ? [{ code: "paper_bill", cents: fee }] : [],
         leaving: p.tier === "D",
+        ...(p.contractUnknown === true ? { contractUnknown: true } : {}),
       };
+      if (p.next === "push_back") progress.lastOffer = lastOffer;
     }
   }
   return { progress, lastOffer };
