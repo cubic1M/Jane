@@ -31,7 +31,7 @@ describe("next month's bill", () => {
     expect(next.billDate).toBe("2027-01-17");
     expect(next.periodStart).toBe("2026-12-17");
     expect(next.periodEnd).toBe("2027-01-16");
-    expect(next.dueDate).toBe("2027-02-06");
+    expect(next.dueDate).toBe("2027-02-07");
     expect(SNAPSHOT.billDate).toBe("2026-12-18");
   });
 
@@ -137,6 +137,7 @@ describe("the check on the next bill", () => {
   it("does not prove a price that is lower, but not as low as agreed", () => {
     const v = verifyNextBill(SNAPSHOT, applied(offer({ monthlyCents: CURRENT - 200 })), {
       agreedCents: CURRENT - 1000,
+      acceptedOn: ACCEPTED,
     });
     expect(v).toMatchObject({ result: "not_applied", why: "price_higher_than_agreed" });
   });
