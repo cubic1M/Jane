@@ -334,6 +334,13 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     businessBillServices: scoped.businessBillService,
     businessBillNotes: scoped.businessBillNote,
     businessBillFindings: scoped.businessBillFinding,
+    // A letter a business signed for Jane to speak to a vendor (src/lib/letters): added, read and ended,
+    // never changed or removed (the database refuses either). The account number is read only through
+    // src/lib/letters/number.ts.
+    permissionLetters: scoped.permissionLetter as Pick<
+      typeof scoped.permissionLetter,
+      "findMany" | "findFirst" | "count" | "create" | "updateMany"
+    >,
     deadlines: scoped.deadline,
     lifeEvents: scoped.lifeEvent,
     // Taxes (spec steps 118–127).

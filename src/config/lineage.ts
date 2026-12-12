@@ -74,6 +74,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   BusinessBillNote: "source",
   // Worked out again whenever a bill of the account arrives or goes.
   BusinessBillFinding: rescan,
+  // A dated record of what the person signed then (src/lib/letters), kept until the person goes.
+  PermissionLetter: "record",
   TaxDocument: "source",
   HsaReceipt: "source",
 
