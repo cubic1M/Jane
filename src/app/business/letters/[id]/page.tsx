@@ -49,7 +49,7 @@ export default async function LetterPage({
 
       <article
         aria-label="The signed letter"
-        className="whitespace-pre-wrap rounded-2xl border border-zinc-300 p-6 text-base leading-relaxed dark:border-zinc-700 print:rounded-none print:border-0 print:p-0 print:text-black"
+        className="whitespace-pre-wrap break-words rounded-2xl border border-zinc-300 p-6 text-base leading-relaxed dark:border-zinc-700 print:rounded-none print:border-0 print:p-0 print:text-black"
       >
         {letter.text}
       </article>

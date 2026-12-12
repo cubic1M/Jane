@@ -56,7 +56,7 @@ test("pictures of every screen of the permission letter", async ({ context, page
       await shot("3-signed");
       await page.goto("/business/letters");
       await shot("5-list");
-      await page.getByRole("link", { name: /account ending 0931/ }).click();
+      await page.getByRole("link", { name: /In force until/ }).click();
       await page.getByRole("button", { name: "End this permission" }).click();
       await page.getByRole("button", { name: "Yes, end it" }).click();
       await page.getByText(/^Ended /).waitFor();

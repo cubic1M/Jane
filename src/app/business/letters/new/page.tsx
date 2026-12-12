@@ -35,7 +35,7 @@ export default async function NewLetterPage({ searchParams }: PageProps<"/busine
         </p>
       </div>
       <section
-        aria-label="The letter's details"
+        aria-label="Letter details"
         className="rounded-2xl border border-zinc-200 p-6 dark:border-zinc-800"
       >
         {start.usable ? (

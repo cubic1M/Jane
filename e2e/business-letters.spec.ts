@@ -62,7 +62,7 @@ test("a person reads the whole letter, signs it, prints it and ends it", async (
 
   // Signing needs the ticks and the name again.
   await page.getByRole("button", { name: "Sign the letter" }).click();
-  await expect(page.getByRole("alert")).toContainText("authorised");
+  await expect(page.locator("main p[role=alert]")).toContainText("authorised");
   await page.getByLabel("I am authorised to sign for this business.").check();
   await page.getByLabel("I agree to sign electronically.").check();
   await page.getByLabel("Type your full name again to sign").fill("Pat Owner");
@@ -111,7 +111,9 @@ test("the wrong account number makes no letter, and does not echo the number", a
   await page.goto(`/business/letters/new?bill=${bill}`);
   await fill(page, { "The full account number": "8812 4470 0932" });
   await page.getByRole("button", { name: "Read the letter" }).click();
-  await expect(page.getByRole("alert")).toHaveText("That is not the account number on this bill.");
+  await expect(page.locator("main p[role=alert]")).toHaveText(
+    "That is not the account number on this bill.",
+  );
   expect(await page.locator("main").innerText()).not.toContain("881244700932");
   expect(await letterRows(user.userId)).toHaveLength(0);
 });

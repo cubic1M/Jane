@@ -152,7 +152,7 @@ export function LetterForm({ start }: { start: Start }) {
       {shown && (
         <section aria-label="The letter" className="flex flex-col gap-5">
           <h2 className="text-xl font-semibold">Read the whole letter, then sign it</h2>
-          <div className="whitespace-pre-wrap rounded-2xl border border-zinc-300 p-5 text-base leading-relaxed dark:border-zinc-700">
+          <div className="whitespace-pre-wrap break-words rounded-2xl border border-zinc-300 p-5 text-base leading-relaxed dark:border-zinc-700">
             {shown.shown}
           </div>
           <input type="hidden" name="seen" value={shown.seen} />
