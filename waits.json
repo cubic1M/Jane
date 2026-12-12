@@ -1,10 +1,10 @@
 [
  {
-  "on": 2528,
-  "lane": "lane:signup",
-  "task": "claude/signup-page-195123",
-  "when": "merged",
-  "since": "2026-12-04T07:16:09.108Z",
-  "expires": "2026-12-11T07:16:09.108Z"
+  "on": 2555,
+  "lane": "lane:practice",
+  "task": "claude/practice-engine",
+  "when": "green",
+  "since": "2026-12-12T22:08:15.096Z",
+  "expires": "2026-12-13T02:08:15.096Z"
  }
 ]
