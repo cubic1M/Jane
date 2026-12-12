@@ -4,7 +4,7 @@ import { db as defaultClient } from "@/lib/db";
 import { personTransaction } from "@/lib/db-scoped";
 import { removePracticeOf } from "@/lib/practice/engine/cleanup";
 import { todayOf } from "@/lib/today";
-import { rebuildFindingsIn } from "./rebuild";
+import { lockBills, rebuildFindingsIn } from "./rebuild";
 
 // A bill deleted goes with its file and every row read from it. The findings of the bills of its
 // account that remain are made again at once: a "price rose" finding must not stand on a bill that is
@@ -22,6 +22,7 @@ export async function deleteBill(
   const gone = await personTransaction(
     userId,
     async (tx) => {
+      await lockBills(tx, userId);
       const bill = await tx.businessBill.findFirst({
         where: { id: billId, userId },
         select: { accountHash: true },

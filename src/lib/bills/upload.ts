@@ -67,7 +67,8 @@ export async function addBill(
       userId,
       async (tx) => {
         // The person's one business is found or made under a lock held to the end of this transaction:
-        // two first uploads at the same moment would otherwise each find none and each make one.
+        // two first uploads at the same moment would otherwise each find none and each make one. (Not the
+        // lock that puts a person's bills together, src/lib/bills/rebuild.ts: this transaction never takes it.)
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`business:${userId}`}, 0))::text`;
         const business =
           (await tx.business.findFirst({ where: { userId }, select: { id: true } })) ??

@@ -210,8 +210,6 @@ export const COMPANY_FEE_MIN_PERCENT = 3;
 
 // Two identical lines are a duplicate only at or above this amount.
 export const DUPLICATE_MIN_CENTS = 500;
-// The same one-time charge on the bill before is only a repeat when that bill is this close in time.
-export const REPEAT_WITHIN_DAYS = 45;
 // The bill before: dated this many days before the bill it is held against. A bill from months ago, or from
 // days ago (a corrected copy), is not "the bill before", so a price, or a discount that went, is not
 // compared across it.
@@ -249,8 +247,6 @@ export const BILL_CONFIDENCE = {
 
 // Words, as case-insensitive patterns on a line's own label, in the order classify.ts tries them.
 export const LATE_FEE_WORDS = String.raw`\b(late (payment )?(fees?|charges?|penalt(y|ies))|late payment|(past due|overdue|delinquen(t|cy)|finance|interest) (fees?|charges?))\b`;
-// A credit or a waiver on the bill that takes a late fee back: words in a negative line's label.
-export const LATE_CREDIT_WORDS = String.raw`\b(late|waive[dr]?|waiver|past due|overdue|finance)\b`;
 export const TAX_WORDS = String.raw`\b(taxe?s?|excise|gross receipts|e-?911|9-?1-?1|988|franchise (fees?|costs?)|relay|municipal)\b`;
 export const DISCOUNT_WORDS = String.raw`\b(discount|promo|promotion|promotional offer|offer|bundle|autopay|paperless)\b`;
 // ("Other charges" is not here: providers put monthly add-ons under it, so it says nothing about one-time.)
