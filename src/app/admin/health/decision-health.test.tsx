@@ -10,7 +10,7 @@ const checks: CaseChecks = {
   manyWakeUps: [],
   overdueJobs: 0,
 };
-const words = (decisions: DecisionChecks) =>
+const words = (decisions: DecisionChecks | null) =>
   renderToStaticMarkup(<CaseHealth checks={checks} decisions={decisions} />);
 const text = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
 
@@ -21,6 +21,12 @@ describe("the decision records on /admin/health", () => {
     expect(page).toContain("every record chose an open option");
     expect(page).toContain("every case's records run 1, 2, 3");
     expect(page).toContain("every record was kept whole");
+  });
+
+  it("says the checks couldn't be run, and still shows the rest", () => {
+    const page = text(words(null));
+    expect(page).toContain("Decision record checks: couldn't be run");
+    expect(page).toContain("every open case has its next step set");
   });
 
   it("lists a case that doesn't by its id, leading to its page", () => {

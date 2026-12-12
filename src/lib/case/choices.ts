@@ -60,19 +60,33 @@ const ruledOut = <T extends string>(options: readonly T[], rule: string): Blocke
 
 // --- Taking it on ---
 
+// Why a yes from a source that is held back wasn't taken on at once.
+const HELD_BECAUSE: Partial<Record<DecisionSource, string>> = {
+  rule: "approved_by_a_rule",
+  link: "approved_outside_app",
+};
+
 export function takeOn(source: DecisionSource, holdHours: number): Decision {
   const all = ["start_now", "hold"] as const;
   const facts = { approvedFrom: source, holdHours };
+  // Only the sources in AGENT_HOLD_HOURS are held; for the rest nothing is said of where it came from.
   return holdHours
     ? decided(
         "take_on",
         all,
         "hold",
-        { start_now: "approved_outside_app" },
+        { start_now: HELD_BECAUSE[source] ?? "this_source_is_held" },
         ["time_to_take_it_back"],
         facts,
       )
-    : decided("take_on", all, "start_now", { hold: "approved_in_app" }, ["approved_in_app"], facts);
+    : decided(
+        "take_on",
+        all,
+        "start_now",
+        { hold: "no_hold_for_this_source" },
+        ["no_hold_for_this_source"],
+        facts,
+      );
 }
 
 // --- How the case goes ---
@@ -131,7 +145,7 @@ export function goAhead(
   };
   const rivals: Blocked<Step> =
     step === "email"
-      ? { own_cancel: "they_take_requests_by_email" }
+      ? { own_cancel: "does_not_apply" }
       : step === "own_cancel"
         ? { email: "cancels_only_from_own_account" }
         : {};
@@ -142,6 +156,11 @@ export function goAhead(
 export function toTeam(route: Route, why: HandOffWhy, context: Context = {}): Decision {
   const blocked: Blocked<Step> = {};
   for (const step of ROUTE_STEPS[route]) blocked[step] = why;
+  // The person's own cancel is looked at only after these: it was not weighed, or, once the
+  // address was looked for, it did not apply.
+  if (route === "email") {
+    blocked.own_cancel = why === "no_support_email" ? "does_not_apply" : "not_weighed_yet";
+  }
   // Nothing at all may be done for a real account.
   if (why === "real_account") for (const step of STEPS) if (step !== "team") blocked[step] = why;
   return nextStep(route, "team", [why], blocked, context);
@@ -223,8 +242,8 @@ export function sendMark(
       why: ["case_moved_on"],
       blocked: {
         send: "case_moved_on",
-        record: "no_earlier_try_in_doubt",
-        ask_a_person: "no_earlier_try_in_doubt",
+        record: clear,
+        ask_a_person: clear,
       },
     },
   };
@@ -332,8 +351,12 @@ function readingDecision(
     source === "llm"
       ? ["read_by_ai"]
       : ["read_by_word_rules", ...(rulesBecause ? [rulesBecause] : [])];
+  // The reader decides what the reply said. What follows a question (answer it, ask the person,
+  // share nothing) is the rules' choice, so it is code's whoever read it: the reader stays in the
+  // reasons and in the AI part.
+  const readingIsTheDecision = (PLAIN as readonly string[]).includes(chosen);
   return decided("reading", READINGS, chosen, blocked, [...why, ...reader], facts, {
-    by: source === "llm" ? "ai" : "code",
+    by: source === "llm" && readingIsTheDecision ? "ai" : "code",
     ai,
   });
 }
@@ -446,6 +469,8 @@ export type CallFacts = {
 };
 
 export function callRead(result: CallRead, facts: CallFacts): Decision {
+  // They said the price came down, but there is no new price, no old one, or it isn't lower.
+  const noPrice = result === "unclear" && facts.heard === "lowered";
   const why: Record<CallRead, string> = {
     lowered: facts.withinTheirLimit ? "offer_within_their_limit" : "price_lowered",
     offer: "offer_needs_their_yes",
@@ -453,12 +478,13 @@ export function callRead(result: CallRead, facts: CallFacts): Decision {
     refused: "company_said_no",
     no_answer: "nobody_picked_up",
     price_check: "price_too_low_to_believe",
-    unclear: "not_understood",
+    unclear: noPrice ? "price_missing_or_not_lower" : "not_understood",
   };
   const blocked: Blocked<CallRead> = ruledOut<CallRead>(
     CALLS.filter((c) => c !== result),
     "not_what_was_heard",
   );
+  if (noPrice) blocked.lowered = "price_missing_or_not_lower";
   if (result === "price_check") blocked.lowered = "price_too_low_to_believe";
   if (result === "lowered") {
     blocked.price_check = "price_is_believable";
@@ -573,9 +599,12 @@ export function refundCounted(closing: boolean, facts: RefundFacts): Decision {
 
 const SAVING = ["verified", "held", "not_seen", "done"] as const satisfies readonly SavingState[];
 
+// How the saving stood before: seen, holding, or nothing was recorded.
+export type SavingBefore = "verified" | "held" | "none";
+
 export function savingChecked(
   to: SavingState,
-  facts: { cents: number; before: string; graceDays: number },
+  facts: { cents: number; before: SavingBefore; graceDays: number },
 ): Decision {
   const table: Record<SavingState, { why: string; blocked: Blocked<SavingState> }> = {
     verified: {
@@ -599,7 +628,7 @@ export function savingChecked(
       blocked: {
         verified: "not_in_transactions",
         held: "not_in_transactions",
-        done: "it_never_showed",
+        done: facts.before === "none" ? "it_never_showed" : "marked_as_not_showing",
       },
     },
     done: {
@@ -607,7 +636,7 @@ export function savingChecked(
       blocked: {
         verified: "no_longer_in_transactions",
         held: "no_longer_in_transactions",
-        not_seen: "it_showed_before",
+        not_seen: "not_marked_as_not_showing",
       },
     },
   };

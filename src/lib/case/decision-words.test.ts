@@ -4,6 +4,15 @@ import { readPlain, readQuestion, type ReadingFacts } from "./choices";
 import { DECISIONS, FACTS, RULES, shownDecision } from "./decision-words";
 import type { Decision } from "./decisions";
 
+const byAi: ReadingFacts = { source: "llm", ai: null };
+const question = {
+  asked: "facts" as const,
+  factsAsked: ["card_last4"],
+  knowsThem: true,
+  answersSoFar: 0,
+  answerLimit: 2,
+};
+
 // The records hold codes; the team reads words. Every code the engine writes has them.
 
 const row = (d: Decision) => ({ ...d, decidedBy: d.by });
@@ -89,15 +98,7 @@ describe("a decision in plain words", () => {
     });
   });
 
-  const byAi: ReadingFacts = { source: "llm", ai: null };
   const byWords: ReadingFacts = { source: "rules", rulesBecause: "ai_off", ai: null };
-  const question = {
-    asked: "facts" as const,
-    factsAsked: ["card_last4"],
-    knowsThem: true,
-    answersSoFar: 0,
-    answerLimit: 2,
-  };
   const who = (d: Decision) => shownDecision(row(d)).by;
 
   it.each(["answer", "ask", "never_share"] as const)(
@@ -120,10 +121,65 @@ describe("a decision in plain words", () => {
     },
   );
 
+  it("credits the reader from the reasons, as stored: the rules decide what follows a question", () => {
+    const stored = (decidedBy: string, why: string[], chosen = "answer") =>
+      shownDecision({ ...row(readQuestion(byAi, "answer", question)), decidedBy, why, chosen }).by;
+    expect(stored("code", ["jane_knows_the_answer", "read_by_ai"])).toBe(
+      "The AI read the reply, Jane's rules chose what follows",
+    );
+    // As older records were stored, with the AI as the decider.
+    expect(stored("ai", ["jane_knows_the_answer", "read_by_ai"])).toBe(
+      "The AI read the reply, Jane's rules chose what follows",
+    );
+    expect(stored("code", ["jane_knows_the_answer", "read_by_word_rules"])).toBe(
+      "Jane's word rules read the reply, Jane's rules chose what follows",
+    );
+  });
+
+  it("shows a record of any shape without throwing, leaving out what it can't read", () => {
+    const odd = {
+      point: null,
+      chosen: undefined,
+      decidedBy: 7,
+      why: [null, { a: 1 }, "no_reply", 4],
+      options: [
+        null,
+        5,
+        "x",
+        { code: 7 },
+        { code: "team", open: "yes", blockedBy: { a: 1 } },
+        { code: "constructor", open: true },
+      ],
+      facts: { sentSoFar: { a: 1 }, limit: [{}, "x"], monthlyCents: Infinity, tries: Number.NaN },
+      ai: {
+        model: {},
+        ms: "slow",
+        inputTokens: "many",
+        outputTokens: null,
+        passed: "x",
+        failed: [1],
+      },
+    };
+    const shown = shownDecision(odd as never);
+    expect(shown.options.map((o) => o.words)).toEqual(["team", "constructor"]);
+    expect(shown.facts.map((f) => f.value)).toEqual([
+      "not a figure",
+      "can't be shown",
+      "?, x",
+      "not a figure",
+    ]);
+    expect(shown.ai).toMatchObject({ model: "unknown model", took: "unknown", tokens: null });
+    for (const bad of [null, undefined, 5, "x", [], { facts: 5, options: 5, ai: 5 }]) {
+      expect(() =>
+        shownDecision({ ...row(EVERY_DECISION[0]!), facts: bad, options: bad, ai: bad }),
+      ).not.toThrow();
+    }
+  });
+
   it("says when part of a record couldn't be kept", () => {
-    const trimmed = { ...EVERY_DECISION[0]!, why: ["approved_in_app", "record_trimmed"] };
+    const trimmed = { ...EVERY_DECISION[0]!, why: ["no_hold_for_this_source", "record_trimmed"] };
     expect(shownDecision(row(trimmed)).why).toEqual([
-      "the yes was given in the app",
+      "a yes from this source isn't held back",
       "part of this record couldn't be kept",
     ]);
   });

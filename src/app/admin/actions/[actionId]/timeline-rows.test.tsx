@@ -34,6 +34,7 @@ const row = (over: Partial<Row>): Row => ({
   },
   decision: shownDecision({ ...decision, decidedBy: decision.by }),
   noRecord: false,
+  unshown: false,
   ...over,
 });
 
@@ -66,6 +67,13 @@ describe("the rows of a case's timeline", () => {
     const old = text(page([row({ decision: null, noRecord: true })], 0));
     expect(old).toContain("No record was kept of this decision.");
     expect(old).toContain("What changed");
+  });
+
+  it("says in one line that a record can't be shown, and still says what changed", () => {
+    const odd = text(page([row({ decision: null, unshown: true })], 0));
+    expect(odd).toContain("This record can&#x27;t be shown.");
+    expect(odd).toContain("What changed");
+    expect(odd).not.toContain("No record was kept");
   });
 
   it("shows a choice no event came of", () => {
