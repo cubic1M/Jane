@@ -38,7 +38,8 @@ export function CaseHealth({
   decisions,
 }: {
   checks: CaseChecks;
-  decisions?: DecisionChecks;
+  // Null: the checks couldn't be run.
+  decisions?: DecisionChecks | null;
 }) {
   return (
     <section className="flex flex-col gap-2" aria-labelledby="cases-heading" data-case-checks="">
@@ -60,6 +61,11 @@ export function CaseHealth({
           ids={checks.offLog}
           ok="every log replays to its action"
         />
+        {decisions === null && (
+          <li className="px-4 py-3">
+            <span className="font-medium">Decision record checks:</span> couldn&apos;t be run
+          </li>
+        )}
         {decisions && (
           <>
             <Check

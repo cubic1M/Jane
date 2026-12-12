@@ -1,8 +1,10 @@
 import { CARD } from "@/components/card";
 import { CHANNEL_WORDS, type TimelineEntry, type TimelineStep } from "@/lib/case/admin-view";
 import { momentWithZone } from "@/lib/case/when";
+import { TimelineRows } from "./timeline-rows";
 
-// What happened on this action, in order, read from its log. Read only: nothing here changes it.
+// What happened on this action, in order, read from its log, with why each step went the way it
+// did. Read only: nothing here changes it.
 
 export function CaseTimeline({
   entries,
@@ -35,23 +37,14 @@ export function CaseTimeline({
           ))}
         </ul>
       )}
-      <ol className="flex flex-col divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-        {entries.map((e) => (
-          <li key={e.seq} className="flex flex-col gap-1 py-2">
-            <span className="font-medium [overflow-wrap:anywhere]">{e.words}</span>
-            <span className="flex flex-wrap gap-x-2 text-xs text-zinc-600 dark:text-zinc-400">
-              <time dateTime={e.at.toISOString()}>{momentWithZone(e.at, timeZone)}</time>
-              {e.channel && <span>· {CHANNEL_WORDS[e.channel] ?? e.channel}</span>}
-              {e.step !== null && <span>· Step {e.step}</span>}
-              {e.messageId && (
-                <a href={`#message-${e.messageId}`} className="font-medium underline">
-                  Message
-                </a>
-              )}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <TimelineRows
+        rows={entries.map((e) => ({
+          ...e,
+          iso: e.at.toISOString(),
+          when: momentWithZone(e.at, timeZone),
+          channelWords: e.channel ? (CHANNEL_WORDS[e.channel] ?? e.channel) : null,
+        }))}
+      />
     </section>
   );
 }

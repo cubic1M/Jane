@@ -27,7 +27,8 @@ async function Health() {
     opsCounts(new Date(now.getTime() - 24 * 3_600_000), { now }),
     opsCounts(new Date(now.getTime() - 7 * 24 * 3_600_000), { now }),
     caseChecks({ now }),
-    decisionChecks({ now }),
+    // A failure here (the table not there yet while a deploy finishes) mustn't take the page down.
+    decisionChecks({ now }).catch(() => null),
   ]);
   const count = (counts: Record<string, number>, key: string) => counts[key] ?? 0;
   const rlsWhole = report.rls.ok && report.rls.switchWorks;
