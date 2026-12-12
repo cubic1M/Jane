@@ -24,9 +24,9 @@ test("pictures of every page of the bill check", async ({ context, page, baseURL
   try {
     await signInWith(context, user.sessionToken, baseURL);
     const [findings, , rose, clean, review, reading] = await seedBills(user.userId, [
-      { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC" },
+      { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC", promoInDays: 40 },
       // Two bills of one account that can both be read completely: a price that rose.
-      { fixture: "monthly-september" },
+      { fixture: "monthly-october" },
       { fixture: "monthly-november" },
       {
         fixture: "cable-three-page",

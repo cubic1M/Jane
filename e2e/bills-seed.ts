@@ -2,6 +2,8 @@ import { Client } from "pg";
 import { encryptBytes } from "../src/lib/crypto";
 import { classifyLine } from "../src/lib/bills/classify";
 import { buildFindings, type RuleBill } from "../src/lib/bills/findings";
+import { longDay } from "../src/lib/bills/report";
+import { addDays } from "../src/lib/dates";
 import { loadFixture, loadPdf } from "../src/lib/bills/test-fixtures";
 import { validateReading, type Validated } from "../src/lib/bills/validate";
 import { E2E_DATABASE_URL } from "./db";
@@ -12,7 +14,11 @@ import { E2E_DATABASE_URL } from "./db";
 
 process.env.TOKEN_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
+// The day the made-up bills were read on (their dates are checked against it).
 const TODAY = "2026-12-09";
+// A page works out what is worth a look as of the day it is opened, so the days a promotion ends on are
+// set from the real day, not from the bill's text: otherwise a report would change with the calendar.
+const OPENED = new Date().toISOString().slice(0, 10);
 
 type Change = (answer: ReturnType<typeof loadFixture>["answer"]) => void;
 export type SeedSpec = {
@@ -24,6 +30,9 @@ export type SeedSpec = {
   asPicture?: boolean;
   // What a different bill would print: [from, to] in every line's quote, besides the amount.
   quoteChanges?: [string, string][];
+  // How many days from now each promotion on the bill is stated to end. Default 73: outside the 60-day
+  // window, so a bill with a promotion in it is still "nothing to flag".
+  promoInDays?: number;
 };
 
 async function reading(
@@ -50,11 +59,14 @@ async function reading(
   const contentType = spec.asPicture ? "image/png" : fixture.contentType;
   const pdf =
     spec.asPicture || contentType !== "application/pdf" ? null : await loadPdf(spec.fixture);
-  return {
-    validated: validateReading({ answer, pdf, contentType, today: TODAY }),
-    bytes: fixture.bytes,
-    contentType,
-  };
+  const validated = validateReading({ answer, pdf, contentType, today: TODAY });
+  for (const note of validated.notes) {
+    if (note.kind !== "promo_end" || !note.onDate) continue;
+    const ends = addDays(OPENED, spec.promoInDays ?? 73);
+    note.quote = note.quote.replace(longDay(note.onDate), longDay(ends));
+    note.onDate = ends;
+  }
+  return { validated, bytes: fixture.bytes, contentType };
 }
 
 const rows = (id: string, v: Validated): RuleBill => ({
@@ -65,6 +77,11 @@ const rows = (id: string, v: Validated): RuleBill => ({
   checkLevel: v.checkLevel,
   sumChecked: v.sumChecked,
   totalInFile: v.totalInFile,
+  statementAddsUp: v.statementAddsUp,
+  periodStart: v.periodStart,
+  periodEnd: v.periodEnd,
+  vendorKey: v.vendorKey,
+  reason: v.reason,
   services: v.services.map((s) => ({
     position: s.position,
     kind: s.kind,
@@ -72,6 +89,8 @@ const rows = (id: string, v: Validated): RuleBill => ({
     speedDownMbps: s.speedDownMbps,
     speedUpMbps: s.speedUpMbps,
     lineCount: s.lineCount,
+    phoneNumber: s.phoneNumber,
+    serviceAddress: s.serviceAddress,
   })),
   lines: v.lines.map((l) => {
     const c = classifyLine(l, v.vendorKey);
@@ -79,6 +98,7 @@ const rows = (id: string, v: Validated): RuleBill => ({
       id: `${id}:line:${l.position}`,
       position: l.position,
       description: l.description,
+      quote: l.quote,
       sectionHeading: l.sectionHeading,
       amountCents: l.amountCents,
       isSubtotal: l.isSubtotal,
@@ -124,7 +144,7 @@ export async function seedBills(
       })),
     );
     const ruleBills = made.flatMap((m) => (m.read ? [rows(m.id, m.read.validated)] : []));
-    const found = buildFindings(ruleBills, TODAY);
+    const found = buildFindings(ruleBills, OPENED);
 
     for (const m of made) {
       const v = m.read?.validated;
@@ -245,7 +265,7 @@ export async function seedBills(
         await client.query(
           `INSERT INTO business_bill_findings (id, user_id, bill_id, code, kind, amount_cents, per, confidence_pct,
              line_ids, note_ids, facts, rule_version)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,1)`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,2)`,
           [
             `${m.id}:finding:${i}`,
             userId,

@@ -46,6 +46,8 @@ export async function uploadBill(_previous: FormState, formData: FormData): Prom
 export async function tryAgain(billId: string): Promise<void> {
   requireBusiness();
   const user = await requireUser();
+  // A second read sends the whole bill to Claude again, so it counts against the same limit as a new bill.
+  if (!(await hit("businessBills", user.id)).ok) redirect(`/business/bills/${billId}?busy=1`);
   const result = await retryBill(user.id, billId);
   jobAfter(result.jobId);
   redirect(`/business/bills/${billId}`);

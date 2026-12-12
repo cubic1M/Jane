@@ -61,9 +61,13 @@ describe("a clean reading of each made-up bill", () => {
     expect((await run("blocks-three-col")).statementAddsUp).toBe(true);
     // Previous balance, payments and new charges that don't make the total are only noted: the
     // statement can hold adjustments the lines don't show, and the lines are held to the new charges.
-    const off = await run("blocks-three-col", (a) => void (a.header.totalDue = "1.00"));
-    expect(off.statementAddsUp).toBe(false);
-    expect(off.status).toBe("read");
+    // (The previous balance is changed to another amount the bill prints, so each is still printed.)
+    const printed = await run(
+      "blocks-three-col",
+      (a) => void (a.header.previousBalance = "201.84"),
+    );
+    expect(printed.statementAddsUp).toBe(false);
+    expect(printed.status).toBe("read");
   });
 });
 
@@ -305,8 +309,13 @@ describe("amounts", () => {
 });
 
 describe("dates", () => {
+  // As a scan, so the file has no text to hold the dates against: these are the ranges (the file check on a
+  // header value is in review2-validate.test.ts).
   const withDates = (dates: Partial<Bill["header"]>, today = TODAY) =>
-    run("cable-three-page", (a) => void Object.assign(a.header, dates), { today });
+    run("cable-three-page", (a) => void Object.assign(a.header, dates), {
+      today,
+      pdf: { kind: "scan", pageCount: 3 },
+    });
 
   it("keeps real days and drops what is not a day", async () => {
     expect(parseDay("2028-02-29")).toBe("2028-02-29");
