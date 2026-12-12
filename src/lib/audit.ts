@@ -270,8 +270,9 @@ export type AuditEvent =
   | "business_bill_failed"
   | "business_bill_viewed"
   | "business_bill_deleted"
-  // An owner started a practice negotiation on one of their bills: no company is contacted.
-  | "practice_started"
+  // An owner started a practice negotiation on one of their bills: no company is contacted. Not the
+  // paper account's "practice_started" below.
+  | "practice_case_started"
   // The tax-time pack downloaded as a CSV (spec step 72).
   | "tax_pack_downloaded"
   // Spec step 171: the audit pack for a year downloaded.

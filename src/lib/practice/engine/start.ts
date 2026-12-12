@@ -238,7 +238,7 @@ export async function startPractice(
         await startAgent(practiceId, made.actionId, { client, now, source: "card", once: true });
         await logAudit(
           { type: "user", id: ownerId },
-          "practice_started",
+          "practice_case_started",
           { type: "business_bill", id: bill.id },
           { practice_id: practiceId, desk: desk.id },
         );
