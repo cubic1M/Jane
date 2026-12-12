@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLimits } from "./limits";
+import { checkLimits, parseDollars } from "./limits";
 
 const check = (targetCents: unknown, acceptCents: unknown, currentCents = 10000) =>
   checkLimits({ targetCents, acceptCents, currentCents });
@@ -43,5 +43,33 @@ describe("limits", () => {
     expect(check(999, 8500).ok).toBe(false);
     expect(check(1000, 8500).ok).toBe(true);
     expect(check(5_000_000, 6_000_000, 7_000_000).ok).toBe(false);
+  });
+});
+
+describe("typed prices", () => {
+  it("reads dollars and cents", () => {
+    expect(parseDollars("85")).toBe(8500);
+    expect(parseDollars("85.5")).toBe(8550);
+    expect(parseDollars("$85.05")).toBe(8505);
+    expect(parseDollars(" $ 1,085.00 ")).toBe(108500);
+    expect(parseDollars("0.99")).toBe(99);
+  });
+  it("refuses everything else", () => {
+    for (const bad of [
+      "",
+      "abc",
+      "-5",
+      "85.123",
+      "1,08",
+      "8 5",
+      "1e3",
+      "$",
+      ".5",
+      null,
+      85,
+      undefined,
+    ]) {
+      expect(parseDollars(bad), String(bad)).toBeNull();
+    }
   });
 });

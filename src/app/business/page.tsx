@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireBusiness } from "@/lib/bills/enabled";
 import { listBills } from "@/lib/bills/view";
 import { longDay } from "@/lib/bills/report";
+import { listPractice } from "@/lib/practice/engine/report";
 import { requireUser } from "@/lib/session";
 import { UploadForm } from "./upload-form";
 
@@ -13,6 +14,7 @@ export default async function BusinessPage() {
   requireBusiness();
   const user = await requireUser();
   const bills = await listBills(user.id);
+  const practice = await listPractice(user.id);
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-4 py-10 sm:px-6 sm:py-12">
@@ -30,6 +32,25 @@ export default async function BusinessPage() {
       >
         <UploadForm />
       </section>
+
+      {practice.length > 0 && (
+        <section aria-label="Practice cases" className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">Practice cases</h2>
+          <ul className="flex flex-col divide-y divide-zinc-200 rounded-2xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {practice.map((p) => (
+              <li key={p.practiceId}>
+                <Link
+                  href={`/business/practice/${p.practiceId}`}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-4 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                >
+                  <span className="text-base font-medium">Practice with {p.vendor}</span>
+                  <span className="text-sm font-medium">{p.state}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {bills.length > 0 && (
         <section aria-label="Your bills" className="flex flex-col gap-3">

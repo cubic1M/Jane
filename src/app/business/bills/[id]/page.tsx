@@ -218,6 +218,11 @@ export default async function BillPage({ params }: PageProps<"/business/bills/[i
         <a href={fileHref} className={BUTTON}>
           Download the original
         </a>
+        {(report.state === "findings" || report.state === "nothing") && (
+          <Link href={`/business/practice/new?bill=${view.id}`} className={BUTTON}>
+            Practise a negotiation
+          </Link>
+        )}
         {report.state === "failed" && (
           <form action={retry}>
             <button type="submit" className={BUTTON}>

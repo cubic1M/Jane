@@ -10,6 +10,8 @@ import type { Offer } from "../jane/offer";
 import { DESKS } from "../world/desks";
 import { score, type Ending, type Score } from "../world/score";
 import { loadSnapshot, practiceFactsOf, type PracticeFacts } from "./facts";
+import { ownerStamp } from "../ids";
+import { systemDb } from "@/lib/system-db";
 import { ownedPractice } from "./owner";
 import { nextJobOf } from "./clock";
 
@@ -51,6 +53,7 @@ export type PracticeReport = {
 };
 
 const HOUR = 3_600_000;
+const dayStart = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
 export async function practiceReport(
   ownerId: string,
@@ -97,7 +100,7 @@ export async function practiceReport(
     return {
       seq: row.seq,
       at: row.createdAt,
-      day: Math.floor((row.createdAt.getTime() - began.getTime()) / (24 * HOUR)),
+      day: Math.round((dayStart(row.createdAt) - dayStart(began)) / (24 * HOUR)),
       words: eventWords(events[i]!),
       message: m
         ? {
@@ -225,4 +228,62 @@ function endingOf(events: CaseEvent[], report: PracticeReport): Ending {
   if (report.verdict === "not_applied") return "not_applied";
   if (events.some((e) => e.type === "offer_decided" && !e.accepted)) return "owner_declined";
   return report.state.agent === "handed_off" ? "handed_to_owner" : "open";
+}
+
+export type PracticeRow = {
+  practiceId: string;
+  vendor: string;
+  state: string;
+  over: boolean;
+  startedAt: Date;
+};
+
+// The owner's practice cases that are still there, newest first.
+export async function listPractice(
+  ownerId: string,
+  client: PrismaClient = defaultClient,
+): Promise<PracticeRow[]> {
+  const people = await systemDb(
+    "An owner's practice people, found by their id",
+    client,
+  ).user.findMany({
+    where: { id: { startsWith: ownerStamp(ownerId) } },
+    select: { id: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  const rows: PracticeRow[] = [];
+  for (const person of people) {
+    const action = await scopedFor(person.id, client).actions.findFirst({
+      select: {
+        status: true,
+        agentState: true,
+        decision: { select: { finding: { select: { evidence: true } } } },
+      },
+    });
+    const vendor = (action?.decision.finding.evidence as { merchant?: unknown } | null)?.merchant;
+    if (!action || typeof vendor !== "string") continue;
+    const over =
+      action.status === "done" ||
+      action.status === "failed" ||
+      (action.status === "waiting_on_user" && action.agentState === "handed_off");
+    rows.push({
+      practiceId: person.id,
+      vendor,
+      state: stateLine(action.status, action.agentState),
+      over,
+      startedAt: person.createdAt,
+    });
+  }
+  return rows;
+}
+
+// The case in one plain line.
+export function stateLine(status: string, agent: string | null): string {
+  if (status === "done") return "Finished: the next bill showed the lower price";
+  if (status === "failed") return "Closed: you said no to the offer";
+  if (status === "waiting_on_user" && agent === "confirming") return "Waiting for your yes or no";
+  if (status === "waiting_on_user") return "Back with you";
+  if (agent === "switching") return "Waiting for next month's bill";
+  if (agent === "waiting_reply") return "Waiting for the vendor";
+  return "Jane is working on it";
 }

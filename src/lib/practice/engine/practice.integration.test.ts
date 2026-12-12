@@ -46,7 +46,7 @@ import { caseTimeline } from "@/lib/case/admin-view";
 import { decisionChecks } from "@/lib/case/invariants";
 import { replay } from "@/lib/case/replay";
 import { dryRun } from "../dry-run";
-import { newPracticeId, ownerStamp } from "../ids";
+import { ownerStamp } from "../ids";
 import { DESK_CTX, FACTS, SNAPSHOT } from "../rule-fixtures";
 import type { DeskId } from "../world/desk";
 import { DESKS, DESK_IDS } from "../world/desks";
