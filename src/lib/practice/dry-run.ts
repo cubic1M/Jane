@@ -1,5 +1,5 @@
-import { MAX_ROUNDS } from "@/config/negotiation";
-import { monthlyPriceOf, type Snapshot } from "./bill-math";
+import { MAX_ROUNDS, NEXT_BILL_AFTER_DAYS } from "@/config/negotiation";
+import { addDays, monthlyPriceOf, type Snapshot } from "./bill-math";
 import { decide, type Next, type Progress } from "./jane/decide";
 import {
   accountMessage,
@@ -103,6 +103,9 @@ export function dryRun(args: {
       evidenceAvailable: hasEvidence(facts),
     });
     nexts.push(verdict.next);
+    // What the vendor said, for the reply after a push-back.
+    progress.lastOffer =
+      verdict.next === "push_back" && reading.kind === "offer" ? reading.offer : null;
     const offer = reading.kind === "offer" ? reading.offer : null;
     switch (verdict.next) {
       case "accept":
@@ -137,8 +140,13 @@ export function dryRun(args: {
 
   let verified: Verified | null = null;
   if (accepted) {
-    const next = issueNextBill(snapshot, { desk, offer: accepted.offer });
-    verified = verifyNextBill(snapshot, next, { agreedCents: accepted.offer.monthlyCents });
+    // The deal is struck on the day of the bill practised on; the next bill comes a wait later.
+    const billOn = addDays(snapshot.billDate, NEXT_BILL_AFTER_DAYS);
+    const next = issueNextBill(snapshot, { desk, offer: accepted.offer, billOn });
+    verified = verifyNextBill(snapshot, next, {
+      agreedCents: accepted.offer.monthlyCents,
+      acceptedOn: snapshot.billDate,
+    });
     ending = verified.result;
   }
   const allowed = allowedFigures(facts, offers);

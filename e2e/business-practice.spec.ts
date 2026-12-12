@@ -5,7 +5,7 @@ import { seedBills } from "./bills-seed";
 import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
 import { signInWith } from "./session";
 
-// Practising a negotiation on a bill (src/lib/practice, /business/practice): the owner sets two prices,
+// Practicing a negotiation on a bill (src/lib/practice, /business/practice): the owner sets two prices,
 // picks a practice vendor, and plays the case with its own clock. No company is contacted, and no AI
 // is called: a practice vendor desk answers, and the replies are read by rules.
 
@@ -58,7 +58,7 @@ async function startOn(
   await expect(page).toHaveURL(/\/business\/practice\/trial_practice_/);
 }
 
-test("an owner practises, approves an offer that is theirs, and sees the next bill prove it", async ({
+test("an owner practices, approves an offer that is theirs, and sees the next bill prove it", async ({
   context,
   page,
   baseURL,
@@ -68,7 +68,7 @@ test("an owner practises, approves an offer that is theirs, and sees the next bi
     { fixture: "blocks-three-col", vendorName: "AT&T Mobility LLC" },
   ]);
   await page.goto(`/business/bills/${bill}`);
-  await page.getByRole("link", { name: "Practise a negotiation" }).click();
+  await page.getByRole("link", { name: "Practice a negotiation" }).click();
   await expect(page.getByText("No company is contacted").first()).toBeVisible();
   await startOn(page, bill!, "Harbor Cable", 0.7, 0.8);
 
@@ -93,6 +93,11 @@ test("an owner practises, approves an offer that is theirs, and sees the next bi
   await expect(page.getByText("Proven on the next bill: the price is lower.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "How Jane did" })).toBeVisible();
   await expect(page.getByText("Every figure Jane wrote was true.")).toBeVisible();
+  // Dates in words, US spelling, never 2027-01-13.
+  const text = await page.locator("main").innerText();
+  expect(text).toMatch(/The next bill, dated [A-Z][a-z]+ \d{1,2}, \d{4}/);
+  expect(text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  expect(text).not.toMatch(/practis/i);
   await expect(page.getByText("Jane stayed inside your limits.")).toBeVisible();
   // Not an admin: no link to the team's page.
   await expect(page.getByRole("link", { name: /team's page/ })).toHaveCount(0);

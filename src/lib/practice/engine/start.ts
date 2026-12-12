@@ -7,7 +7,9 @@ import { logAudit } from "@/lib/audit";
 import { businessEnabled } from "@/lib/bills/enabled";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction, scopedFor } from "@/lib/db-scoped";
+import { withPersonLock } from "@/lib/person-lock";
 import { systemDb } from "@/lib/system-db";
+import { removePractice } from "./cleanup";
 import { monthlyPriceOf, paperFeeOf } from "../bill-math";
 import { checkLimits } from "../limits";
 import { newPracticeId, ownerStamp } from "../ids";
@@ -78,157 +80,175 @@ export async function startPractice(
     currentCents,
   });
   if (!checked.ok) return { ok: false, why: checked.why };
-  if ((await livePractice(ownerId, client)) >= PRACTICE_MAX_LIVE_PER_OWNER) {
-    return {
-      ok: false,
-      why: `You have ${PRACTICE_MAX_LIVE_PER_OWNER} practice cases open. They clear themselves after a day.`,
-    };
-  }
-
-  const promo = bill.findings.find((f) => f.code === "promo_expired" && f.amountCents > 0);
-  const paper = paperFeeOf(lines as never);
-  const service = bill.services.find((s) => s.serviceAddress);
-  const practiceId = newPracticeId(ownerId);
-  await systemDb(WHY, client).user.create({
-    data: {
-      id: practiceId,
-      email: `${practiceId}@${TRIAL_EMAIL_DOMAIN}`,
-      name: "Practice vendor desk",
-      createdAt: now,
-    },
-  });
-  const sha = createHash("sha256").update(`practice-first:${practiceId}`).digest("hex");
-  const made = await personTransaction(
-    practiceId,
-    async (tx) => {
-      const business = await tx.business.create({
-        data: { userId: practiceId, name: `${bill.business.name} (practice)` },
-        select: { id: true },
-      });
-      const copy = await tx.businessBill.create({
-        data: {
-          userId: practiceId,
-          businessId: business.id,
-          status: "read",
-          checkLevel: bill.checkLevel,
-          vendorKey: bill.vendorKey,
-          vendorNameOnBill: desk.name,
-          accountLast4: bill.accountLast4,
-          billDate: bill.billDate,
-          periodStart: bill.periodStart,
-          periodEnd: bill.periodEnd,
-          dueDate: bill.dueDate,
-          fileName: `practice:${practiceId}`,
-          contentType: "application/x-practice",
-          sizeBytes: 0,
-          fileSha256: sha,
-          readerModel: "practice",
-          readAt: now,
-        },
-        select: { id: true },
-      });
-      await tx.businessBillLine.createMany({
-        data: bill.lines.map((l) => ({
-          userId: practiceId,
-          billId: copy.id,
-          position: l.position,
-          page: l.page,
-          sectionHeading: l.sectionHeading,
-          description: l.description,
-          quote: l.quote,
-          amountCents: l.amountCents,
-          isSubtotal: l.isSubtotal,
-          periodStart: l.periodStart,
-          periodEnd: l.periodEnd,
-          servicePosition: l.servicePosition,
-          chargeClass: l.chargeClass,
-          classSource: l.classSource,
-        })),
-      });
-      if (bill.services.length > 0) {
-        await tx.businessBillService.createMany({
-          data: bill.services.map((s) => ({
-            userId: practiceId,
-            billId: copy.id,
-            position: s.position,
-            page: s.page,
-            quote: s.quote,
-            kind: s.kind,
-            name: s.name,
-            speedDownMbps: s.speedDownMbps,
-            speedUpMbps: s.speedUpMbps,
-            lineCount: s.lineCount,
-            serviceAddress: s.serviceAddress,
-          })),
-        });
+  // One start at a time for an owner: the cap is counted inside the lock, and a start that fails
+  // midway leaves no one behind.
+  const locked = await withPersonLock(
+    "practice_start",
+    ownerId,
+    async (): Promise<StartResult> => {
+      if ((await livePractice(ownerId, client)) >= PRACTICE_MAX_LIVE_PER_OWNER) {
+        return {
+          ok: false,
+          why: `You have ${PRACTICE_MAX_LIVE_PER_OWNER} practice cases open. They clear themselves after a day.`,
+        };
       }
-      const finding = await tx.finding.create({
+
+      const promo = bill.findings.find((f) => f.code === "promo_expired" && f.amountCents > 0);
+      const paper = paperFeeOf(lines as never);
+      const service = bill.services.find((s) => s.serviceAddress);
+      const practiceId = newPracticeId(ownerId);
+      await systemDb(WHY, client).user.create({
         data: {
-          userId: practiceId,
-          type: "bill_negotiation",
-          key: `practice:${practiceId}`,
-          title: `Practice: ${desk.name}`,
-          annualSavingsCents: Math.max(currentCents - checked.limits.targetCents, 0) * 12,
-          confidence: "high",
-          status: "approved",
-          evidence: {
-            practice: 1,
-            merchant: desk.name,
-            desk: desk.id,
-            billId: copy.id,
-            businessName: bill.business.name,
-            targetCents: checked.limits.targetCents,
-            acceptCents: checked.limits.acceptCents,
-            currentCents,
-            accountLast4: bill.accountLast4,
-            serviceAddress: service?.serviceAddress ?? null,
-            promoEndedCents: promo?.amountCents ?? null,
-            priceBeforeCents: promo ? currentCents - promo.amountCents : null,
-            paperFeeCents: paper?.amountCents ?? null,
-          },
-        },
-        select: { id: true },
-      });
-      const decision = await tx.decision.create({
-        data: {
-          userId: practiceId,
-          findingId: finding.id,
-          choice: "yes",
-          // The whole card, as the team's page reads one.
-          cardSnapshot: {
-            findingId: finding.id,
-            findingType: "bill_negotiation",
-            actionType: "negotiate_bill",
-            title: `Practice: ${desk.name}`,
-            explanation:
-              "A practice negotiation. Nothing here reaches a real company: a practice vendor desk answers.",
-            whatChanges: "Nothing outside Jane changes.",
-            annualSavingsCents: Math.max(currentCents - checked.limits.targetCents, 0) * 12,
-            giveUp: "Nothing.",
-            alternatives: [],
-            evidence: [],
-            referralPartner: null,
-            referralDisclosure: null,
-          },
-          source: "card",
+          id: practiceId,
+          email: `${practiceId}@${TRIAL_EMAIL_DOMAIN}`,
+          name: "Practice vendor desk",
           createdAt: now,
         },
-        select: { id: true },
       });
-      const action = await tx.action.create({
-        data: { userId: practiceId, decisionId: decision.id, type: "negotiate_bill" },
-        select: { id: true },
-      });
-      return { actionId: action.id };
+      try {
+        const sha = createHash("sha256").update(`practice-first:${practiceId}`).digest("hex");
+        const made = await personTransaction(
+          practiceId,
+          async (tx) => {
+            const business = await tx.business.create({
+              data: { userId: practiceId, name: `${bill.business.name} (practice)` },
+              select: { id: true },
+            });
+            const copy = await tx.businessBill.create({
+              data: {
+                userId: practiceId,
+                businessId: business.id,
+                status: "read",
+                checkLevel: bill.checkLevel,
+                vendorKey: bill.vendorKey,
+                vendorNameOnBill: desk.name,
+                accountLast4: bill.accountLast4,
+                billDate: bill.billDate,
+                periodStart: bill.periodStart,
+                periodEnd: bill.periodEnd,
+                dueDate: bill.dueDate,
+                fileName: `practice:${practiceId}`,
+                contentType: "application/x-practice",
+                sizeBytes: 0,
+                fileSha256: sha,
+                readerModel: "practice",
+                readAt: now,
+              },
+              select: { id: true },
+            });
+            await tx.businessBillLine.createMany({
+              data: bill.lines.map((l) => ({
+                userId: practiceId,
+                billId: copy.id,
+                position: l.position,
+                page: l.page,
+                sectionHeading: l.sectionHeading,
+                description: l.description,
+                quote: l.quote,
+                amountCents: l.amountCents,
+                isSubtotal: l.isSubtotal,
+                periodStart: l.periodStart,
+                periodEnd: l.periodEnd,
+                servicePosition: l.servicePosition,
+                chargeClass: l.chargeClass,
+                classSource: l.classSource,
+              })),
+            });
+            if (bill.services.length > 0) {
+              await tx.businessBillService.createMany({
+                data: bill.services.map((s) => ({
+                  userId: practiceId,
+                  billId: copy.id,
+                  position: s.position,
+                  page: s.page,
+                  quote: s.quote,
+                  kind: s.kind,
+                  name: s.name,
+                  speedDownMbps: s.speedDownMbps,
+                  speedUpMbps: s.speedUpMbps,
+                  lineCount: s.lineCount,
+                  serviceAddress: s.serviceAddress,
+                })),
+              });
+            }
+            const finding = await tx.finding.create({
+              data: {
+                userId: practiceId,
+                type: "bill_negotiation",
+                key: `practice:${practiceId}`,
+                title: `Practice: ${desk.name}`,
+                annualSavingsCents: Math.max(currentCents - checked.limits.targetCents, 0) * 12,
+                confidence: "high",
+                status: "approved",
+                evidence: {
+                  practice: 1,
+                  // Who it was made for, in full: the prefix of the id is only a hash of it.
+                  ownerId,
+                  sourceBillId: bill.id,
+                  merchant: desk.name,
+                  desk: desk.id,
+                  billId: copy.id,
+                  businessName: bill.business.name,
+                  targetCents: checked.limits.targetCents,
+                  acceptCents: checked.limits.acceptCents,
+                  currentCents,
+                  accountLast4: bill.accountLast4,
+                  serviceAddress: service?.serviceAddress ?? null,
+                  promoEndedCents: promo?.amountCents ?? null,
+                  priceBeforeCents: promo ? currentCents - promo.amountCents : null,
+                  paperFeeCents: paper?.amountCents ?? null,
+                },
+              },
+              select: { id: true },
+            });
+            const decision = await tx.decision.create({
+              data: {
+                userId: practiceId,
+                findingId: finding.id,
+                choice: "yes",
+                // The whole card, as the team's page reads one.
+                cardSnapshot: {
+                  findingId: finding.id,
+                  findingType: "bill_negotiation",
+                  actionType: "negotiate_bill",
+                  title: `Practice: ${desk.name}`,
+                  explanation:
+                    "A practice negotiation. Nothing here reaches a real company: a practice vendor desk answers.",
+                  whatChanges: "Nothing outside Jane changes.",
+                  annualSavingsCents: Math.max(currentCents - checked.limits.targetCents, 0) * 12,
+                  giveUp: "Nothing.",
+                  alternatives: [],
+                  evidence: [],
+                  referralPartner: null,
+                  referralDisclosure: null,
+                },
+                source: "card",
+                createdAt: now,
+              },
+              select: { id: true },
+            });
+            const action = await tx.action.create({
+              data: { userId: practiceId, decisionId: decision.id, type: "negotiate_bill" },
+              select: { id: true },
+            });
+            return { actionId: action.id };
+          },
+          client,
+        );
+        await startAgent(practiceId, made.actionId, { client, now, source: "card", once: true });
+        await logAudit(
+          { type: "user", id: ownerId },
+          "practice_started",
+          { type: "business_bill", id: bill.id },
+          { practice_id: practiceId, desk: desk.id },
+        );
+        return { ok: true, practiceId, actionId: made.actionId };
+      } catch (error) {
+        await removePractice([practiceId], client);
+        throw error;
+      }
     },
-    client,
+    { client, wait: true },
   );
-  await startAgent(practiceId, made.actionId, { client, now, source: "card", once: true });
-  await logAudit(
-    { type: "user", id: ownerId },
-    "practice_started",
-    { type: "business_bill", id: bill.id },
-    { practice_id: practiceId, desk: desk.id },
-  );
-  return { ok: true, practiceId, actionId: made.actionId };
+  return locked.ran ? locked.value : { ok: false, why: "Another practice is starting. Try again." };
 }

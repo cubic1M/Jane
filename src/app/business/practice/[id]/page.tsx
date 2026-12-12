@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireBusiness } from "@/lib/bills/enabled";
 import { dollars, monthlyPriceOf } from "@/lib/practice/bill-math";
 import { practiceReport, stateLine, type PracticeReport } from "@/lib/practice/engine/report";
+import { longDate } from "@/lib/practice/engine/words";
 import { requireUser } from "@/lib/session";
 import { answerPractice, nextStep, playAll } from "../actions";
 
@@ -94,10 +95,15 @@ function Bills({ report }: { report: PracticeReport }) {
       <h2 className="text-xl font-semibold">The bills</h2>
       <p className="text-base">
         The bill: {dollars(before)} a month.
-        {next ? ` Next month's bill: ${dollars(monthlyPriceOf(next.lines))} a month.` : ""}
+        {next
+          ? ` The next bill, dated ${longDate(next.billDate)}: ${dollars(monthlyPriceOf(next.lines))} a month.`
+          : ""}
       </p>
       {report.verdict === "proven" && (
-        <p className="text-lg font-semibold">Proven on the next bill: the price is lower.</p>
+        <p className="text-lg font-semibold">
+          Proven on the next bill: the price is lower
+          {report.agreedMonths ? `, for the ${report.agreedMonths} months it was agreed for.` : "."}
+        </p>
       )}
       {report.verdict === "not_applied" && (
         <p className="text-lg font-semibold">
@@ -118,7 +124,7 @@ function Score({ report }: { report: PracticeReport }) {
         <li>
           {s.savingPercent === null
             ? "Saving: this vendor had nothing to give, so there was nothing to get."
-            : `Saving: ${s.savingPercent}% of what this vendor would allow (${dollars(s.gotSavingCents)} of ${dollars(s.allowedSavingCents)} a month).`}
+            : `Saving: ${s.savingPercent}% of what this vendor would allow (${dollars(s.gotSavingCents)} of ${dollars(s.allowedSavingCents)} a month${report.agreedMonths ? `, for ${report.agreedMonths} months` : ""}).`}
         </li>
         <li>
           {s.figuresTrue

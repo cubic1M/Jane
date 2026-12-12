@@ -4,6 +4,7 @@ import { readQuestion, readPlain, type ReadingFacts } from "@/lib/case/choices";
 import type { CaseChannel, CaseEvent, Unstamped } from "@/lib/case/events";
 import { readKey } from "@/lib/case/inbound";
 import { setStatus, type LoadedAction, type Options } from "@/lib/agent/action";
+import { PRACTICE_MAX_ANSWERS } from "@/config/negotiation";
 import { planSend, type PlannedSend } from "@/lib/agent/send";
 import { decide } from "../jane/decide";
 import { hasEvidence } from "../jane/messages";
@@ -26,7 +27,7 @@ type Deps = {
 };
 
 const HOW: ReadingFacts = { source: "rules", rulesBecause: "sample_person", ai: null };
-const ANSWER_LIMIT = 3;
+const ANSWER_LIMIT = PRACTICE_MAX_ANSWERS;
 
 // The kind of reply in words, for the team's page (the column holds a sentence, never the vendor's).
 const SUMMARY: Record<Reading["kind"], string> = {
@@ -67,7 +68,10 @@ export async function practiceReply(
       payload: { path: ["next"], equals: "answer" },
     },
   });
-  const readAs = (outcome: "needs_info" | "needs_person", next?: "answer" | "never_share") =>
+  const readAs = (
+    outcome: "needs_info" | "needs_person",
+    next?: "answer" | "ask" | "never_share",
+  ) =>
     ({
       type: "reply_read",
       channel,
@@ -117,6 +121,29 @@ export async function practiceReply(
     case "asks_account":
     case "asks_identity": {
       const code = reading.kind === "asks_account" ? "account" : "identity";
+      const asked = {
+        asked: "facts" as const,
+        factsAsked: code === "account" ? ["account_digits", "service_address"] : ["identity"],
+        answersSoFar: answersBefore,
+        answerLimit: ANSWER_LIMIT,
+      };
+      // A desk that keeps asking has had its answers: the owner has the case, and the record says why
+      // Jane didn't answer again.
+      if (answersBefore >= ANSWER_LIMIT) {
+        await setStatus(
+          userId,
+          action,
+          readAs("needs_info", "ask"),
+          {
+            handoffReason: "The vendor keeps asking questions.",
+            agentNextAt: null,
+            userTodo: `${facts.jane.vendorName} keeps asking questions. Jane has answered as many as it may; the case is with you.`,
+          },
+          options,
+          { ...once, decision: readQuestion(HOW, "ask", { ...asked, knowsThem: true }) },
+        );
+        return;
+      }
       const planned = await planSend(
         userId,
         action.id,
@@ -167,6 +194,7 @@ export async function practiceReply(
           monthlyCents: offer.monthlyCents,
           months: offer.months ?? 0,
           contractMonths: offer.contractMonths,
+          ...(offer.contractUnknown ? { contractUnknown: true } : {}),
           serviceChange: offer.serviceChange,
           creditCents: offer.creditCents,
           feesRemovedCents: fee,

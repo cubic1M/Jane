@@ -41,7 +41,7 @@ export function StartForm({
         </span>
       </label>
       <fieldset className="flex flex-col gap-3">
-        <legend className="text-base font-medium">Who to practise with</legend>
+        <legend className="text-base font-medium">Who to practice with</legend>
         {desks.map((desk, i) => (
           <label
             key={desk.id}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readDeskReply } from "./read-reply";
-import type { Reading } from "./offer";
+import { tierOf, type Reading } from "./offer";
 
 const read = (text: string): Reading => readDeskReply(text, { currentCents: 9799 });
 const offerOf = (text: string) => {
@@ -116,9 +116,111 @@ describe("reading a vendor's reply", () => {
     expect(offerOf("We can take $500.00 off your monthly price.").monthlyCents).toBe(0);
   });
 
+  it("reads any contract-like wording without a plain 'no new contract' as a contract", () => {
+    const wordings = [
+      "This needs a new two-year agreement.",
+      "It comes with a 12-month commitment.",
+      "That is on an annual contract.",
+      "A 24 months contract applies.",
+      "There is a term of 24 months.",
+      "You would need to sign a lock-in.",
+      "It requires a three year agreement.",
+      "A commitment applies.",
+    ];
+    for (const wording of wordings) {
+      const offer = offerOf(`We can take $10.00 off your monthly price. ${wording}`);
+      expect(tierOf(offer, 9799), wording).toBe("B");
+    }
+    expect(
+      offerOf("We can take $10.00 off your monthly price. A two-year agreement.").contractMonths,
+    ).toBe(24);
+    expect(
+      offerOf("We can take $10.00 off your monthly price. A commitment applies."),
+    ).toMatchObject({
+      contractMonths: 0,
+      contractUnknown: true,
+    });
+  });
+
+  it("keeps a plain 'no new contract' as no contract, and a positive one beside it as a contract", () => {
+    expect(
+      tierOf(offerOf("We can take $10.00 off your monthly price, with no new contract."), 9799),
+    ).toBe("A");
+    expect(
+      tierOf(
+        offerOf(
+          "We can take $10.00 off your monthly price. There is no new contract on the plan, but a two-year agreement on the equipment.",
+        ),
+        9799,
+      ),
+    ).toBe("B");
+  });
+
+  it("reads a no that has a price in it as unclear, not an offer", () => {
+    expect(read("We can't lower it; you will stay at $97.99 per month.").kind).toBe("unclear");
+    expect(read("Unfortunately we are unable to take $10.00 off your monthly price.").kind).toBe(
+      "unclear",
+    );
+  });
+
+  it("takes a dollar figure as a price only beside month words", () => {
+    expect(read("We can take $10.00 off.").kind).toBe("unclear");
+    expect(read("The fee is $10.00 off for a year.").kind).toBe("unclear");
+    expect(read("We can take $10.00 off your monthly price.").kind).toBe("offer");
+  });
+
+  it("notes when a vendor says it is the best or final", () => {
+    expect(
+      offerOf("We can take $10.00 off your monthly price. That is the best we can do.").final,
+    ).toBe(true);
+    expect(offerOf("We can take $10.00 off your monthly price.").final).toBeUndefined();
+  });
+
   it("only reads the start of a very long reply", () => {
     expect(read(`${"x ".repeat(5000)}We can take $10.00 off your monthly price.`).kind).toBe(
       "unclear",
     );
+  });
+});
+
+describe("property: a contract-like word never reads as tier A", () => {
+  let seed = 7;
+  const pick = <T>(items: readonly T[]): T => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return items[seed % items.length]!;
+  };
+  const prices = [
+    "We can take $10.00 off your monthly price.",
+    "We will return your monthly price to $87.99.",
+    "We can offer $79.99 per month.",
+    "Your price drops to $65.00 a month.",
+  ];
+  const contracts = [
+    "This needs a new two-year agreement.",
+    "It comes with a 12-month commitment.",
+    "On an annual contract.",
+    "A 24 months contract applies.",
+    "Subject to a term of 24 months.",
+    "You would sign a lock-in.",
+    "A three year agreement is required.",
+    "A new commitment applies.",
+    "Includes a multi-year contract.",
+    "This is a yearly term.",
+  ];
+  const tails = [
+    "",
+    " That is the best we can do.",
+    " Ticket 4.",
+    " We have also removed the paper bill fee of $2.99.",
+  ];
+
+  it("over generated vendor sentences", () => {
+    for (let i = 0; i < 3000; i++) {
+      const parts = [pick(prices), pick(contracts), pick(tails)];
+      // The contract may come first or last.
+      const text = (i % 2 ? parts : [parts[1]!, parts[0]!, parts[2]!]).join(" ");
+      const r = readDeskReply(text, { currentCents: 9799 });
+      if (r.kind === "offer") expect(tierOf(r.offer, 9799), text).not.toBe("A");
+    }
   });
 });

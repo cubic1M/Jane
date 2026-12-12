@@ -18,7 +18,7 @@ import type { PersonTx } from "@/lib/db-scoped";
 import { simulatedReply } from "@/lib/agent/simulated-company";
 import { readBillJob } from "@/lib/bills/read-job";
 import { deskReply } from "@/lib/practice/engine/desk-job";
-import { isPracticeUser } from "@/lib/practice/ids";
+import { isPracticeUser, PRACTICE_ID_PREFIX } from "@/lib/practice/ids";
 import { log, logText } from "@/lib/log";
 import { simulatedCallResult } from "@/lib/voice/calls";
 import { explainFindings } from "@/lib/explanations";
@@ -181,6 +181,10 @@ async function claim(
       WHERE ((status = 'queued' AND run_at <= ${now})
              OR (status = 'running' AND updated_at < ${stuckBefore}))
         AND (${id ?? null}::text IS NULL OR id = ${id ?? null})
+        -- The jobs of a practice case belong to the practice clock alone, which names each job by its id: no cron
+        -- or runner picks one up by time.
+        AND (${id ?? null}::text IS NOT NULL
+             OR NOT starts_with(COALESCE(payload->>'userId', ''), ${PRACTICE_ID_PREFIX}))
         AND (${people}::text[] IS NULL OR payload->>'userId' = ANY(${people}::text[]))
         AND (${wanted}::text[] IS NULL OR kind = ANY(${wanted}::text[]))
       ORDER BY (status = 'running'), run_at, id

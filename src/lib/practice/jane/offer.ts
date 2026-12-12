@@ -10,6 +10,8 @@ export type Offer = {
   months: number | null;
   // A new commitment the offer needs, in months; 0 for none.
   contractMonths: number;
+  // The reply speaks of a contract the reader could not measure: a contract all the same.
+  contractUnknown?: boolean;
   serviceChange: ServiceChange;
   // A one-time credit.
   creditCents: number;
@@ -17,6 +19,8 @@ export type Offer = {
   feesRemoved: { code: string; cents: number }[];
   // The vendor offers to cancel or close the service.
   leaving: boolean;
+  // The vendor says it is the best or final offer.
+  final?: boolean;
 };
 
 // A: the same service at a lower price with no new commitment. B: a lower price that needs a new
@@ -27,7 +31,7 @@ export type Tier = "A" | "B" | "C" | "D";
 export function tierOf(offer: Offer, currentCents: number): Tier {
   if (offer.leaving) return "D";
   if (offer.serviceChange !== "none" || offer.monthlyCents >= currentCents) return "C";
-  return offer.contractMonths > 0 ? "B" : "A";
+  return offer.contractMonths > 0 || offer.contractUnknown ? "B" : "A";
 }
 
 // What the vendor's reply was, as far as the rules can place it. A reply they can't is "unclear"

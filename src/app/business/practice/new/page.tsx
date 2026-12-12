@@ -7,7 +7,7 @@ import { DESK_IDS, DESKS } from "@/lib/practice/world/desks";
 import { requireUser } from "@/lib/session";
 import { StartForm } from "../start-form";
 
-// Practise a negotiation on a bill Jane has read: set the two prices, pick a practice vendor, and watch
+// Practice a negotiation on a bill Jane has read: set the two prices, pick a practice vendor, and watch
 // Jane work it. Nothing here contacts a company. A 404 while BUSINESS is off, and for a bill that is
 // not the person's own.
 export const unstable_dynamicStaleTime = 0;
@@ -38,7 +38,7 @@ export default async function NewPracticePage({
         >
           Back to the bill
         </Link>
-        <h1 className="text-3xl font-semibold tracking-tight">Practise a negotiation</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Practice a negotiation</h1>
         <p className="text-lg text-zinc-700 dark:text-zinc-300">
           Jane tries to lower this bill with a practice vendor. You set the limits; Jane never tells
           the vendor what they are. It asks you before it agrees to anything it shouldn&apos;t.
@@ -51,7 +51,7 @@ export default async function NewPracticePage({
         {current > 0 ? (
           <StartForm billId={bill.id} desks={desks} currentDollars={dollars(current)} />
         ) : (
-          <p className="text-base">This bill has no monthly price to practise on.</p>
+          <p className="text-base">This bill has no monthly price to practice on.</p>
         )}
       </section>
     </main>

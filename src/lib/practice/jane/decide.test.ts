@@ -54,6 +54,46 @@ describe("a tier A offer", () => {
   });
 });
 
+describe("a price that ends", () => {
+  it("is the owner's, not Jane's, when it holds under 12 months", () => {
+    for (const months of [1, 6, 11]) {
+      const v = decide(offer({ monthlyCents: 8000, months }), ctx());
+      expect([v.next, v.why]).toEqual(["ask_owner", ["lower_price", "price_ends_soon"]]);
+      expect(v.options.find((o) => o.code === "accept")?.blockedBy).toBe("price_ends_soon");
+    }
+  });
+  it("is Jane's to accept at 12 months or more, or with no end", () => {
+    for (const months of [12, 24, null]) {
+      expect(decide(offer({ monthlyCents: 8000, months }), ctx()).next).toBe("accept");
+    }
+  });
+});
+
+describe("a vendor that won't move", () => {
+  const same = { monthlyCents: 9500 };
+  const last = { ...base, ...same };
+  it("is not pushed again: a tier A above the line goes to the owner now", () => {
+    const v = decide(offer(same), ctx({ progress: { round: 2, lastOffer: last } }));
+    expect([v.next, v.why]).toEqual(["ask_owner", ["above_accept_line", "vendor_not_moving"]]);
+    expect(v.options.find((o) => o.code === "push_back")?.blockedBy).toBe("vendor_not_moving");
+  });
+  it("and so is one that says it is the best or final", () => {
+    expect(decide(offer({ ...same, final: true }), ctx()).next).toBe("ask_owner");
+  });
+  it("goes back to the owner for a tier C", () => {
+    const c = { monthlyCents: 7500, serviceChange: "less" as const };
+    const v = decide(offer(c), ctx({ progress: { round: 2, lastOffer: { ...base, ...c } } }));
+    expect([v.next, v.why]).toEqual(["hand_off", ["less_or_different", "vendor_not_moving"]]);
+  });
+  it("is still pushed when it moved", () => {
+    const v = decide(
+      offer({ monthlyCents: 9400 }),
+      ctx({ progress: { round: 2, lastOffer: last } }),
+    );
+    expect(v.next).toBe("push_back");
+  });
+});
+
 describe("a tier B offer", () => {
   const b = offer({ monthlyCents: 8000, contractMonths: 24, months: 12 });
   it("is pushed back once for the same price without the contract, then always asks the owner", () => {
@@ -160,6 +200,8 @@ describe("property: Jane never accepts above the accept line or a tier B, C or D
         monthlyCents: rand(current * 2),
         months: rand(2) ? null : 1 + rand(36),
         contractMonths: rand(3) === 0 ? 12 * (1 + rand(3)) : 0,
+        contractUnknown: rand(8) === 0,
+        final: rand(6) === 0,
         serviceChange: (["none", "none", "less", "different"] as const)[rand(4)]!,
         creditCents: rand(3) === 0 ? rand(5000) : 0,
         feesRemoved: rand(4) === 0 ? [{ code: "paper_bill", cents: rand(500) }] : [],
@@ -170,6 +212,7 @@ describe("property: Jane never accepts above the accept line or a tier B, C or D
         pushedBackNoContract: rand(2) === 0,
         evidenceUsed: rand(2) === 0,
         calls: rand(2),
+        lastOffer: rand(3) === 0 ? o : null,
       };
       const reading: Reading = rand(12) === 0 ? { kind: "refusal" } : { kind: "offer", offer: o };
       const v = decide(reading, {
@@ -185,6 +228,8 @@ describe("property: Jane never accepts above the accept line or a tier B, C or D
         expect(o.monthlyCents).toBeLessThanOrEqual(accept);
         expect(o.monthlyCents).toBeLessThan(current);
         expect(o.contractMonths).toBe(0);
+        expect(o.contractUnknown ?? false).toBe(false);
+        expect(o.months === null || o.months >= 12).toBe(true);
         expect(o.serviceChange).toBe("none");
         expect(o.leaving).toBe(false);
       }

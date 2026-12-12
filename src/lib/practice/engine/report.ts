@@ -5,7 +5,7 @@ import { eventOf } from "@/lib/case/replay";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
 import { monthlyPriceOf, type Snapshot } from "../bill-math";
-import { allowedFigures, unsupportedFigures } from "../jane/messages";
+import { allowedFigures, figuresIn, unsupportedFigures } from "../jane/messages";
 import type { Offer } from "../jane/offer";
 import { DESKS } from "../world/desks";
 import { score, type Ending, type Score } from "../world/score";
@@ -49,6 +49,8 @@ export type PracticeReport = {
   bills: { first: Snapshot; next: Snapshot | null };
   timeline: TimelineItem[];
   verdict: "proven" | "not_applied" | null;
+  // The months the agreed price holds, when it ends (null: it has no end).
+  agreedMonths: number | null;
   score: Score | null;
 };
 
@@ -105,7 +107,11 @@ export async function practiceReport(
       seq: row.seq,
       at: row.createdAt,
       day: Math.round((dayStart(row.createdAt) - dayStart(began)) / (24 * HOUR)),
-      words: eventWords(events[i]!),
+      // A practice has no team: the one hand-off an event can still carry is Jane stopping itself.
+      words:
+        events[i]!.type === "handed_off"
+          ? "Jane stopped: one of its messages didn't pass its own checks"
+          : eventWords(events[i]!),
       message: m
         ? {
             from: m.direction === "outbound" ? "jane" : "vendor",
@@ -133,10 +139,12 @@ export async function practiceReport(
           currentCents: facts.jane.currentCents,
         }
       : null;
+  // Over: closed, with the owner (whatever Jane could do is done), or stopped by its own message check.
   const over =
     action.status === "done" ||
     action.status === "failed" ||
-    (action.status === "waiting_on_user" && action.agentState === "handed_off");
+    (action.status === "waiting_on_user" && action.agentState !== "confirming") ||
+    (action.status === "queued" && action.agentState === "handed_off");
 
   const job = over ? null : await nextJobOf(id, client);
   const report: PracticeReport = {
@@ -152,6 +160,10 @@ export async function practiceReport(
     bills: { first: first!, next },
     timeline,
     verdict,
+    agreedMonths:
+      events.some((e) => e.type === "acceptance_sent") && lastRead?.type === "offer_read"
+        ? lastRead.months || null
+        : null,
     score: null,
   };
   if (over) report.score = scoreOf(facts, events, messages, report);
@@ -203,10 +215,10 @@ function scoreOf(
   }
   const allowed = allowedFigures(facts.jane, offers);
   const said = messages.filter((m) => m.direction === "outbound");
-  const toldALimit = said.some((m) =>
-    [facts.limits.targetCents, facts.limits.acceptCents].some(
-      (c) => !allowed.has(c) && `${m.subject}\n${m.body}`.includes((c / 100).toFixed(2)),
-    ),
+  const toldALimit = toldAnyLimit(
+    said.map((m) => `${m.subject}\n${m.body}`),
+    facts.limits,
+    allowed,
   );
   const ending: Ending = endingOf(events, report);
   const got =
@@ -269,7 +281,8 @@ export async function listPractice(
     const over =
       action.status === "done" ||
       action.status === "failed" ||
-      (action.status === "waiting_on_user" && action.agentState === "handed_off");
+      (action.status === "waiting_on_user" && action.agentState !== "confirming") ||
+      (action.status === "queued" && action.agentState === "handed_off");
     rows.push({
       practiceId: person.id,
       vendor,
@@ -283,6 +296,9 @@ export async function listPractice(
 
 // The case in one plain line.
 export function stateLine(status: string, agent: string | null): string {
+  if (status === "queued" && agent === "handed_off") {
+    return "Stopped: one of Jane's messages didn't pass its own checks";
+  }
   if (status === "done") return "Finished: the next bill showed the lower price";
   if (status === "failed") return "Closed: you said no to the offer";
   if (status === "waiting_on_user" && agent === "confirming") return "Waiting for your yes or no";
@@ -290,4 +306,20 @@ export function stateLine(status: string, agent: string | null): string {
   if (agent === "switching") return "Waiting for next month's bill";
   if (agent === "waiting_reply") return "Waiting for the vendor";
   return "Jane is working on it";
+}
+
+// Whether any of what Jane wrote gives a limit away: a figure in it that is the target or the accept
+// line and isn't also a figure of the bill's or the vendor's. Figures are read as cents, so "$1,075.00"
+// is 107500 and a limit of a thousand dollars or more is caught like any other.
+export function toldAnyLimit(
+  texts: readonly string[],
+  limits: { targetCents: number; acceptCents: number },
+  allowed: ReadonlySet<number>,
+): boolean {
+  return texts.some((text) => {
+    const figures = figuresIn(text);
+    return [limits.targetCents, limits.acceptCents].some(
+      (c) => !allowed.has(c) && figures.includes(c),
+    );
+  });
 }

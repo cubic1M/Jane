@@ -1,22 +1,13 @@
 import { createHash } from "node:crypto";
-import { DESK_REPLY_HOURS } from "@/config/negotiation";
+import type { DeskContext, DeskId } from "./desk-ids";
 
 // A practice vendor desk: code with a hidden rule sheet, never an AI, and the same answers for the
 // same case every time. Nothing under src/lib/practice/jane/ may import a desk (a test proves it):
 // Jane learns what a desk will do only from what the desk says.
 
-export type DeskId = "harbor" | "summit" | "lakeline" | "cornerstone" | "pioneer" | "northgate";
+export type { DeskId } from "./desk-ids";
 
-// What the vendor knows about the account, from the bill the case was made from.
-export type DeskContext = {
-  // Makes the run replay the same: the case's own id.
-  seed: string;
-  currentCents: number;
-  priceBeforeCents: number | null;
-  paperFeeCents: number | null;
-  accountLast4: string | null;
-  serviceAddress: string | null;
-};
+export type { DeskContext } from "./desk-ids";
 
 export type DeskInput = {
   channel: "email" | "call";
@@ -37,12 +28,6 @@ export type DeskSheet = {
   // less or nothing).
   bestSavingCents(ctx: DeskContext): number;
 };
-
-// How long this desk takes to answer an email, in hours. A call is answered at once.
-export function replyHours(seed: string, turn: number): number {
-  const n = createHash("sha256").update(`${seed}:${turn}`).digest().readUInt16BE(0);
-  return DESK_REPLY_HOURS.min + (n % DESK_REPLY_HOURS.spread);
-}
 
 // What Jane's words contain, as a desk reads them.
 export const cues = {

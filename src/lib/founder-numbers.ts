@@ -1,5 +1,6 @@
 import { FOUNDER_NUMBERS } from "@/config/founder-numbers";
 import { TRIAL_ID_PREFIX } from "@/config/trial";
+import { PRACTICE_ID_PREFIX } from "@/lib/practice/ids";
 import type { PrismaClient } from "@/generated/prisma/client";
 import {
   betaPeople,
@@ -170,8 +171,12 @@ export async function loadFounderRows({
       WHERE user_id IS NOT NULL
         AND NOT starts_with(user_id, ${TRIAL_ID_PREFIX})
         AND created_at >= ${since}`,
+    // Landing trials: a practice person (src/lib/practice) is not one.
     systemDb("Founder metrics count across people", client).user.count({
-      where: { id: { startsWith: TRIAL_ID_PREFIX } },
+      where: {
+        id: { startsWith: TRIAL_ID_PREFIX },
+        NOT: { id: { startsWith: PRACTICE_ID_PREFIX } },
+      },
     }),
   ]);
   return {

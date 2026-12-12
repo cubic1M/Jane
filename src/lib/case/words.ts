@@ -93,7 +93,9 @@ function offerReadWords(event: CaseEventOf<"offer_read">): string {
   if (event.kind === "unclear")
     return `${by}, the vendor's reply couldn't be placed; ${NEXT[event.next]}`;
   const price =
-    event.monthlyCents === undefined ? "" : `${formatCents(event.monthlyCents)} a month, `;
+    event.monthlyCents === undefined
+      ? ""
+      : `${formatCents(event.monthlyCents)} a month${event.months ? ` for ${event.months} months` : ""}, `;
   return `${by}, the vendor offered ${price}${event.tier ? TIER[event.tier] : "something"}; ${NEXT[event.next]}`;
 }
 
@@ -177,11 +179,11 @@ export function eventWords(event: CaseEvent): string {
     case "offer_decided":
       return event.accepted ? "The owner said yes to the offer" : "The owner said no to the offer";
     case "acceptance_sent":
-      return `Sent the acceptance; waiting for the bill due ${event.billOn}`;
+      return `Sent the acceptance; waiting for the bill due ${longDay(event.billOn)}`;
     case "bill_checked":
       return event.result === "proven"
-        ? `The next bill shows it: ${formatCents(event.newCents)} a month, was ${formatCents(event.oldCents)}`
-        : `The next bill doesn't show it: ${formatCents(event.newCents)} a month, ${formatCents(event.agreedCents)} was agreed`;
+        ? `The next bill shows it: ${formatCents(event.newCents)} a month${forMonths(event.months)}, was ${formatCents(event.oldCents)}`
+        : `The next bill doesn't show it: ${formatCents(event.newCents)} a month, ${formatCents(event.agreedCents)}${forMonths(event.months)} was agreed`;
     case "resumed":
       return "A support email was added; the agent took it back";
     case "refund_seen":
@@ -195,6 +197,21 @@ export function eventWords(event: CaseEvent): string {
     default:
       return unreachable(event);
   }
+}
+
+const forMonths = (months: number | undefined) => (months ? ` for ${months} months` : "");
+
+// "2027-01-13" as "January 13, 2027".
+function longDay(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? day
+    : d.toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      });
 }
 
 function unreachable(value: never): never {

@@ -230,7 +230,7 @@ export default async function BillPage({
         </a>
         {(report.state === "findings" || report.state === "nothing") && (
           <Link href={`/business/practice/new?bill=${view.id}`} className={BUTTON}>
-            Practise a negotiation
+            Practice a negotiation
           </Link>
         )}
         {report.state === "failed" && view.canRetry && (

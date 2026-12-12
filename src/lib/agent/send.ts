@@ -347,6 +347,7 @@ async function deliverMail(
           replyTo: replyAddress(action.replyToken ?? ""),
           idempotencyKey: `agent:${key}`,
           tag: sendTag(key),
+          userId,
         });
       } catch (error) {
         // The provider's plain "no" means nothing went: a retry is not in doubt. Anything else may

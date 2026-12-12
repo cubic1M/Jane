@@ -119,6 +119,8 @@ type Happened =
       monthlyCents?: number;
       months?: number;
       contractMonths?: number;
+      // The vendor spoke of a contract the reader couldn't measure.
+      contractUnknown?: boolean;
       serviceChange?: string;
       creditCents?: number;
       feesRemovedCents?: number;
@@ -135,6 +137,8 @@ type Happened =
       oldCents: number;
       newCents: number;
       agreedCents: number;
+      // The months the agreed price holds, when it ends.
+      months?: number;
       why?: string;
     }
   // The team changed the status on the queue.

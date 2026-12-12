@@ -1,7 +1,7 @@
 import type { ActionType, PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
-import { replyAddress } from "./mail";
+import { isSimulatedAddress, replyAddress, SIMULATED_DOMAIN } from "./mail";
 import { rollOf } from "@/lib/hash";
 import { systemDb } from "@/lib/system-db";
 
@@ -9,8 +9,6 @@ import { systemDb } from "@/lib/system-db";
 // never in production (src/lib/agent/mail.ts). It answers like a support team would, so
 // the agent's whole loop (send, read the reply, act, follow up, ask the person) runs in
 // development and tests. Each action gets the same kind of answer every time.
-
-const SIMULATED_DOMAIN = "simulated-support.example";
 
 export function simulatedAddress(merchant: string): string {
   const slug =
@@ -21,7 +19,7 @@ export function simulatedAddress(merchant: string): string {
   return `support@${slug}.${SIMULATED_DOMAIN}`;
 }
 
-export const isSimulatedAddress = (address: string) => address.endsWith(`.${SIMULATED_DOMAIN}`);
+export { isSimulatedAddress };
 
 export type SimulatedKind = "done" | "needs_info" | "refused" | "needs_person";
 

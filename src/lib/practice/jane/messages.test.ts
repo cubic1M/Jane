@@ -86,6 +86,15 @@ describe("what Jane writes", () => {
     expect(body).not.toMatch(/\b(pin|passcode|password|ssn|tax id|routing)\b/i);
   });
 
+  it("says in true words what it can't give, rather than half an answer", () => {
+    const none = { ...FACTS, serviceAddress: null };
+    expect(accountMessage(none).body).toContain("The account number ends in 4821.");
+    expect(accountMessage(none).body).toContain("doesn't print a service address");
+    const nothing = { ...FACTS, serviceAddress: null, accountLast4: null };
+    expect(accountMessage(nothing).body).toContain("doesn't print the account number");
+    expect(accountMessage(nothing).body).not.toMatch(/ends in/);
+  });
+
   it("says the contract when it accepts one", () => {
     expect(acceptMessage(FACTS, offer).body).toContain("24-month agreement");
   });

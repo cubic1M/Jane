@@ -26,6 +26,27 @@ vi.mock("@anthropic-ai/sdk", () => ({
     }
   },
 }));
+const world = vi.hoisted(() => ({ guardFails: false, startFails: false }));
+vi.mock("@/lib/guardrails", async (original) => {
+  const real = await original<typeof import("@/lib/guardrails")>();
+  return {
+    ...real,
+    checkGuardrails: (...args: Parameters<typeof real.checkGuardrails>) =>
+      world.guardFails
+        ? { ok: false as const, issues: ["claimed_action" as const] }
+        : real.checkGuardrails(...args),
+  };
+});
+vi.mock("@/lib/agent/run", async (original) => {
+  const real = await original<typeof import("@/lib/agent/run")>();
+  return {
+    ...real,
+    startAgent: (...args: Parameters<typeof real.startAgent>) => {
+      if (world.startFails) throw new Error("the queue is down");
+      return real.startAgent(...args);
+    },
+  };
+});
 vi.mock("@/lib/analytics", () => ({ track: doors.track }));
 vi.mock("@/lib/try-stats", async (original) => ({
   ...(await original<typeof import("@/lib/try-stats")>()),
@@ -40,6 +61,11 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { PRACTICE_MAX_LIVE_PER_OWNER } from "@/config/negotiation";
+import { deleteAllData } from "@/lib/account-deletion";
+import { sendAgentMail } from "@/lib/agent/mail";
+import { deleteBill } from "@/lib/bills/delete";
+import { runDueJobs, runJob } from "@/lib/jobs";
+import { startCall } from "@/lib/voice/calls";
 import { shownDecision } from "@/lib/case/decision-words";
 import { getActionForAdmin } from "@/lib/concierge";
 import { caseTimeline } from "@/lib/case/admin-view";
@@ -120,6 +146,35 @@ describe.runIf(url)("a practice case on a real database", () => {
     for (const [name, ids] of Object.entries(faults)) expect(ids, name).toEqual([]);
     // The log adds up to the case's row, nothing refused.
     const rows = await eventsOf(practiceId);
+    // The diary never goes backwards: every event, and every record, is on the case's own clock.
+    for (let i = 1; i < rows.length; i++) {
+      expect(
+        rows[i]!.createdAt.getTime(),
+        `event ${rows[i]!.seq} ${rows[i]!.type}`,
+      ).toBeGreaterThanOrEqual(rows[i - 1]!.createdAt.getTime());
+    }
+    const records = await client.caseDecision.findMany({
+      where: { userId: practiceId },
+      orderBy: { seq: "asc" },
+    });
+    for (let i = 1; i < records.length; i++) {
+      expect(records[i]!.createdAt.getTime()).toBeGreaterThanOrEqual(
+        records[i - 1]!.createdAt.getTime(),
+      );
+    }
+    // A bill issued for the check is dated on the day the case woke for it, never before the deal.
+    const deal = rows.find((r) => r.type === "acceptance_sent");
+    if (deal) {
+      const bills = await client.businessBill.findMany({
+        where: { userId: practiceId, fileName: { endsWith: ":next" } },
+      });
+      for (const bill of bills) {
+        expect(bill.billDate!.toISOString().slice(0, 10)).toBe(
+          (deal.payload as { billOn: string }).billOn,
+        );
+        expect(bill.billDate!.getTime()).toBeGreaterThan(deal.createdAt.getTime() - 86_400_000);
+      }
+    }
     const adds = replay(rows.map((r) => ({ ...r, payload: r.payload })) as never);
     const action = await client.action.findUniqueOrThrow({ where: { id: actionId } });
     expect(adds.state).toEqual({ status: action.status, agent: action.agentState });
@@ -173,10 +228,8 @@ describe.runIf(url)("a practice case on a real database", () => {
       played: false,
       why: "its_turn",
     });
-    expect(await answerOffer(owner.ownerId, practiceId, true, { client, now: NOW })).toBe("done");
-    expect(await answerOffer(owner.ownerId, practiceId, true, { client, now: NOW })).toBe(
-      "not_waiting",
-    );
+    expect(await answerOffer(owner.ownerId, practiceId, true, { client })).toBe("done");
+    expect(await answerOffer(owner.ownerId, practiceId, true, { client })).toBe("not_waiting");
     await playToEnd(owner.ownerId, practiceId, { client });
     const done = await practiceReport(owner.ownerId, practiceId, client);
     expect(done?.verdict).toBe("proven");
@@ -204,7 +257,7 @@ describe.runIf(url)("a practice case on a real database", () => {
   it("the owner can decline, and the case ends", async () => {
     const { owner, practiceId, actionId } = await run("summit", 7000, 8000);
     await playToEnd(owner.ownerId, practiceId, { client });
-    expect(await answerOffer(owner.ownerId, practiceId, false, { client, now: NOW })).toBe("done");
+    expect(await answerOffer(owner.ownerId, practiceId, false, { client })).toBe("done");
     const report = await practiceReport(owner.ownerId, practiceId, client);
     expect(report?.state).toEqual({ status: "failed", agent: "finished" });
     expect(report?.over).toBe(true);
@@ -250,7 +303,7 @@ describe.runIf(url)("a practice case on a real database", () => {
           why: "not_found",
         });
         expect(await playToEnd(who, practiceId, { client })).toEqual({ steps: 0 });
-        expect(await answerOffer(who, practiceId, true, { client, now: NOW })).toBe("not_found");
+        expect(await answerOffer(who, practiceId, true, { client })).toBe("not_found");
       }
       // Nothing ran for them.
       expect(await queuedFor(practiceId)).toBe(jobsBefore);
@@ -386,6 +439,285 @@ describe.runIf(url)("a practice case on a real database", () => {
     });
   });
 
+  describe("review round: what the case is held to", () => {
+    // A desk that says what a test wants it to say, put back after.
+    const saying = (id: DeskId, reply: (said: string[]) => string) => {
+      const before = DESKS[id].reply;
+      DESKS[id].reply = ({ said }) => `${reply(said)} Ticket ${said.length}.`;
+      return () => {
+        DESKS[id].reply = before;
+      };
+    };
+
+    it("the owner's yes is on the case's clock: the next bill is waited for from that day", async () => {
+      const { owner, practiceId, actionId } = await run("summit", 7000, 8000);
+      await playToEnd(owner.ownerId, practiceId, { client });
+      const last = (await eventsOf(practiceId)).at(-1)!;
+      await answerOffer(owner.ownerId, practiceId, true, { client });
+      const events = await eventsOf(practiceId);
+      const yes = events.find((e) => e.type === "offer_decided")!;
+      expect(yes.createdAt.getTime()).toBeGreaterThanOrEqual(last.createdAt.getTime());
+      const deal = events.find((e) => e.type === "acceptance_sent")!;
+      const billOn = (deal.payload as { billOn: string }).billOn;
+      const day = deal.createdAt.toISOString().slice(0, 10);
+      expect(Date.parse(`${billOn}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)).toBe(
+        30 * 86_400_000,
+      );
+      await playToEnd(owner.ownerId, practiceId, { client });
+      await expectSound(practiceId, actionId);
+    });
+
+    it("a price that holds a few months is the owner's: the acceptance, the diary and the page say the months", async () => {
+      const put = saying("harbor", (said) =>
+        said.some((s) => s.includes("account number ends in"))
+          ? "We can take $25.00 off your monthly price for 3 months. This comes with no new contract."
+          : "Before we go further, please send the account number and the service address.",
+      );
+      try {
+        const { owner, practiceId, actionId } = await run("harbor", 7000, 9000);
+        await playToEnd(owner.ownerId, practiceId, { client });
+        const waiting = await practiceReport(owner.ownerId, practiceId, client);
+        expect(waiting?.waiting).toMatchObject({ months: 3 });
+        const read = (await eventsOf(practiceId)).filter((e) => e.type === "offer_read").at(-1)!;
+        expect(read.payload).toMatchObject({ next: "ask_owner", tier: "A", months: 3 });
+        const record = await client.caseDecision.findFirstOrThrow({
+          where: { userId: practiceId, point: "offer" },
+        });
+        expect(record.why).toEqual(["lower_price", "price_ends_soon"]);
+        await answerOffer(owner.ownerId, practiceId, true, { client });
+        await playToEnd(owner.ownerId, practiceId, { client });
+        const done = await practiceReport(owner.ownerId, practiceId, client);
+        expect(done?.verdict).toBe("proven");
+        expect(done?.agreedMonths).toBe(3);
+        const said = done!.timeline.map((t) => t.message?.body ?? "").join("\n");
+        expect(said).toContain("a month for 3 months");
+        expect(done!.timeline.map((t) => t.words).join("\n")).toContain("for 3 months");
+        await expectSound(practiceId, actionId);
+      } finally {
+        put();
+      }
+    });
+
+    it("a vendor that repeats itself isn't pushed again: the owner has it after the second reply", async () => {
+      const { owner, practiceId } = await run("harbor", 7000, 8000);
+      await playToEnd(owner.ownerId, practiceId, { client });
+      const reads = (await eventsOf(practiceId)).filter((e) => e.type === "offer_read");
+      expect(reads.map((e) => (e.payload as { next: string }).next)).toEqual([
+        "push_back",
+        "ask_owner",
+      ]);
+      const record = await client.caseDecision.findFirstOrThrow({
+        where: { userId: practiceId, point: "offer", chosen: "ask_owner" },
+      });
+      expect(record.why).toContain("vendor_not_moving");
+    });
+
+    it("a desk that keeps asking is answered three times, then the owner has the case, and the record agrees", async () => {
+      const put = saying(
+        "harbor",
+        () => "Before we go further, please send the account number and the service address.",
+      );
+      try {
+        const { owner, practiceId, actionId } = await run("harbor");
+        await playToEnd(owner.ownerId, practiceId, { client });
+        const events = await eventsOf(practiceId);
+        const reads = events
+          .filter((e) => e.type === "reply_read")
+          .map((e) => (e.payload as { next: string }).next);
+        expect(reads).toEqual(["answer", "answer", "answer", "ask"]);
+        const last = await client.caseDecision.findFirstOrThrow({
+          where: { userId: practiceId, point: "reading", chosen: "ask" },
+        });
+        expect(last.options).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ code: "answer", open: false, blockedBy: "answers_spent" }),
+          ]),
+        );
+        const report = await practiceReport(owner.ownerId, practiceId, client);
+        expect(report?.over).toBe(true);
+        expect(report?.state).toEqual({ status: "waiting_on_user", agent: "waiting_reply" });
+        await expectSound(practiceId, actionId);
+      } finally {
+        put();
+      }
+    });
+
+    it("a message that fails the message check stops the case, and it reads as stopped, not working", async () => {
+      world.guardFails = true;
+      try {
+        const { owner, practiceId } = await run("harbor");
+        await playToEnd(owner.ownerId, practiceId, { client });
+        const report = await practiceReport(owner.ownerId, practiceId, client);
+        expect(report?.over).toBe(true);
+        expect(report?.timeline.map((t) => t.words).join("\n")).toContain("Jane stopped");
+        expect(report?.timeline.map((t) => t.words).join("\n")).not.toMatch(/team/i);
+      } finally {
+        world.guardFails = false;
+      }
+    });
+
+    it("a copy of the owner's bill goes when the owner deletes that bill, and all of them when they delete their account", async () => {
+      const owner = await seedOwner(client);
+      const other = await seedOwner(client);
+      people.push(owner.ownerId, other.ownerId);
+      const second = await client.businessBill.create({
+        data: {
+          userId: owner.ownerId,
+          businessId: owner.businessId,
+          status: "read",
+          fileName: "two.pdf",
+          contentType: "application/pdf",
+          sizeBytes: 1,
+          fileSha256: crypto.randomUUID().replaceAll("-", ""),
+          billDate: new Date("2026-12-10T00:00:00Z"),
+        },
+      });
+      await client.businessBillLine.create({
+        data: {
+          userId: owner.ownerId,
+          billId: second.id,
+          position: 1,
+          page: 1,
+          sectionHeading: "m",
+          description: "Internet",
+          quote: "Internet",
+          amountCents: 5000,
+          chargeClass: "recurring",
+          classSource: "heading",
+        },
+      });
+      const make = async (who: typeof owner, billId: string) => {
+        const r = await startPractice(
+          who.ownerId,
+          { billId, desk: "harbor", targetCents: 3500, acceptCents: 4500 },
+          { client },
+        );
+        if (!r.ok) throw new Error(r.why);
+        return r.practiceId;
+      };
+      const onFirst = await make(owner, owner.billId);
+      const onSecond = await make(owner, second.id);
+      const others = await make(other, other.billId);
+      expect(await deleteBill(owner.ownerId, owner.billId, { client })).toBe(true);
+      expect(await client.user.count({ where: { id: onFirst } })).toBe(0);
+      expect(
+        await client.job.count({ where: { payload: { path: ["userId"], equals: onFirst } } }),
+      ).toBe(0);
+      // The copy made from the other bill, and another owner's, stay.
+      expect(await client.user.count({ where: { id: { in: [onSecond, others] } } })).toBe(2);
+      await deleteAllData(owner.ownerId, { client });
+      expect(await client.user.count({ where: { id: onSecond } })).toBe(0);
+      expect(await client.user.count({ where: { id: others } })).toBe(1);
+    });
+
+    it("a person with the right prefix but no case of this owner's is refused", async () => {
+      const owner = await seedOwner(client);
+      const stranger = await seedOwner(client);
+      people.push(owner.ownerId, stranger.ownerId);
+      const forged = `${ownerStamp(owner.ownerId)}${"b".repeat(24)}`;
+      people.push(forged);
+      await client.user.create({ data: { id: forged, email: `${forged}@try.jane.invalid` } });
+      // No case at all.
+      expect(await ownedPractice(owner.ownerId, forged, client)).toBeNull();
+      // A case made for someone else, under this owner's prefix.
+      await client.finding.create({
+        data: {
+          userId: forged,
+          type: "bill_negotiation",
+          key: "forged",
+          title: "x",
+          confidence: "high",
+          evidence: { practice: 1, ownerId: stranger.ownerId },
+        },
+      });
+      expect(await ownedPractice(owner.ownerId, forged, client)).toBeNull();
+      expect(await ownedPractice(stranger.ownerId, forged, client)).toBeNull();
+    });
+
+    it("six starts at once leave exactly five, and a start that fails leaves no one behind", async () => {
+      const owner = await seedOwner(client);
+      people.push(owner.ownerId);
+      const start = () =>
+        startPractice(
+          owner.ownerId,
+          { billId: owner.billId, desk: "harbor", targetCents: 7500, acceptCents: 9000 },
+          { client },
+        );
+      const results = await Promise.all(Array.from({ length: 6 }, start));
+      expect(results.filter((r) => r.ok)).toHaveLength(PRACTICE_MAX_LIVE_PER_OWNER);
+      expect(await livePractice(owner.ownerId, client)).toBe(PRACTICE_MAX_LIVE_PER_OWNER);
+
+      const fresh = await seedOwner(client);
+      people.push(fresh.ownerId);
+      world.startFails = true;
+      try {
+        await expect(
+          startPractice(
+            fresh.ownerId,
+            { billId: fresh.billId, desk: "harbor", targetCents: 7500, acceptCents: 9000 },
+            { client },
+          ),
+        ).rejects.toThrow("the queue is down");
+      } finally {
+        world.startFails = false;
+      }
+      expect(await livePractice(fresh.ownerId, client)).toBe(0);
+    });
+
+    it("the doors where mail and calls leave refuse a practice case before any provider code", async () => {
+      const { practiceId } = await run("harbor");
+      await expect(
+        sendAgentMail({
+          to: "real@company.example",
+          subject: "s",
+          text: "t",
+          replyTo: "r@x.example",
+          userId: practiceId,
+        }),
+      ).rejects.toThrow("never sends real email");
+      // A practice vendor's address is refused whoever asks.
+      await expect(
+        sendAgentMail({
+          to: "support@harbor-cable.simulated-support.example",
+          subject: "s",
+          text: "t",
+          replyTo: "r@x.example",
+        }),
+      ).rejects.toThrow("never sends real email");
+      await expect(startCall(practiceId, {} as never)).rejects.toThrow("never starts a call");
+      expect(doors.email).not.toHaveBeenCalled();
+      expect(doors.fetch).not.toHaveBeenCalled();
+    });
+
+    it("the ordinary job runners leave a practice case's jobs to the practice clock", async () => {
+      const { owner, practiceId } = await run("harbor");
+      const queued = await client.job.findFirstOrThrow({
+        where: { status: "queued", payload: { path: ["userId"], equals: practiceId } },
+      });
+      const handler = vi.fn(async () => {});
+      const far = new Date("2099-01-01T00:00:00Z");
+      // By time, however late: not run.
+      const ran = await runDueJobs({
+        client,
+        now: far,
+        userIds: [practiceId],
+        kinds: ["agent_step"],
+        handlers: { agent_step: handler },
+      });
+      expect(ran).toEqual({ done: 0, retried: 0, failed: 0 });
+      expect(handler).not.toHaveBeenCalled();
+      expect((await client.job.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe(
+        "queued",
+      );
+      // By its id, which is how the practice clock names it: run.
+      expect(await runJob(queued.id, { client, now: far, handlers: { agent_step: handler } })).toBe(
+        "done",
+      );
+      expect(handler).toHaveBeenCalledTimes(1);
+      void owner;
+    });
+  });
+
   it("a practice mark on anyone but a practice person is not worked", async () => {
     // A sample person who is not a practice person, with a finding that says it is one.
     const id = `trial_${"b".repeat(24)}`;
@@ -409,8 +741,8 @@ describe.runIf(url)("a practice case on a real database", () => {
       data: { userId: id, decisionId: decision.id, type: "negotiate_bill" },
     });
     const { startAgent, agentStep } = await import("@/lib/agent/run");
-    await startAgent(id, action.id, { client, now: NOW });
-    await agentStep(id, action.id, { client, now: NOW });
+    await startAgent(id, action.id, { client });
+    await agentStep(id, action.id, { client });
     const row = await client.action.findUniqueOrThrow({ where: { id: action.id } });
     expect(row.agentState).toBe("handed_off");
     expect(
