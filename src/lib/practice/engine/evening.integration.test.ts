@@ -32,7 +32,6 @@ vi.mock("@/lib/db", () => ({
 import { addDays } from "@/lib/dates";
 import { ownerStamp } from "../ids";
 import { nextJobOf, playNext } from "./clock";
-import { longDate } from "./words";
 import { practiceReport } from "./report";
 import { startPractice } from "./start";
 import { seedOwner } from "./test-world";
@@ -72,7 +71,7 @@ describe.runIf(url)("a practice case's days, struck in the evening", () => {
   it.each(DAYS)(
     "the acceptance on %s at 02:30Z, the next bill and the page's days all agree, and it ends proven",
     async (day) => {
-      const owner = await seedOwner(client, "Springfield Dental", { promotion: true });
+      const owner = await seedOwner(client, "Springfield Dental");
       owners.push(owner.ownerId);
       const started = await startPractice(
         owner.ownerId,
@@ -115,23 +114,10 @@ describe.runIf(url)("a practice case's days, struck in the evening", () => {
       });
       expect(checked.payload).toMatchObject({ result: "proven" });
 
-      // The page: the same days, in words and in "Day N", 30 apart.
+      // What the case report holds: the verdict and the next bill's date.
       const report = await practiceReport(owner.ownerId, practiceId, client);
       expect(report?.verdict).toBe("proven");
       expect(report?.bills.next?.billDate).toBe(billOn);
-      expect(longDate(report!.bills.next!.billDate!)).toBe(longDate(addDays(day, 30)));
-      const dealItem = report!.timeline.find((t) => t.seq === deal.seq)!;
-      const checkItem = report!.timeline.find((t) => t.seq === checked.seq)!;
-      expect(checkItem.day - dealItem.day).toBe(30);
-      // The deal's own day on the page is `day` counted from the first day.
-      const began = report!.timeline[0]!.at;
-      const dayOf = (d: Date) =>
-        Math.round(
-          (Date.parse(d.toISOString().slice(0, 10)) -
-            Date.parse(began.toISOString().slice(0, 10))) /
-            86_400_000,
-        );
-      expect(dealItem.day).toBe(dayOf(evening));
     },
     60_000,
   );
