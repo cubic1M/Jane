@@ -86,13 +86,7 @@ export async function listBills(
     // The same report the bill's own page shows: the list never says more than it does.
     const report = rule && result ? buildReport(summaryOf(rule), result) : null;
     const outcome =
-      status !== "read" || !report
-        ? (STATUS_LABEL[status] ?? bill.status)
-        : report.state === "findings"
-          ? `${report.items.length} to look at`
-          : report.hidden > 0
-            ? "Nothing sure enough to flag"
-            : "Nothing to flag";
+      status !== "read" || !report ? (STATUS_LABEL[status] ?? bill.status) : report.outcome;
     return {
       id: bill.id,
       title: known ?? bill.vendorNameOnBill ?? bill.fileName,
