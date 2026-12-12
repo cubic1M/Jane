@@ -123,7 +123,7 @@ export function identityMessage(f: JaneFacts): Written {
 export function callLines(f: JaneFacts, evidence: boolean): string[] {
   return [
     `This is Jane, ${CALL_DISCLOSURE}: ${f.businessName}.`,
-    `I'm calling about ${account(f)}${f.serviceAddress ? ` at ${f.serviceAddress}` : ""}.`,
+    `I'm calling on behalf of ${f.businessName} about ${account(f)}${f.serviceAddress ? ` at ${f.serviceAddress}` : ""}.`,
     `The monthly price on the latest bill is ${dollars(f.currentCents)}. I would like to keep the same service at a lower price.`,
     ...(evidence ? [evidenceText(f)] : []),
   ];

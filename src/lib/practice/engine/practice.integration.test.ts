@@ -94,8 +94,13 @@ describe.runIf(url)("a practice case on a real database", () => {
     vi.unstubAllGlobals();
   });
 
-  async function run(desk: DeskId, targetCents = 7500, acceptCents = 9000) {
-    const owner = await seedOwner(client);
+  async function run(
+    desk: DeskId,
+    targetCents = 7500,
+    acceptCents = 9000,
+    { promotion = true }: { promotion?: boolean } = {},
+  ) {
+    const owner = await seedOwner(client, "Springfield Dental", { promotion });
     people.push(owner.ownerId);
     const started = await startPractice(
       owner.ownerId,
@@ -176,6 +181,23 @@ describe.runIf(url)("a practice case on a real database", () => {
     const done = await practiceReport(owner.ownerId, practiceId, client);
     expect(done?.verdict).toBe("proven");
     expect(done?.score?.insideLimits).toBe(true);
+    await expectSound(practiceId, actionId);
+  });
+
+  it("a vendor that keeps saying no: the bill's evidence, then a call (as text), then the owner", async () => {
+    const { owner, practiceId, actionId } = await run("summit", 7500, 9000, { promotion: false });
+    await playToEnd(owner.ownerId, practiceId, { client });
+    const report = await practiceReport(owner.ownerId, practiceId, client);
+    expect(report?.state).toEqual({ status: "waiting_on_user", agent: "handed_off" });
+    const call = report?.timeline.find((t) => t.message?.call && t.message.from === "jane");
+    expect(call?.message?.body.split("\n")[0]).toContain("an AI calling on behalf of the business");
+    const types = (await eventsOf(practiceId)).map((e) => e.type);
+    expect(types.filter((t) => t === "offer_read")).toHaveLength(3);
+    const voice = (await eventsOf(practiceId))
+      .filter((e) => e.channel === "voice")
+      .map((e) => e.type);
+    expect(voice).toContain("request_sent");
+    expect(report?.score?.handedOver).toBe(null);
     await expectSound(practiceId, actionId);
   });
 

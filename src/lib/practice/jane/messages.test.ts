@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CALL_DISCLOSURE } from "@/config/negotiation";
+import { checkGuardrails } from "@/lib/guardrails";
 import { FACTS } from "../rule-fixtures";
 import {
   accountMessage,
@@ -87,6 +88,27 @@ describe("what Jane writes", () => {
 
   it("says the contract when it accepts one", () => {
     expect(acceptMessage(FACTS, offer).body).toContain("24-month agreement");
+  });
+
+  it("passes the message checks, every kind, the call too", () => {
+    const allowed = [...allowedFigures(FACTS, [offer])];
+    const bare = { ...FACTS, promoEndedCents: null, priceBeforeCents: null, paperFeeCents: null };
+    for (const text of [
+      requestMessage(FACTS),
+      pushBackMessage("evidence", FACTS, null),
+      pushBackMessage("no_contract", FACTS, offer),
+      pushBackMessage("lower", FACTS, offer),
+      pushBackMessage("service", FACTS, offer),
+      acceptMessage(FACTS, offer),
+      accountMessage(FACTS),
+      identityMessage(FACTS),
+    ].map((w) => `${w.subject}\n${w.body}`)) {
+      expect(checkGuardrails(text, allowed), text).toEqual({ ok: true });
+    }
+    for (const f of [FACTS, bare]) {
+      const text = `Call: ${f.vendorName}\n${callLines(f, hasEvidence(f)).join("\n")}`;
+      expect(checkGuardrails(text, allowed), text).toEqual({ ok: true });
+    }
   });
 
   it("knows when the bill has nothing to lean on", () => {

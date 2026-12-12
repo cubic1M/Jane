@@ -12,6 +12,7 @@ export type SeededOwner = { ownerId: string; businessId: string; billId: string 
 export async function seedOwner(
   client: PrismaClient,
   name = "Springfield Dental",
+  { promotion = true }: { promotion?: boolean } = {},
 ): Promise<SeededOwner> {
   const db = systemDb(
     "Making a made-up owner and bill for the practice's tests and pictures",
@@ -70,20 +71,21 @@ export async function seedOwner(
       serviceAddress: SNAPSHOT.serviceAddress,
     },
   });
-  await db.businessBillFinding.create({
-    data: {
-      userId: user.id,
-      billId: bill.id,
-      code: "promo_expired",
-      kind: "cost_ahead",
-      amountCents: 1000,
-      per: "month",
-      confidencePct: 90,
-      lineIds: [],
-      noteIds: [],
-      facts: {},
-      ruleVersion: 1,
-    },
-  });
+  if (promotion)
+    await db.businessBillFinding.create({
+      data: {
+        userId: user.id,
+        billId: bill.id,
+        code: "promo_expired",
+        kind: "cost_ahead",
+        amountCents: 1000,
+        per: "month",
+        confidencePct: 90,
+        lineIds: [],
+        noteIds: [],
+        facts: {},
+        ruleVersion: 1,
+      },
+    });
   return { ownerId: user.id, businessId: business.id, billId: bill.id };
 }
