@@ -11,7 +11,7 @@ import { classifyLine } from "./classify";
 import { readBillFile } from "./file";
 import { readPdfText } from "./pdf-text";
 import { readBill } from "./read";
-import { rebuildFindingsIn } from "./rebuild";
+import { lockBills, rebuildFindingsIn } from "./rebuild";
 import { validateReading, type Validated } from "./validate";
 
 // The job that reads one bill: its file is opened, Claude copies it (src/lib/bills/read.ts), plain code
@@ -53,6 +53,7 @@ export async function failBill(
   await personTransaction(
     userId,
     async (tx) => {
+      await lockBills(tx, userId);
       const bill = await tx.businessBill.findFirst({
         where: { id: billId, userId },
         select: { accountHash: true },
@@ -173,40 +174,11 @@ async function readBillOnce(
   const hash = checked.account
     ? accountHash(checked.account.normalized, checked.vendorKey ?? "unknown")
     : null;
-  // The same bill uploaded twice (a file saved again, not the same bytes): the second makes no findings.
-  // Two invoices on one account can share a date (internet and voice), so a date alone is not the same
-  // bill: when both print an invoice number it must be the same one, and when they do not, the charges
-  // must be the same too.
-  const sameDay =
-    checked.billDate && hash
-      ? await db.businessBills.findMany({
-          where: { id: { not: billId }, accountHash: hash, billDate: toDate(checked.billDate) },
-          select: { invoiceNumber: true, newChargesCents: true, totalDueCents: true },
-        })
-      : [];
-  const sameInvoice =
-    checked.billDate && hash && checked.invoiceNumber
-      ? await db.businessBills.findFirst({
-          where: { id: { not: billId }, accountHash: hash, invoiceNumber: checked.invoiceNumber },
-          select: { id: true },
-        })
-      : null;
-  const twin =
-    sameInvoice !== null ||
-    sameDay.some((other) =>
-      other.invoiceNumber !== null && checked.invoiceNumber !== null
-        ? other.invoiceNumber === checked.invoiceNumber
-        : other.newChargesCents !== null &&
-          other.newChargesCents === checked.newChargesCents &&
-          other.totalDueCents === checked.totalDueCents,
-    );
-  const status = twin ? "needs_review" : checked.status;
-  const reason = twin ? "same_bill_twice" : checked.reason;
-
-  await saveReading(userId, billId, checked, {
+  // Saved in one transaction that holds the person's lock from its first statement: whether this is the
+  // same bill as one already saved is asked there, so two copies of one bill read at the same moment end
+  // as one bill and one copy, never as two bills.
+  const { status, reason } = await saveReading(userId, billId, checked, {
     hash,
-    status,
-    reason,
     now,
     today,
     client,
@@ -232,17 +204,53 @@ async function saveReading(
   v: Validated,
   o: {
     hash: string | null;
-    status: string;
-    reason: string | null;
     now: Date;
     today: string;
     client: PrismaClient;
     model: string;
   },
-): Promise<void> {
-  await personTransaction(
+): Promise<{ status: string; reason: string | null }> {
+  return personTransaction(
     userId,
     async (tx) => {
+      // First, before any row is read or written (src/lib/bills/rebuild.ts says why).
+      await lockBills(tx, userId);
+      // The same bill uploaded twice (a file saved again, not the same bytes): the second makes no
+      // findings. Two invoices on one account can share a date (internet and voice), so a date alone is not
+      // the same bill: when both print an invoice number it must be the same one, and when they do not, the
+      // charges must be the same too.
+      const others =
+        v.billDate && o.hash
+          ? await tx.businessBill.findMany({
+              where: {
+                userId,
+                id: { not: billId },
+                accountHash: o.hash,
+                OR: [
+                  { billDate: toDate(v.billDate) },
+                  ...(v.invoiceNumber ? [{ invoiceNumber: v.invoiceNumber }] : []),
+                ],
+              },
+              select: {
+                invoiceNumber: true,
+                billDate: true,
+                newChargesCents: true,
+                totalDueCents: true,
+              },
+            })
+          : [];
+      const twin = others.some((other) => {
+        if (v.invoiceNumber && other.invoiceNumber === v.invoiceNumber) return true;
+        if (other.billDate?.toISOString().slice(0, 10) !== v.billDate) return false;
+        if (other.invoiceNumber !== null && v.invoiceNumber !== null) return false;
+        return (
+          other.newChargesCents !== null &&
+          other.newChargesCents === v.newChargesCents &&
+          other.totalDueCents === v.totalDueCents
+        );
+      });
+      const status = twin ? "needs_review" : v.status;
+      const reason = twin ? "same_bill_twice" : v.reason;
       const old = await tx.businessBill.findFirst({
         where: { id: billId, userId },
         select: { accountHash: true },
@@ -254,8 +262,8 @@ async function saveReading(
       await tx.businessBill.update({
         where: { id: billId, userId },
         data: {
-          status: o.status,
-          statusReason: o.reason,
+          status,
+          statusReason: reason,
           checkLevel: v.checkLevel,
           vendorKey: v.vendorKey,
           vendorNameOnBill: v.vendorNameOnBill,
@@ -319,6 +327,7 @@ async function saveReading(
         );
       }
       await rebuildFindingsIn(tx, userId, { accountHash: o.hash, billId }, o.today);
+      return { status, reason };
     },
     o.client,
   );

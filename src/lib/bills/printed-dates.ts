@@ -42,16 +42,35 @@ const iso = (y: number, m: number, d: number): string | null => {
 };
 const fullYear = (y: string) => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
-// Every printed form that carries a year: 2027-01-31, 1/31/2027, 1/31/27, Jan 31, 2027, January 31 2027,
-// 31 Jan 2027, with an ordinal ("31st") or a full stop after the month allowed.
+// Every printed form that carries a year: 2027-01-31, 2027/01/31, 1/31/2027, 1-31-2027, 1/31/27,
+// Jan 31, 2027, January 31 2027, 31 Jan 2027, 31-Jan-2027, Jan-31-2027, with an ordinal ("31st") or a full
+// stop after the month allowed. A number-only date is read the American way, as the slash form always was:
+// the reader's own date has to be that one for the date to be found, so a bill printed the other way round
+// is not found, never found wrong.
 const WITH_YEAR: { pattern: RegExp; make: (m: RegExpMatchArray) => string | null }[] = [
   {
     pattern: /\b(\d{4})-(\d{2})-(\d{2})\b/g,
     make: (m) => iso(Number(m[1]), Number(m[2]), Number(m[3])),
   },
   {
+    pattern: /(?<![\d/])(\d{4})\/(\d{1,2})\/(\d{1,2})(?![\d/])/g,
+    make: (m) => iso(Number(m[1]), Number(m[2]), Number(m[3])),
+  },
+  {
     pattern: /(?<![\d/])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/g,
     make: (m) => iso(fullYear(m[3]), Number(m[1]), Number(m[2])),
+  },
+  {
+    pattern: /(?<![\d-])(\d{1,2})-(\d{1,2})-(\d{4})(?![\d-])/g,
+    make: (m) => iso(Number(m[3]), Number(m[1]), Number(m[2])),
+  },
+  {
+    pattern: new RegExp(`(?<![\\d-])(\\d{1,2})-(${MONTH_WORD})\\.?-(\\d{4})(?![\\d-])`, "gi"),
+    make: (m) => iso(Number(m[3]), MONTHS[m[2].toLowerCase()], Number(m[1])),
+  },
+  {
+    pattern: new RegExp(`(?<![\\w-])(${MONTH_WORD})\\.?-(\\d{1,2})-(\\d{4})(?![\\d-])`, "gi"),
+    make: (m) => iso(Number(m[3]), MONTHS[m[1].toLowerCase()], Number(m[2])),
   },
   {
     pattern: new RegExp(

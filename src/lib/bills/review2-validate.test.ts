@@ -218,7 +218,7 @@ describe("F6: a sentence is tied to a discount line only when it says which", ()
   it("keeps the tie when the sentence prints the line's amount or shares its words", async () => {
     const byWords = await run("cable-three-page", () => undefined, scan);
     expect(byWords.notes.find((n) => n.linePosition !== null)?.quote).toBe(
-      "Promotional discount ends Feb 20, 2027",
+      "Promotional price ends Feb 20, 2027",
     );
     const byAmount = await run(
       "cable-three-page",

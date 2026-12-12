@@ -28,6 +28,17 @@ async function ruleBills(tx: PersonTx, userId: string, where: object): Promise<R
   return bills.map((bill) => toRuleBill(bill, bill.lines, bill.notes, bill.services));
 }
 
+// One person's bills are put together one transaction at a time. Every transaction that reads other bills
+// of theirs to decide something, or writes findings that rest on them (a bill saved, failed or deleted),
+// takes this as its FIRST statement, before it writes any row: a transaction that has already written (so
+// holds a row lock) and then waits here can wait on one that holds this and needs that row. Held to the end
+// of the transaction, and taking it again in the same transaction is harmless.
+// The lock upload.ts takes ("business:<user>") is another thing: it guards making the person's one business
+// row, and a transaction never takes both.
+export async function lockBills(tx: PersonTx, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bills:${userId}`}, 0))::text`;
+}
+
 // Inside a transaction the caller already holds. `accountHash`: the account whose bills to rebuild;
 // `billId`: this bill as well (it may have none). Today is the person's own day.
 export async function rebuildFindingsIn(
@@ -38,10 +49,8 @@ export async function rebuildFindingsIn(
 ): Promise<number> {
   const any = [...(accountHash ? [{ accountHash }] : []), ...(billId ? [{ id: billId }] : [])];
   if (any.length === 0) return 0;
-  // One person's findings are made again one transaction at a time: two bills of an account finishing at
-  // the same moment would otherwise each rebuild without seeing the other's rows, and the later commit
-  // would leave findings that rest on one bill only. Held to the end of the transaction.
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`bills:${userId}`}, 0))::text`;
+  // Already held by every caller from its first statement; here so no caller can forget it.
+  await lockBills(tx, userId);
   const bills = await ruleBills(tx, userId, { OR: any });
   if (bills.length === 0) return 0;
   const found = buildFindings(bills, today);
