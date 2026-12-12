@@ -70,6 +70,60 @@ const TABLE: { event: Unstamped; allows: string[] }[] = [
     event: { type: "send_started", send: "request", via: "resend" },
     allows: moves(`${open} working|waiting_reply > =/=`),
   },
+  // A practice negotiation (src/lib/practice/): a vendor's reply weighed, the owner's answer, the
+  // acceptance that left, and the next bill set against what was agreed.
+  {
+    event: { type: "offer_read", kind: "offer", next: "accept", round: 1 },
+    allows: moves(`${open} working > =/=`),
+  },
+  {
+    event: { type: "offer_read", kind: "offer", next: "push_back", round: 1 },
+    allows: moves(`${open} working > =/=`),
+  },
+  {
+    event: { type: "offer_read", kind: "refusal", next: "call", round: 1 },
+    allows: moves(`${open} working > =/=`),
+  },
+  {
+    event: { type: "offer_read", kind: "offer", next: "ask_owner", round: 1 },
+    allows: moves(`${open} working > waiting_on_user/confirming`),
+  },
+  {
+    event: { type: "offer_read", kind: "unclear", next: "hand_off", round: 1 },
+    allows: moves(`${open} working > waiting_on_user/handed_off`),
+  },
+  {
+    event: { type: "offer_decided", accepted: true },
+    allows: moves("waiting_on_user confirming > in_progress/working"),
+  },
+  {
+    event: { type: "offer_decided", accepted: false },
+    allows: moves("waiting_on_user confirming > failed/finished"),
+  },
+  {
+    event: { type: "acceptance_sent", messageId: "m1", billOn: "2027-01-18" },
+    allows: moves(`${open} working > in_progress/switching`),
+  },
+  {
+    event: {
+      type: "bill_checked",
+      result: "proven",
+      oldCents: 9799,
+      newCents: 8799,
+      agreedCents: 8799,
+    },
+    allows: moves("in_progress switching > done/finished"),
+  },
+  {
+    event: {
+      type: "bill_checked",
+      result: "not_applied",
+      oldCents: 9799,
+      newCents: 9799,
+      agreedCents: 8799,
+    },
+    allows: moves("in_progress switching > waiting_on_user/handed_off"),
+  },
   {
     event: { type: "handed_off", why: "no_reply" },
     allows: moves(`${open} working|waiting_reply|confirming|switching > queued/handed_off`),

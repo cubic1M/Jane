@@ -350,6 +350,7 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
   family_file_picked: own,
   family_file_exported: own,
   practice_started: own,
+  practice_case_started: own,
   practice_trade: own,
   practice_preferences_changed: own,
   paper_account_started: own,

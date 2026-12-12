@@ -1,5 +1,6 @@
 import { SHARED_MAIL_DOMAINS, SHARED_SUFFIXES } from "@/config/agent";
 import { sendEmail } from "@/lib/email";
+import { isPracticeUser } from "@/lib/practice/ids";
 import { isSampleTrialUser, isStatementTrialUser } from "@/lib/trial-ids";
 
 // How the action agent's email leaves. With email set up (RESEND_API_KEY, EMAIL_FROM and
@@ -8,6 +9,10 @@ import { isSampleTrialUser, isStatementTrialUser } from "@/lib/trial-ids";
 // answers instead (src/lib/agent/simulated-company.ts), so the whole loop runs in
 // development and tests. In production without it, the agent hands every action to the
 // team rather than pretend.
+
+// The domain every simulated company's address is under (src/lib/agent/simulated-company.ts).
+export const SIMULATED_DOMAIN = "simulated-support.example";
+export const isSimulatedAddress = (address: string) => address.endsWith(`.${SIMULATED_DOMAIN}`);
 
 export type MailMode = "email" | "simulated" | "off";
 
@@ -82,9 +87,15 @@ export type OutgoingMail = {
   idempotencyKey?: string;
   // How the provider can be asked afterwards whether it sent this (src/lib/email-lookup.ts).
   tag?: string;
+  // Whose case it is: a practice case's mail never reaches a provider (the door below).
+  userId?: string;
 };
 
 export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
+  // The door: nothing for a practice case, or to a practice vendor's address, goes any further.
+  if (isPracticeUser(mail.userId) || isSimulatedAddress(mail.to)) {
+    throw new Error("A practice case never sends real email");
+  }
   if (mailMode() !== "email") throw new Error("Agent email isn't set up");
   await sendEmail({
     to: mail.to,

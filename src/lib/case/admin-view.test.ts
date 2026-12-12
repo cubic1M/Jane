@@ -34,6 +34,13 @@ describe("what the team reads of a case", () => {
       by: "owner",
       accepted: true,
       closed: true,
+      kind: "refusal",
+      next: "ask_owner",
+      round: 1,
+      billOn: "2027-01-18",
+      oldCents: 9799,
+      newCents: 8799,
+      agreedCents: 8799,
     };
     for (const type of CASE_EVENT_TYPES) {
       const event = {

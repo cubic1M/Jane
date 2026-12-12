@@ -17,6 +17,8 @@ import { writeJob } from "@/lib/case/outbox";
 import type { PersonTx } from "@/lib/db-scoped";
 import { simulatedReply } from "@/lib/agent/simulated-company";
 import { readBillJob } from "@/lib/bills/read-job";
+import { deskReply } from "@/lib/practice/engine/desk-job";
+import { isPracticeUser, PRACTICE_ID_PREFIX } from "@/lib/practice/ids";
 import { log, logText } from "@/lib/log";
 import { simulatedCallResult } from "@/lib/voice/calls";
 import { explainFindings } from "@/lib/explanations";
@@ -64,6 +66,8 @@ export type JobPayload = {
   messageId?: string;
   send?: "request" | "follow_up" | "answer";
   facts?: string[];
+  // A practice case's email, as a code (src/lib/practice/engine/send.ts): what it says.
+  practice?: string;
   // A timer: the moment it was set for and the action's revision then. It does nothing if the case
   // has moved on from either.
   wakeAt?: string;
@@ -92,9 +96,13 @@ const HANDLERS: Required<Handlers> = {
   agent_send: (payload, attempt) => executeSend(payload, attempt),
   agent_reply: (payload, attempt) => readTakenReply(payload, attempt),
   agent_simulated_reply: (payload) =>
-    simulatedReply(payload.userId, actionIdOf(payload), {
-      deliver: (toAddress, mail) => handleReply(toAddress, mail),
-    }),
+    isPracticeUser(payload.userId)
+      ? deskReply(payload.userId, actionIdOf(payload), {
+          deliver: (toAddress, mail) => handleReply(toAddress, mail),
+        })
+      : simulatedReply(payload.userId, actionIdOf(payload), {
+          deliver: (toAddress, mail) => handleReply(toAddress, mail),
+        }),
   voice_simulated_result: (payload) => simulatedCallResult(payload.userId, actionIdOf(payload)),
   find_support_contact: (payload) => lookUpSupportFor(payload.userId, actionIdOf(payload)),
   chat_notify: ({ userId }) => deliverChatNotifications(userId),
@@ -173,6 +181,10 @@ async function claim(
       WHERE ((status = 'queued' AND run_at <= ${now})
              OR (status = 'running' AND updated_at < ${stuckBefore}))
         AND (${id ?? null}::text IS NULL OR id = ${id ?? null})
+        -- The jobs of a practice case belong to the practice clock alone, which names each job by its id: no cron
+        -- or runner picks one up by time.
+        AND (${id ?? null}::text IS NOT NULL
+             OR NOT starts_with(COALESCE(payload->>'userId', ''), ${PRACTICE_ID_PREFIX}))
         AND (${people}::text[] IS NULL OR payload->>'userId' = ANY(${people}::text[]))
         AND (${wanted}::text[] IS NULL OR kind = ANY(${wanted}::text[]))
       ORDER BY (status = 'running'), run_at, id

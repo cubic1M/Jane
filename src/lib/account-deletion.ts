@@ -4,6 +4,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { scopedFor } from "@/lib/db-scoped";
+import { ownerStamp } from "@/lib/practice/ids";
 import { removePlaidItem } from "@/lib/plaid/remove";
 import { deleteTrialPerson } from "@/lib/trial-delete";
 import { isStatementTrialUser } from "@/lib/trial-ids";
@@ -108,6 +109,17 @@ export async function deleteAllData(
           actorType: { not: "admin" },
         },
       });
+      // Their practice negotiations hold a copy of their bills: gone with them, jobs and all.
+      const practice = (
+        await tx.user.findMany({
+          where: { id: { startsWith: ownerStamp(userId) } },
+          select: { id: true },
+        })
+      ).map((p) => p.id);
+      if (practice.length > 0) {
+        await tx.$executeRaw`DELETE FROM jobs WHERE payload->>'userId' = ANY(${practice})`;
+        await tx.user.deleteMany({ where: { id: { in: practice } } });
+      }
       await tx.user.delete({ where: { id: userId } });
       // Last, and in the same transaction: it throws, and nothing is deleted.
       await logAudit(

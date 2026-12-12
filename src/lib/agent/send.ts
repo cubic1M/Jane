@@ -48,6 +48,8 @@ import { composeAnswer, type KnownFacts } from "./auto-answer";
 import { agentFromAddress, mailMode, replyAddress, sendAgentMail } from "./mail";
 import { failedKey, markBeforeSending } from "./send-mark";
 import { simulatedAddress } from "./simulated-company";
+import { practiceSend } from "@/lib/practice/engine/send";
+import { isPracticeUser } from "@/lib/practice/ids";
 
 // The agent's emails, each sent once. Deciding to send is one transaction (the event, the case, and
 // a job in the outbox); sending is the job. It carries a key of the action, the step and the
@@ -78,7 +80,15 @@ export async function recipientFor(
 }
 
 // The events that decide on an email: each attempt at a step is one of them.
-const DECIDES = ["request_due", "follow_up_due", "reply_read", "answer_given"];
+const DECIDES = [
+  "request_due",
+  "follow_up_due",
+  "reply_read",
+  "answer_given",
+  // A practice negotiation: a reply weighed, or the owner's yes.
+  "offer_read",
+  "offer_decided",
+];
 
 export type PlannedSend = {
   id: string;
@@ -92,6 +102,8 @@ type Plan = {
   decision: Decision;
   send: SendKind;
   facts?: string[];
+  // A practice case's email: what it says, as a code.
+  practice?: string;
   data?: CaseColumns;
   where?: Prisma.ActionWhereInput;
   dedupeKey?: string;
@@ -105,7 +117,7 @@ type Plan = {
 export function planSend(
   userId: string,
   actionId: string,
-  { event, decision, send, facts, data, where, dedupeKey, inRequest = false }: Plan,
+  { event, decision, send, facts, practice, data, where, dedupeKey, inRequest = false }: Plan,
   { client = defaultClient, now = new Date() }: Pick<Options, "client" | "now"> = {},
 ): Promise<PlannedSend | null> {
   return withCase(
@@ -129,7 +141,14 @@ export function planSend(
         where: { actionId, userId, stepId: decided?.stepId ?? null, type: { in: DECIDES } },
       });
       const key = `${actionId}:${step?.position ?? 0}:${attempt}`;
-      const payload = { userId, actionId, key, send, ...(facts ? { facts } : {}) };
+      const payload = {
+        userId,
+        actionId,
+        key,
+        send,
+        ...(facts ? { facts } : {}),
+        ...(practice ? { practice } : {}),
+      };
       const id = inRequest
         ? ""
         : await writeJob(tx, userId, { kind: "agent_send", payload }, { now, held: true });
@@ -226,6 +245,13 @@ export async function executeSend(
       }
       const how = { client, now, notify, deliver, lookup };
       try {
+        if (isPracticeUser(userId)) {
+          // The send door: a practice case never reaches a provider, whatever the mode says.
+          if ((await mailModeFor(userId, client)) !== "simulated") {
+            throw new Error("A practice case can't send for real");
+          }
+          return await practiceSend(userId, action, key, payload.practice, { client, now, notify });
+        }
         if (send === "request") return await sendRequest(userId, action, key, how);
         if (send === "follow_up") return await sendFollowUp(userId, action, key, how);
         return await sendOwnAnswer(userId, action, key, payload.facts ?? [], how);
@@ -321,6 +347,7 @@ async function deliverMail(
           replyTo: replyAddress(action.replyToken ?? ""),
           idempotencyKey: `agent:${key}`,
           tag: sendTag(key),
+          userId,
         });
       } catch (error) {
         // The provider's plain "no" means nothing went: a retry is not in doubt. Anything else may

@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { logAudit } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
 import { personTransaction } from "@/lib/db-scoped";
+import { removePracticeOf } from "@/lib/practice/engine/cleanup";
 import { todayOf } from "@/lib/today";
 import { lockBills, rebuildFindingsIn } from "./rebuild";
 
@@ -34,6 +35,8 @@ export async function deleteBill(
     client,
   );
   if (gone) {
+    // A practice made from this bill held a copy of it: it goes too.
+    await removePracticeOf(userId, { billId }, client);
     await logAudit({ type: "user", id: userId }, "business_bill_deleted", {
       type: "business_bill",
       id: billId,

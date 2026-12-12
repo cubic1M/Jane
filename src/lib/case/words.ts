@@ -1,6 +1,15 @@
 import { TEAM_STATUS_LABELS } from "@/lib/action-status";
 import { formatCents } from "@/lib/money";
-import type { CallRead, CaseEvent, HandOffWhy, ReplyKept, SavingState, SendKind } from "./events";
+import type {
+  CallRead,
+  CaseEvent,
+  CaseEventOf,
+  HandOffWhy,
+  OfferNext,
+  ReplyKept,
+  SavingState,
+  SendKind,
+} from "./events";
 
 // A case's event in plain words, for the team's timeline. Pure. Every event, reason and outcome
 // has its words, or this doesn't compile.
@@ -60,6 +69,35 @@ const SAVING: Record<SavingState, string> = {
   not_seen: "not showing in the transactions",
   done: "no longer showing",
 };
+
+const NEXT: Record<OfferNext, string> = {
+  accept: "Jane accepts it",
+  ask_owner: "it goes to the owner for a yes or no",
+  push_back: "Jane pushes back",
+  call: "Jane moves to a call",
+  hand_off: "Jane hands it to the owner",
+};
+
+const TIER: Record<string, string> = {
+  A: "the same service at a lower price",
+  B: "a lower price that needs a new contract",
+  C: "less or different service, or no lower price",
+  D: "leaving or cancelling",
+};
+
+// What a practice vendor said and what Jane does about it; a refusal is not an offer.
+function offerReadWords(event: CaseEventOf<"offer_read">): string {
+  const by = event.channel === "voice" ? "On the call" : "By email";
+  if (event.kind === "refusal")
+    return `${by}, the vendor said no and offered nothing; ${NEXT[event.next]}`;
+  if (event.kind === "unclear")
+    return `${by}, the vendor's reply couldn't be placed; ${NEXT[event.next]}`;
+  const price =
+    event.monthlyCents === undefined
+      ? ""
+      : `${formatCents(event.monthlyCents)} a month${event.months ? ` for ${event.months} months` : ""}, `;
+  return `${by}, the vendor offered ${price}${event.tier ? TIER[event.tier] : "something"}; ${NEXT[event.next]}`;
+}
 
 export function eventWords(event: CaseEvent): string {
   switch (event.type) {
@@ -136,6 +174,16 @@ export function eventWords(event: CaseEvent): string {
       return `Call result: ${CALL[event.result]}`;
     case "offer_answered":
       return event.accepted ? "The person accepted the offer" : "The person declined the offer";
+    case "offer_read":
+      return offerReadWords(event);
+    case "offer_decided":
+      return event.accepted ? "The owner said yes to the offer" : "The owner said no to the offer";
+    case "acceptance_sent":
+      return `Sent the acceptance; waiting for the bill due ${longDay(event.billOn)}`;
+    case "bill_checked":
+      return event.result === "proven"
+        ? `The next bill shows it: ${formatCents(event.newCents)} a month${forMonths(event.months)}, was ${formatCents(event.oldCents)}`
+        : `The next bill doesn't show it: ${formatCents(event.newCents)} a month, ${formatCents(event.agreedCents)}${forMonths(event.months)} was agreed`;
     case "resumed":
       return "A support email was added; the agent took it back";
     case "refund_seen":
@@ -149,6 +197,21 @@ export function eventWords(event: CaseEvent): string {
     default:
       return unreachable(event);
   }
+}
+
+const forMonths = (months: number | undefined) => (months ? ` for ${months} months` : "");
+
+// "2027-01-13" as "January 13, 2027".
+function longDay(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? day
+    : d.toLocaleDateString("en-US", {
+        timeZone: "UTC",
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      });
 }
 
 function unreachable(value: never): never {

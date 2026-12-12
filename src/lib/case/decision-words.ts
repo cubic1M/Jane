@@ -142,6 +142,21 @@ export const DECISIONS: Record<string, { question: string; options: Record<strin
     },
   },
   team_status: { question: "What status should it have?", options: TEAM_STATUS_LABELS },
+  // A practice negotiation.
+  offer: {
+    question: "What should Jane do about the vendor's reply?",
+    options: {
+      accept: "Accept the offer",
+      ask_owner: "Ask the owner for a yes or no",
+      push_back: "Push back",
+      call: "Move to a call",
+      hand_off: "Hand it to the owner",
+    },
+  },
+  bill_check: {
+    question: "Does next month's bill show the price?",
+    options: { proven: "Yes, it shows", not_applied: "No, it isn't applied" },
+  },
 };
 
 // Why something was chosen, or the rule that ruled something out.
@@ -230,6 +245,38 @@ export const RULES: Record<string, string> = {
   team_chose_it: "the team chose it",
   already_that: "it already had it",
   record_trimmed: "part of this record couldn't be kept",
+  // A practice negotiation: what ruled each way out, and why one was taken.
+  not_an_offer: "the vendor made no offer",
+  nothing_to_push: "there is nothing to push back on",
+  not_a_refusal: "the vendor didn't refuse",
+  evidence_first: "the bill's own evidence comes before a call",
+  evidence_spent: "the bill's evidence was already used, or there is none",
+  rounds_left: "there are rounds left",
+  rounds_spent: "every round has been used",
+  ladder_spent: "every step of the ladder has been tried",
+  leaving: "the offer is to leave or cancel",
+  less_or_different: "it is less or different service, or no lower price",
+  new_contract: "it needs a new contract",
+  push_back_first: "Jane pushes back once for the same price without the contract first",
+  pushed_back_once: "Jane already pushed back once",
+  owner_decides: "only the owner can decide this",
+  within_accept_line: "it is at or below the accept line",
+  above_accept_line: "it is above the accept line",
+  offer_fits: "the offer fits",
+  cannot_place_reply: "the reply can't be placed",
+  refused: "the vendor said no",
+  ladder_evidence: "next on the ladder: the bill's own evidence",
+  ladder_call: "next on the ladder: a call",
+  leaving_never: "Jane never takes an offer to leave",
+  push_back_once: "one push back for the same price without the contract",
+  lower_price: "the same service at a lower price",
+  price_shown: "the next bill shows the price",
+  price_unchanged: "the price on the next bill didn't change",
+  price_higher_than_agreed: "the price on the next bill is higher than agreed",
+  service_changed: "the service on the next bill changed",
+  dated_before_agreement: "the bill is dated before the deal was made",
+  price_ends_soon: "the price ends after a few months, so it's the owner's call",
+  vendor_not_moving: "the vendor said the same again, or that it is its best",
 };
 
 export const FACTS: Record<string, string> = {
@@ -282,6 +329,18 @@ export const FACTS: Record<string, string> = {
   graceDays: "Days allowed to show",
   from: "Status was",
   agentHadIt: "Jane had it",
+  currentCents: "Price now a month",
+  acceptCents: "Accept line",
+  round: "Reply number",
+  maxRounds: "Most replies",
+  offerMonthlyCents: "Offered a month",
+  offerMonths: "Months it lasts (0: no end)",
+  contractMonths: "New contract, months",
+  creditCents: "One-time credit",
+  feesRemovedCents: "Fees taken off a month",
+  oldCents: "Price on the old bill",
+  newCents: "Price on the next bill",
+  agreedCents: "Agreed a month",
 };
 
 // The order facts are read in: the database keeps them in its own.
@@ -290,6 +349,9 @@ const place = (key: string) => (ORDER.includes(key) ? ORDER.indexOf(key) : ORDER
 
 // Values that are codes and read better in other words.
 const VALUES: Record<string, string> = {
+  account_digits: "the account's last digits",
+  service_address: "the service address",
+  identity: "whether Jane is a person",
   needs_info: "a question",
   none: "nothing recorded",
   card: "the card",
@@ -457,9 +519,18 @@ const AGENT: Record<string, string> = {
   finished: "Jane is finished",
 };
 
-export function stateWords({ status, agent }: CaseState): string {
+// A practice case has no team: the owner has what Jane can't do, and a bill case waits for next
+// month's bill, not a switch.
+const PRACTICE_AGENT: Record<string, string> = {
+  ...AGENT,
+  confirming: "Jane is waiting for the owner's yes or no",
+  switching: "Jane is waiting for next month's bill",
+  handed_off: "with the owner",
+};
+
+export function stateWords({ status, agent }: CaseState, { practice = false } = {}): string {
   const label = word(TEAM_STATUS_LABELS, status);
-  return agent ? `${label}, ${word(AGENT, agent)}` : label;
+  return agent ? `${label}, ${word(practice ? PRACTICE_AGENT : AGENT, agent)}` : label;
 }
 
 export function effectWords(effect: Effect): string {
@@ -521,4 +592,11 @@ export const REASONS: Record<Reason, string> = {
   saving_looked_at: "The saving was checked; the case stays done",
   team_set_status: "The team set the status",
   finished: "It was finished",
+  offer_taken: "The offer is within what Jane may accept, so the acceptance goes out",
+  offer_pushed_back: "Jane asks for more before it takes anything",
+  ladder_call: "The vendor said no by email, so Jane tries a call",
+  owner_has_it: "Jane can't get more, so the owner decides",
+  owner_accepts: "The owner said yes, so the acceptance goes out",
+  waiting_for_next_bill: "The acceptance went, so Jane waits for the bill that should show it",
+  price_not_applied: "The next bill doesn't show the price, so it goes back to the owner",
 };

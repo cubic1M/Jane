@@ -59,6 +59,11 @@ import { aiPartOf, readReply, readReplyByRules } from "./read-reply";
 import { findSupportContact } from "./find-contact";
 import { composeAnswer, whatIsAsked } from "./auto-answer";
 import { simulatedAddress } from "./simulated-company";
+import { practiceReply } from "@/lib/practice/engine/reply";
+import { checkNextBill } from "@/lib/practice/engine/referee";
+import { practiceStep } from "@/lib/practice/engine/step";
+import { isPracticeUser } from "@/lib/practice/ids";
+import { practiceClaimed } from "@/lib/practice/engine/facts";
 import {
   AUTO_ANSWER_MARK,
   executeSend,
@@ -226,7 +231,13 @@ export async function agentStep(
   } = {},
 ): Promise<StepResult> {
   const action = await loadAction(userId, actionId, client);
-  if (!action || !canAgentWork(action)) return "skipped";
+  // A practice case waiting for next month's bill is the agent's to check, though a switch isn't.
+  const billDue =
+    isPracticeUser(userId) &&
+    action?.agentState === "switching" &&
+    action.status === "in_progress" &&
+    action.decision.choice === "yes";
+  if (!action || (!billDue && !canAgentWork(action))) return "skipped";
   // The case has moved on since the timer was set: whatever moved it set its own.
   if (
     timer &&
@@ -246,6 +257,30 @@ export async function agentStep(
       { decision: toTeam(routeOf(action), "real_account") },
     );
     return "handed_off";
+  }
+
+  // Only a practice person's case may say it is a practice: one that says so under anyone else is
+  // not worked, whatever made it (a business case for a real company doesn't exist yet).
+  if (!isPracticeUser(userId) && practiceClaimed(action.decision.finding.evidence)) {
+    await handOff(
+      userId,
+      action,
+      "This is marked as a practice case but isn't one, so the agent won't act on it.",
+      "real_account",
+      options,
+      { decision: toTeam(routeOf(action), "real_account") },
+    );
+    return "handed_off";
+  }
+  // A practice case is worked by its own step (src/lib/practice/engine/step.ts).
+  if (isPracticeUser(userId)) {
+    return practiceStep(userId, action, {
+      client,
+      now,
+      notify,
+      send: (planned) => sendNow(planned, { client, now, notify, deliver }),
+      checkBill: checkNextBill,
+    });
   }
 
   // A switch to an option the person picked (spec steps 76–77) replaces the usual request.
@@ -597,6 +632,16 @@ async function actOnReply(
     deliver: typeof sendAgentMail;
   },
 ): Promise<void> {
+  // A practice vendor's reply is read by the practice's own rules.
+  if (isPracticeUser(userId)) {
+    await practiceReply(userId, action, mail, messageId, arrival, {
+      client,
+      now,
+      notify,
+      run: (planned) => sendNow(planned, { client, now, notify, deliver }),
+    });
+    return;
+  }
   // A sample person's simulated company is read by the rules: it can't cost anything.
   const sample = isTrialUser(userId);
   const reading = sample

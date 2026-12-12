@@ -51,6 +51,14 @@ export const EVENT_KIND = {
   answer_sent: "fact",
   call_read: "choice",
   offer_answered: "choice",
+  // A practice vendor's reply weighed: accept, ask the owner, push back, call or hand over.
+  offer_read: "choice",
+  // The owner's yes or no to an offer that was theirs to take.
+  offer_decided: "choice",
+  // The acceptance decided on earlier has left.
+  acceptance_sent: "fact",
+  // Next month's bill set against what was agreed.
+  bill_checked: "choice",
   // The team added the missing support email, and every case waiting on it goes back.
   resumed: "fact",
   refund_seen: "choice",
