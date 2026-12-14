@@ -1,8 +1,8 @@
 # Is autonomy holding?
 
-Written by `scripts/ops/numbers.mjs` at 2026-12-13T13:49Z. No model is involved.
+Written by `scripts/ops/numbers.mjs` at 2026-12-14T14:51Z. No model is involved.
 
-**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 39 of 28 days recorded.
+**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 40 of 28 days recorded.
 
 | # | Number | Answers | Last day | 28-day median |
 | --- | --- | --- | --- | --- |
@@ -11,11 +11,11 @@ Written by `scripts/ops/numbers.mjs` at 2026-12-13T13:49Z. No model is involved.
 | 3 | Rolled back or reverted | Did releases hold? | 0 (of 0 merged) | 0 |
 | 4 | Bad deploy to last-good | How fast is recovery? | no data | no data |
 | 5 | Escaped bugs per 100 PRs | Is the gate leaking? | no data (of 0 merged) | 0 |
-| 6 | Lines changed again in 21 days | Does the work last? | 2.5% (of 0 merged) | 9.5% |
-| 7 | Proof-of-fix rate | Are fixes real? | no data | 93.3% |
-| 8 | Tasks silent for 2 hours | Is anything stuck? | 38 | 8 |
-| 9a | Merged with no founder approval | How autonomous? | 0 | 15 |
-| 9b | Closed unmerged | How much waste? | 0 | 0 |
+| 6 | Lines changed again in 21 days | Does the work last? | 5.1% (of 0 merged) | 9.3% |
+| 7 | Proof-of-fix rate | Are fixes real? | no data | 91.7% |
+| 8 | Tasks silent for 2 hours | Is anything stuck? | 38 | 9 |
+| 9a | Merged with no founder approval | How autonomous? | 0 | 12 |
+| 9b | Closed unmerged | How much waste? | 1 | 0 |
 | 10 | Tokens per merged PR | Is it affordable? | no data | 150411 |
 | 11 | Planted bugs caught | Is review worth it? | no data | no data |
 
@@ -25,17 +25,17 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 | Area | Lines added | Changed again |
 | --- | --- | --- |
-| sweep | 821 | 3.9% |
-| lib/jane-agent | 761 | 0.7% |
-| planning | 392 | 1.3% |
-| lib | 274 | 0% |
-| lib/hub | 254 | 0% |
-| lib/plaid | 189 | 1.6% |
-| profile | 142 | 14.1% |
-| detection | 79 | 8.9% |
-| config | 13 | 0% |
-| detectors | 7 | 0% |
-| app | 3 | 33.3% |
+| detectors | 545 | 6.6% |
+| lib/jane-agent | 521 | 7.9% |
+| sweep | 439 | 5.9% |
+| lib | 390 | 1% |
+| app | 346 | 4.6% |
+| lib/money-movement | 92 | 0% |
+| lib/area-pages | 88 | 0% |
+| planning | 33 | 0% |
+| components | 29 | 13.8% |
+| lib/insurance | 19 | 0% |
+| profile | 4 | 0% |
 
 ## Who did the work
 
@@ -44,7 +44,7 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 ## Holdout scenarios
 
-Last run 2026-12-12T21:05Z on `d2122224`: 8 of 18 passed.
+Last run 2026-12-13T20:21Z on `d2122224`: 8 of 18 passed.
 
 ## Daily canary task
 
