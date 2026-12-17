@@ -4474,11 +4474,529 @@ spend nothing on the Anthropic API.
 > Acceptance criteria:
 > - The review is written to `docs/detectors/review-fit.md` with a verdict per person
 
+## Phase AX: the money account your AI can actually use (steps 298–307)
+
+Agreed by both founders, 2026-12-17. **The position: "The money account your AI can actually
+use."** Jane is an always-on agent that runs a person's cash and investments across all their
+accounts, and works only for them. Steps 298–301 go ahead of the depth bar, as Phase AW did;
+steps 302–307 wait for Gate 1, the partner pick and counsel.
+
+The company plan, numbered so it doesn't mix with this spec's lettered phases: 0 set up (weeks
+0–3); 1 prove demand without holding money (weeks 2–10); 2 Jane accounts through a licensed
+partner, Atomic or Alpaca (months 2–6); 3 Jane acts: cash, then debt, then investing (months
+6–12); 4 Jane opened to other AIs through an MCP server (months 9–15); 5 scale (year 2 on). For
+money Jane moves, that order replaces Phase P's "card and bill payments first", and steps 304
+and 305 say where Phase P's "every payment needs an explicit yes" gives way to rules.
+
+**Gate 1 (week 10) decides whether anything after company phase 1 happens.** This is the
+company's gate, not a CI gate in `docs/gates.md`, the findings gates in `src/traps` or "gate B"
+in `docs/one-number.md`. Its targets, which step 299 defines and shows on `/admin/metrics`:
+
+| Number | Who counts | Target |
+| --- | --- | --- |
+| Linked users | Real people with a linked account (no team, trial or demo-bank-only people) | 100 or more |
+| Approved a move | Linked users who approve at least one move within 14 days | 40% or more |
+| Active at day 30 | Linked users who open the app or a digest in days 23–30 | 30% or more |
+| Jane Cash waitlist | Linked users who join it (step 298) | 20% or more |
+| Founding members | Linked users who pay the $49 founding-member offer (step 10) | 5% or more |
+
+The founding-member offer's page went in lean cut 7 (#2474), and bringing it back isn't one of
+steps 298–301, so that number can't move until the founders decide the offer returns.
+
+**Hard lines for every PR in this phase:**
+
+- Nothing moves real money, places a real order or opens a real account until step 304 (G).
+- Don't switch on `REAL_ACCOUNT_ADVICE`, real-account actions (`CONCIERGE_ACTIONS.realAccounts`
+  or step 301's switch) or any live switch. New switches default to off.
+- No new outside service, vendor or live key. Use only sandbox keys already in `.env.example`,
+  and only when a step says so (steps 302 and 305).
+- No deploys. PRs open as drafts with auto-merge off, and Cameron or the cofounder who built Jane
+  merges them, not a session, whatever CLAUDE.md's "merge within about an hour" says.
+- Keep PRs small, one step each, and follow CLAUDE.md's habits: claim the task under its step
+  number (for example `node scripts/claim.mjs take step-298 lane:<name>`), write tests for every
+  rule and route, name the command that proves it and show its output, run
+  `npm run e2e:touched` before pushing a page change, and rebase just before pushing.
+- No scratch, backup or notes files in the repo: add only the files the PR needs.
+- No AI co-author trailers in commits. The PR-body line CLAUDE.md requires is the only
+  attribution.
+- Stop and ask Cameron before changing what the terms or privacy pages mean, anything a lawyer
+  should see, a migration that drops data, or a gate that can't be passed honestly.
+
+Until step 304, CLAUDE.md's "No money movement, no investing, no investment advice in this MVP"
+and `REAL_MONEY_MOVEMENT = false` stand as they are.
+
+| Step | Letter | What | When |
+| --- | --- | --- | --- |
+| 298 | A | The Jane Cash waitlist | Now |
+| 299 | B | The Gate 1 scoreboard | Now, after step 298 (it counts the waitlist) |
+| 300 | C | Cash autopilot in practice mode | Now |
+| 301 | D | Agent actions on real accounts, opt-in and off | Now; counsel reads it before it is switched on |
+| 302 | E | The partner adapter | Waits for Gate 1, the partner pick and counsel |
+| 303 | F | Jane Cash accounts at the partner, in sandbox | Waits for Gate 1, the partner pick and counsel |
+| 304 | G | Cash autopilot, live | Waits for Gate 1, the partner pick and counsel's sign-off |
+| 305 | H | Debt payments through Method's test environment | Waits for Gate 1, the partner pick and counsel |
+| 306 | I | Investing: the Stage B swap | Waits for Gate 1, the partner pick and counsel |
+| 307 | J | A Jane MCP server for other assistants | Waits for Gate 1, the partner pick and counsel |
+
+### Users first: until Gate 1 (founders, 2026-12-17)
+
+Until Gate 1, new work is limited to steps 298–301 (A–D): the deferred rounds and Phase AT stay
+paused even once the depth bars hold. Fixes to what is already built aren't new work; whether
+feature PRs opened before this phase (the case engine, case decisions, bill check, practice case,
+permission letter and join series) still go ahead is the founders' call. The four "Depth first"
+bars below still apply to the chat: a step that changes the chat keeps them, and its answers are
+scored with step 87's answer checks (`npm run checks:answers`).
+
+### Step 298: The Jane Cash waitlist (A)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Find out who wants Jane Cash before it
+> exists.
+>
+> Build:
+> 1. A "Join the Jane Cash waitlist" choice wherever an idle-cash finding shows: its card
+>    (`/report/[findingId]`, whether it shows the best option or the plain buttons), its plan
+>    item and the chat. In the chat that means the finding's message (`findingCandidate`) and
+>    the idle-cash suggestion's card (`cardOf`), because the chat hides the finding while that
+>    suggestion is offered. In the dock a card's extra buttons are `choices`, and a choice
+>    answers the card (a suggestion's is sent as `suggestion.yes`), so the join is a tap of its
+>    own that leaves the card where it is: a new field in `src/lib/floating-cards.ts`, shown by
+>    `src/components/floating-cards.tsx` and filled by `cardOf` and `popupCard`. One tap joins;
+>    joining again changes nothing.
+> 2. Words that say Jane Cash isn't available yet and promise no rate, date or outcome, for
+>    example "Jane Cash isn't available yet. Joining is free and doesn't move any money." In the
+>    chat, Claude is told no more than that and the rules' backup answer to "what is Jane Cash?"
+>    says the same. Code checks Claude's answers too: a sentence naming Jane Cash with a rate,
+>    %, APY, dollar figure or date fails the answer, as a wrong figure does. The guardrails pass
+>    "Jane Cash will pay 4.00% APY", and the figure ledger passes it once the rate is on file and
+>    said with its date ("as of Oct 1, 2026").
+> 3. A user-owned table of its own, one row per person holding who joined and when, and nothing
+>    else, with its own audit event and analytics event (for example `jane_cash_waitlist` and
+>    `jane_cash_waitlist_joined`). Not the `waitlist` table or the `waitlist_joined` event: those
+>    are the beta sign-up list on `/signup`, kept by email.
+> 4. Download my data includes the row; Delete all my data and trial deletion remove it.
+>
+> Rules it keeps:
+> - Never an amount: no cents, rate or balance in the table, the audit metadata or the analytics
+>   properties. The join doesn't go through `recordDecision`, which saves the card with its
+>   amounts and tracks `annual_savings_cents`. It is its own small write, like the membership
+>   Reserve (`reserveMembership`), and it doesn't answer the card.
+> - The words pass `checkGuardrails` and a test of their own, because the guardrails let "Jane
+>   Cash will pay 4.00% APY" through and block "promises no rate" (say "can't promise"). The
+>   waitlist's own words (its button, its note and the chat's rule answer) have no rate, %,
+>   APY, dollar figure, "earn", "interest", "bank", "insured", "FDIC", "savings account" or
+>   "move your cash". The idle-cash card's own words beside the choice stay as they are.
+> - Real accounts stay read-only: the choice sits beside "Show me how", never in its place, with
+>   no "our team" and no Yes or No on a read-only plan item (`e2e/decisions.spec.ts`).
+> - Nobody on the list is emailed about it in this step. If the privacy page needs a line about
+>   the new list, ask Cameron first (counsel's question 9 in `docs/legal/README.md` asks what
+>   notice a waitlist needs).
+> - CLAUDE.md's data rules: `user_id`, `scopedFor` or `personTransaction`, a cascade from
+>   `users`, a `LINEAGE` entry ("entered"), RLS, a `TEAM_ACCESS_RULES` decision for the audit
+>   event, and analytics only through `track()`, which skips trial people. The event stays out
+>   of PostHog unless the founders add it to `POSTHOG_EVENTS`. The chat's button goes through
+>   the chat's own actions (`ACTION_IDS` and its handler).
+>
+> Acceptance criteria:
+> - Two taps at once make one row; the row holds only who and when; the audit row and the
+>   analytics event carry no amount; a trial person gets no analytics row (tests)
+> - Joining from the chat leaves the card where it was, unanswered: no decision and no answer in
+>   `suggestion_outcomes` (tests)
+> - The words pass the guardrails and the wording test, the chat answers "what is Jane Cash?"
+>   with no rate or date, and an answer that gives Jane Cash a rate or date fails the check
+>   (tests, `npm run checks:answers`)
+> - Download my data includes the row (a test names the table, since nothing else forces it), and
+>   Delete all my data leaves none (`TEST_DATABASE_URL=… npm test`, the integration files shown
+>   as run, not skipped)
+> - A real account's idle-cash card and plan item show the choice, keep "Show me how" and say
+>   nothing of "our team"; `npm run e2e:touched` passes with a spec that opens an idle-cash card
+>   (none does today)
+> - `npm run lint`, `npm run typecheck`, `npm run check:rules`, `npm run check:migrations`,
+>   `npm run test:access` and `npm run check:e2e-wording` pass
+
+### Step 299: The Gate 1 scoreboard (B)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Gate 1's five numbers, live, against
+> their targets.
+>
+> Build:
+> 1. A Gate 1 block on `/admin/metrics`: each number with its count (n of N), its target and
+>    whether it is met. The targets, the 14 days, days 23–30 and the day counting starts live in
+>    one config file (for example `src/config/gate-one.ts`), not in `src/config/retention.ts`,
+>    which is about deleting data. The founders set that day; until they do, it counts all time,
+>    as the Closed beta block does.
+> 2. A readable definition (a pure function over rows) and an SQL aggregate, with a test that
+>    they agree on one database snapshot, as `computeMetrics` and `computeMetricsSql` do. The
+>    test passes the same left-out people to both sides; today's agreement test passes none.
+> 3. Real people only: no trial people, no team (admins, `ADMIN_EMAILS`, `FOUNDER_EMAILS`) and
+>    nobody whose only links are to the demo bank. The Closed beta block (`betaPeople`,
+>    `notBetaPeople`) judges that from today's accounts, which a disconnect deletes, so Gate 1
+>    judges it from the link events instead.
+>
+> The five numbers:
+> - **Linked users:** real people who linked a real bank through Plaid or uploaded a statement
+>   (as Success metrics' link rate counts; the Closed beta block's "linked" is Plaid only), dated
+>   by their first `link_succeeded` (not the demo bank's) or statement `upload_succeeded` (not a
+>   positions upload, whose `format` starts `positions_`). They stay counted after a disconnect,
+>   which deletes their accounts (today's metrics drop them, and a bank unused for 60 days,
+>   `INACTIVE_ITEM_DAYS`, is disconnected). The Plaid and upload counts show beside the total,
+>   because Plaid's Trial plan stops at 10 linked banks ever (`PLAID_TRIAL_ITEM_LIMIT`).
+> - **Approved a move:** of linked users at least 14 days past their first link, those who within
+>   those 14 days said yes or "I'll do it myself" to a card, or acted on a suggestion, and didn't
+>   undo it (the Closed beta block's "acted", in a window). Answers a standing rule or autopilot
+>   gave don't count, and joining the waitlist isn't a move. A disconnect (the 60-day inactive
+>   cleanup too) deletes the decisions and suggestion outcomes that block reads (`removeOrphans`),
+>   so count from the audit log, which it leaves: `decision_made` rows (`choice` not `no`,
+>   `source` not `rule` or `auto`) less those a `decision_undone` row names, and the person's
+>   `saving_state_changed` rows to `said_yes` or `done` (a yes or Mark done on a suggestion).
+> - **Active at day 30:** of linked users at least 30 days past their first link, those who opened
+>   the app (an `activity_events` page view or an event in `ACTIVITY_EVENTS`) or clicked through
+>   a digest (`digests.opened_at`, which the repo counts as opening it) in days 23–30, as Success
+>   metrics' 30-day retention says. Rows the system writes (`digest_sent`, `daily_report_sent`,
+>   `alert_emailed`) and the email-open pixel (`digest_opened`) don't count. The page's 30-day
+>   retention row counts every analytics event today, those included; the plan says whether it
+>   moves to this definition.
+> - **Jane Cash waitlist:** of linked users, those who joined (step 298).
+> - **Founding members:** of linked users, those with a paid membership (`membership_intents`
+>   kind `paid`; a Reserve doesn't count). The in-app offer was removed in lean cut 7 (#2474),
+>   so this stays at zero until the founders bring an offer back.
+>
+> Rules it keeps:
+> - Reads across people go through `systemDb("why")`. The page stays admin-only, audited
+>   (`admin_viewed_metrics`) and out of the browser's memory (`unstable_dynamicStaleTime = 0`).
+> - The config file stays a leaf (`npm run check:rules`), and the Closed beta rows keep their
+>   names (`e2e/upload.spec.ts` checks them).
+> - Tests seed people in a far-off year with bounded windows, as the metrics tests do, so other
+>   tests' rows don't count. New tests go in new files.
+>
+> Acceptance criteria:
+> - For seeded people the five numbers are what the definitions say, including people who
+>   disconnected, the team, trial people and demo-bank-only people (tests)
+> - The SQL and the readable definition agree on one snapshot with the same left-out people
+>   (`TEST_DATABASE_URL=… npm test`, the integration file shown as run)
+> - `npm run e2e:touched` passes for `/admin/metrics` (its admin, upload and accessibility
+>   specs), and `npm run lint`, `npm run typecheck`, `npm run check:rules` and
+>   `npm run check:e2e-wording` pass
+
+### Step 300: Cash autopilot in practice mode (C)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Show what a weekly cash sweep would do,
+> with simulated money only, and build the rules the live one will use.
+>
+> Build:
+> 1. A planner (pure, by rules, no Claude call) that works out from the person's real balances
+>    and bills what a weekly sweep would do: keep in checking the cushion safe to spend keeps
+>    after any move (`PAYCHECK_CUSHION_CENTS`), move the extra to a practice Jane Cash balance,
+>    and pull it back before a bill the forecast (`forecastAccounts`) says would take checking
+>    below the cushion. The week is the person's own (`todayOf`), and the weekly run rides the
+>    nightly controller's money step (`CONTROLLER_STEPS`) rather than a new cron.
+> 2. The rules the live version will use, in one config file (for example
+>    `src/config/cash-sweep.ts`): most per move, most per week, a yes needed above a limit, an
+>    undo window (a planned move can be undone until it runs, like `TRANSFER_DELAY_DAYS`), and
+>    hard limits checked in code before any move. One function every move passes refuses a move
+>    above a cap, one that leaves checking below the cushion, one to an account that isn't the
+>    person's own, and every move while the kill switch is on. The step's plan proposes the
+>    values, starting from step 141's goals caps and the one-day undo window, and says how the
+>    sweep follows the person's autopilot level (steps 57 and 141).
+> 3. A kill switch like the others: `KILL_CASH_SWEEP` in `SWITCHES`
+>    (`src/config/kill-switches.ts`), on only at exactly "1" or from the ops store, and listed in
+>    `docs/incident.md` and `.env.example`. It only reduces exposure, so it joins `REDUCES_ONLY`
+>    and the low secret may turn it on. It stops every sweep, practice now and live later.
+> 4. A money-rail interface (schedule, cancel and settled, shaped like step 144's
+>    `MoneyMovementPartner`) with one rail only, the practice rail. It writes practice moves to
+>    a table of their own: not `money_transfers`, whose rows show on the timeline and in the
+>    monthly report, change the cash figures and are settled by the nightly controller, and not
+>    under `src/lib/practice/`, which open PRs use.
+> 5. Any interest shown uses a savings rate from `switch_options`, as `usableOptions` reads that
+>    table (reviewed and at most 7 days old; for demo-bank people, the demo bank's sample rows),
+>    not the offers-catalog rates it adds (ids starting "offer:"), which nobody reviews. It shows
+>    with `apyHeadline` and `apyDisclosures`, labelled as an example and not a promise. With no
+>    fresh rate, no interest figure shows.
+> 6. In the chat, as for every step from 87 on: a weekly practice note with what the sweep would
+>    have done and the practice balance, Undo on each planned move and a way to turn it off. Typed
+>    text goes to Claude first, so Claude gets a tool for the sweep and `propose_action` for its
+>    buttons, which go through the chat's actions; rule answers to "what is this?" and "stop it"
+>    are the backup.
+>
+> Rules it keeps:
+> - Simulated money only. No real rail exists in this step and nothing reaches one: a dependency
+>   rule (like `paper-money-touches-nothing-real`, whose paths are gone) stops the sweep's code
+>   importing `src/lib/money-movement`, `src/lib/plaid`, `src/data-sources/plaid` or
+>   `src/lib/brokerage`, and a test shows every person, real or demo, gets only the practice
+>   rail. `REAL_MONEY_MOVEMENT` stays false. The paper account CLAUDE.md still describes was
+>   removed in lean cut 1 (#2458): build on what's on main.
+> - Every screen and message says it's practice and simulated, in its own words (the brokerage's
+>   `SimulatedBanner` speaks of orders). The practice balance is never called insured, and
+>   nothing says Jane holds money: a wording test of its own checks this, because the
+>   guardrails' deposit-insurance check passes "Your practice balance is insured" and "Jane
+>   holds your money".
+> - Real accounts get no advice. Before it shows on a real account, ask Cameron whether a
+>   practice sweep counts as advice: simulated cash moves (step 162's `moveCash`) run in demo
+>   advice mode only today, while idle-cash steps and savings comparisons already reach real
+>   accounts. In demo advice mode it carries the demo advice label.
+> - Thresholds and rates live in `src/config`, which stays a leaf. The new table keeps step 298's
+>   data rules (`user_id`, `scopedFor`, a cascade from `users`, RLS, export), with `LINEAGE`
+>   "record" (what the practice did or planned), not step 298's "entered". Every practice move
+>   and setting change is audited, and analytics carry no amounts.
+>
+> Acceptance criteria:
+> - For seeded people with known balances and bills, the planned sweep keeps the cushion and
+>   pulls back before each bill (tests on the planner)
+> - Each hard limit refuses a move before anything is written, the kill switch stops every
+>   sweep, and the weekly cap counts the person's own week (tests)
+> - `npm run check:rules` fails if the sweep's code imports a real money path, and a test shows
+>   no person can get a rail other than the practice rail
+> - An interest figure shows only with a fresh `switch_options` rate (never an "offer:" one), its
+>   disclosures and the example label, and the practice words pass the guardrails and their own
+>   wording test (tests)
+> - `TEST_DATABASE_URL=… npm test` (the integration files shown as run), `npm run lint`,
+>   `npm run typecheck`, `npm run check:migrations`, `npm run test:access` and
+>   `npm run checks:answers` pass, and `npm run e2e:touched` if a page changes
+
+### Step 301: Agent actions on real accounts, opt-in and off (D)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Let a person ask Jane to write to
+> companies about their real accounts, behind a switch that stays off.
+>
+> Build:
+> 1. A new switch that stays off: a code constant, like `CONCIERGE_ACTIONS` (turning it on is a
+>    code change, never an env var). `CONCIERGE_ACTIONS.realAccounts` stays false, and
+>    `conciergeMode` stays as it is: it also turns on standing rules, automatic refunds,
+>    insurance switching and the chat's wording, so the opt-in is a narrow check of its own.
+> 2. A per-person beta opt-in, offered only while the switch is on and `mailMode` isn't "off"
+>    (in production, all three mail settings set): a consent screen naming what Jane will send
+>    and to whom. That is the company's support address from the merchant directory (added by
+>    the team, never guessed); the account holder's name and email, the request and the charges;
+>    and up to two answers from the person's records, which can include the card's last four
+>    digits. It goes from `EMAIL_FROM`, with replies to an address at `AGENT_INBOUND_DOMAIN`. The
+>    record keeps who, when and the words' version, and withdrawing stops anything not yet sent.
+> 3. For an opted-in person, the cards of the email action types (`/report/[findingId]`, the
+>    plan item, and the chat's message through the chat's actions, which pick self-serve cards
+>    by `conciergeMode`) get a button of their own beside "Show me how", for example "Ask Jane
+>    to email them", that starts the email agent for that one action, as a yes does for the
+>    demo bank. The chat's Yes on a real account still means the steps, and `recordDecision`
+>    turns a yes into "diy" as before except from that button. The chat also answers "what will
+>    Jane send?" and how to withdraw. Email actions only: refunds, price increases, bank fees and
+>    cancellations (`AGENT_ACTION_TYPES` without `AGENT_CALL_TYPES`). Calls, switching to a new
+>    provider (step 77) and anything a standing rule or autopilot would start stay out.
+> 4. The Terms and Privacy drafts updated to match, marked for counsel (the draft banner stays
+>    until `LEGAL_REVIEWED`), with `docs/legal/README.md`'s claim table and claim 4 under "Claims a
+>    lawyer must check" to match; its open questions for the lawyer stay as they are.
+>
+> Rules it keeps:
+> - Ask Cameron before this PR goes for review; counsel reads it before the switch is turned
+>   on. Whether the new Terms words show only while the switch is on, and whether
+>   `TERMS_VERSION` changes (so everyone accepts again), is Cameron's call.
+> - The Terms' "For your real accounts, Jane and our team don't contact companies for you" and
+>   the Privacy page's "Jane doesn't contact companies for you" stay, and stay true for everyone
+>   who hasn't opted in (`src/app/legal-pages.test.tsx` and `e2e/legal.spec.ts` check the Terms
+>   sentence). The opted-in words go beside them.
+> - Production keeps handing actions to the team (`/admin/queue`) until `AGENT_INBOUND_DOMAIN`
+>   is set: `mailMode` sends only with `RESEND_API_KEY`, `EMAIL_FROM` and `AGENT_INBOUND_DOMAIN`
+>   all set, so if those settings go missing later, an opted-in person's yes goes to the queue.
+>   The switch and the opt-in are checked again where the email is sent, so a preview or a dev
+>   machine with those keys can't write for someone who isn't opted in.
+> - Phase M's ground rules hold (nothing without a yes, no passwords, every message through the
+>   guardrails and on the action's timeline, every agent step in `audit_log`), and in this beta
+>   the yes is the person's own, on each action. Company replies are untrusted text
+>   (`UNTRUSTED_TEXT_RULE`). Trial people never contact a company.
+> - The consent screen and its actions are declared `signed-in` in `src/config/access-map.ts`,
+>   opening the screen sets nothing off from its render, and giving or withdrawing consent is
+>   audited.
+> - If `join_consents` (open PRs #2528 and #2529) is on main by then, keep the opt-in there as a
+>   `kind` of its own, with its own words and version: the sign-up's required box giving
+>   permission to contact companies, which also covers letters and calls, isn't this opt-in.
+>   Don't rely on the `SIGNWELL_*`, `RETELL_*` or `VOICE_PROVIDER` entries in `.env.example`:
+>   their code is gone.
+>
+> Acceptance criteria:
+> - As shipped, with the switch off, cards and actions don't change: a real account's card shows
+>   "Show me how", nothing is queued, there's no "our team" (`e2e/decisions.spec.ts`), and the
+>   legal tests pass unchanged
+> - With the switch on and the three mail settings stubbed in tests: a person who hasn't opted
+>   in gets nothing new; an opted-in person's tap on the new button, on the card or in the chat,
+>   starts one email action, written only to the address the team added, and `recordDecision`
+>   still turns everyone else's yes into "diy"; withdrawing stops what isn't sent. With
+>   `NODE_ENV=production` and no mail settings, the opt-in isn't offered and an earlier opt-in's
+>   yes is handed to the team (outside production `mailMode` writes to the simulated company)
+>   (tests)
+> - The consent screen's words name what is sent and to whom, and the record holds who, when and
+>   the version, and is audited (tests)
+> - `TEST_DATABASE_URL=… npm test`, with `src/lib/agent/agent.integration.test.ts`,
+>   `src/lib/concierge-mode.integration.test.ts`, `src/lib/statement-trial.integration.test.ts`
+>   and `src/lib/agent/concierge-safety.integration.test.ts` shown as run; `npm run test:access`,
+>   `npm run check:e2e-wording`, `npm run e2e:touched` (it runs `e2e/legal.spec.ts`, which
+>   isn't @critical), `npm run check:migrations`, `npm run lint` and `npm run typecheck` pass
+
+### Step 302: The partner adapter (E)
+
+**Waits for Gate 1, the partner pick and counsel. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. One adapter for the partner the
+> founders pick, Atomic or Alpaca.
+>
+> Build:
+> 1. First rewrite `docs/stage-b.md` for what's on main: it is written around Stage A's practice
+>    portfolio (`PaperBroker`, `practiceBroker()`, `planTrades`, the practice-scan and
+>    market-history crons), which lean cuts 3, 4 and 5 removed (#2461, #2469). The seams on main
+>    are `BrokeragePartner` (`src/lib/brokerage/partner.ts`, only `simulatedBrokerage` behind it)
+>    for investing and, for cash, step 300's money rail and step 144's `MoneyMovementPartner`
+>    (`src/lib/money-movement/partner.ts`, only the stand-in behind it, under paycheck splits,
+>    bill pay, steady pay and `moveCash`). The step's plan says whether the partner goes behind
+>    that one too.
+> 2. An adapter for the chosen partner behind the seams the plan picks, as the rewritten
+>    `docs/stage-b.md` lays out, sandbox only, behind a switch that defaults to off. Lean cut 8
+>    (#2473) removed earlier sandbox adapters; restore from its parent only what this partner
+>    needs.
+> 3. Contract tests on recorded sandbox responses, run in CI without the network.
+>
+> Rules it keeps:
+> - Sandbox keys only. Alpaca's Broker API sandbox keys (`ALPACA_BROKER_KEY_ID`,
+>   `ALPACA_BROKER_SECRET_KEY`) are in `.env.example` and this step may use them; the
+>   `ALPACA_API_*` keys are for market data. Atomic has none there, so picking Atomic means the
+>   founders add it as a vendor first.
+> - Recordings hold no keys or personal data, tokens are stored encrypted like Plaid's, and
+>   partner text that reaches a prompt carries `UNTRUSTED_TEXT_RULE`.
+> - Check the partner's current docs for every field name; don't guess.
+>
+> Acceptance criteria:
+> - The contract tests pass on the recordings, with the switch off every person still gets the
+>   simulated seams (tests), and `docs/stage-b.md` matches the code
+
+### Step 303: Jane Cash accounts at the partner, in sandbox (F)
+
+**Waits for Gate 1, the partner pick and counsel. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Jane Cash accounts, end to end, in the
+> partner's sandbox.
+>
+> Build:
+> 1. A Jane Cash account opens in the partner's own flow: the partner checks identity and holds
+>    the money, and Jane keeps only the partner's references.
+> 2. Funding goes through the partner's ACH rails.
+> 3. Step 300's rules point at a partner rail behind a switch that defaults to off; the practice
+>    rail stays the default.
+>
+> Rules it keeps:
+> - Sandbox only: nothing real opens or moves until step 304.
+> - Step 300's caps, undo window, hard limits and kill switch apply to the partner rail
+>   unchanged, and their tests run against both rails.
+> - Words about the account (insurance, rates) come from the partner's own disclosures and pass
+>   the guardrails; Jane never calls itself a bank.
+>
+> Acceptance criteria:
+> - In the sandbox an account opens, is funded and is swept within the limits, and each hard
+>   limit refuses before any call to the partner (tests on recorded responses)
+
+### Step 304: Cash autopilot, live (G)
+
+**Waits for Gate 1, the partner pick and counsel's sign-off. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Real sweeps, for people who turn them
+> on.
+>
+> Build:
+> 1. The partner rail goes live for people who opt in, under step 300's rules.
+> 2. In this PR, with both founders' sign-off: CLAUDE.md's money rule changes, and so do
+>    `REAL_MONEY_MOVEMENT` and the Terms and Privacy (with a new `TERMS_VERSION`). As the code
+>    stands, `moneyPartnerFor` gives nobody a partner once `REAL_MONEY_MOVEMENT` is true, which
+>    also ends the demo bank's stand-in, so the PR says what the demo bank does then. The spec's
+>    one-tap rule for money ("How every step from 87 on is built", and Phase P's "every payment
+>    needs an explicit yes") changes with them: a sweep within step 300's rules needs a yes only
+>    above its limit, as the founders decided for the live version.
+>
+> Rules it keeps:
+> - Only with counsel's sign-off and both founders', recorded in the PR.
+> - Step 300's caps, undo window, hard limits and kill switch hold, and every move is in
+>   `audit_log` and on the person's timeline.
+>
+> Acceptance criteria:
+> - The sign-offs are in the PR, step 300's rule tests pass against the live rail's sandbox, and
+>   the kill switch stops every sweep before its next move (tests)
+
+### Step 305: Debt payments through Method's test environment (H)
+
+**Waits for Gate 1, the partner pick and counsel. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Card and loan payments through Method,
+> a yes per payment first.
+>
+> Build:
+> 1. Payments through Method with the `METHOD_*` keys already in `.env.example`. Its comment
+>    says they are for Method's Development environment, because the one Method calls "Sandbox"
+>    carries live data; check Method's current docs. Lean cut 8 (#2473) removed the earlier
+>    Method code, a read-only connector for loans and cards that never made a payment; restore
+>    from its parent only what payments can reuse (the client, the environment pick and the
+>    webhook check).
+> 2. A yes on each payment first; rules (like step 300's) only once that works.
+>
+> Rules it keeps:
+> - Each payment needs the person's own yes (Phase P) until item 2's rules land; then a yes is
+>   needed above their limit, as the founders decided ("a yes per payment first, then rules").
+>   Either way the caps, hard limits checked before any call, the kill switch, and undo where
+>   the rail allows it hold.
+> - The test environment only, until counsel and both founders sign off as in step 304.
+>
+> Acceptance criteria:
+> - Without a yes, or outside the person's rules once item 2 lands, nothing reaches Method, and
+>   each hard limit refuses before any call (tests on recorded responses)
+
+### Step 306: Investing: the Stage B swap (I)
+
+**Waits for Gate 1, the partner pick and counsel. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Investing through the partner, as
+> `docs/stage-b.md` (rewritten in step 302) lays out.
+>
+> Build:
+> 1. `brokeragePartner()` returns step 302's adapter for people the partner has opened, behind a
+>    switch that defaults to off; everyone else keeps `simulatedBrokerage`.
+>
+> Rules it keeps:
+> - Recommendations come from the partner's adviser, never from Jane (Phase P).
+>   `REAL_ACCOUNT_ADVICE` stays false until a licensed partner is connected and counsel signs
+>   off, and changing it is the founders' own code change (`src/config/advice.ts` is protected).
+> - No real order until counsel and both founders sign off as in step 304. The simulated
+>   brokerage's refusals (`refuseCrypto`) carry over and run before any call to the partner.
+>
+> Acceptance criteria:
+> - In the sandbox, orders go through the partner and every refusal happens before any call
+>   (tests on recorded responses); with the switch off nothing changes (tests)
+
+### Step 307: A Jane MCP server for other assistants (J)
+
+**Waits for Gate 1, the partner pick and counsel. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. A person's other AI can use Jane, on the
+> person's terms.
+>
+> Build:
+> 1. An MCP server another assistant connects to for one person, with a grant the person
+>    creates and can revoke in Jane.
+> 2. Reads and proposals first: balances, findings and the plan, and proposals the person
+>    approves in Jane.
+> 3. Actions only inside the person's own rules (their autopilot level and caps), each logged
+>    and undoable.
+>
+> Rules it keeps:
+> - A new kind of access, declared in `src/config/access-map.ts` (today: public, signed-in,
+>   admin, cron and webhook; CLAUDE.md's list changes in the same PR) and attacked by the access
+>   proof for refusing a missing, revoked or other person's grant (a `public` route is checked
+>   only for leaks). The grant works like the calendar feed's token (the token is the
+>   credential), stored hashed, for one person, and revocable.
+> - Everything another assistant sends is untrusted text (`UNTRUSTED_TEXT_RULE`), and what code
+>   allows never depends on any model having listened.
+> - It acts only where an undo exists and never beyond what step 304 allows; every call is in
+>   `audit_log`, and any Claude call is metered.
+>
+> Acceptance criteria:
+> - The access proof covers the new endpoint, a revoked grant reads nothing, and an action
+>   outside the person's rules is refused before anything happens (tests)
+
 ## Depth first: the bar before new features (founder, 2026-10-21)
 
 Jane already has the breadth. Until the chat and suggestions are right, every lane works on
 depth, and the deferred rounds below (and Phase AT) stay paused. They resume only when all
-of these have held for three days in a row:
+of these have held for three days in a row, and not before Gate 1 (Phase AX, "Users first"):
 
 1. The nightly graded run (step 195): at least 95% understood, 100% right figures, at least
    90% of follow-ups and two-part questions answered.
