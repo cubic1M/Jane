@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The static gates on one pull request: baselines, protected files, weakened tests. It reads the
-// PR's files as text with git and never runs them, so it is safe under pull_request_target.
+// The static gates on one pull request: baselines, protected files, the real-money switches,
+// weakened tests. It reads the PR's files as text with git and never runs them, so it is safe under
+// pull_request_target.
 //
 //   node cli.mjs --pr 123 --base <sha> --head <sha> [--comment]
 //   node cli.mjs --pr-json pr.json --base <sha> --head <sha>     (no GitHub: for a local run)
@@ -18,6 +19,7 @@ import {
   isProtectedPath,
   isTestPath,
   isWatchedPath,
+  moneySwitchFlags,
   parseNameStatus,
   scriptsChanged,
   testFilesGone,
@@ -131,6 +133,10 @@ function protectedProblems(base, head, changes) {
   return problems;
 }
 
+// The real-money switches (spec step 308), from the PR's files as text.
+const moneySwitchProblems = (base, head, changes) =>
+  moneySwitchFlags(changes, (side, file) => blob(side === "base" ? base : head, file));
+
 function weakened(base, head, changes) {
   const fileDiffs = changes
     .filter((c) => isTestPath(c.file) && c.status !== "D" && c.status !== "A")
@@ -143,7 +149,7 @@ function weakened(base, head, changes) {
 }
 
 // One comment per PR, kept up to date, so a founder can find these PRs by searching for its words.
-function postComment(flags, watched) {
+function postComment(flags, watched, money) {
   const repo = process.env.GITHUB_REPOSITORY;
   const existing = JSON.parse(
     gh("api", "--paginate", "--slurp", `repos/${repo}/issues/${args.pr}/comments`),
@@ -151,13 +157,14 @@ function postComment(flags, watched) {
     .flat()
     // Only the bot's own: anyone can post a comment that starts with the mark.
     .find((c) => c.user?.login === BOT && (c.body ?? "").startsWith(COMMENT_MARK));
-  if (!flags.length && !watched.length && !existing) return;
+  if (!flags.length && !watched.length && !money.length && !existing) return;
   const fenced = (lines) => `\`\`\`\n${lines.join("\n").replace(/```/g, "'''")}\n\`\`\``;
   const lines = flags.map((f) => {
     const change = f.now && f.was ? `${f.was}\n  now: ${f.now}` : f.was || f.now;
     return `${f.kind}: ${f.file}${change ? `\n  ${change}` : ""}`;
   });
   const sections = [
+    money.length ? `**Real-money switches changed.**\n\n${fenced(money)}` : "",
     flags.length ? `**Test lines weakened.**\n\n${fenced(lines)}` : "",
     watched.length ? `**Sensitive files changed.**\n\n${fenced(watched)}` : "",
   ].filter(Boolean);
@@ -177,6 +184,7 @@ function main() {
   const changes = changedFiles(base, head);
   const drops = baselineProblems(base, head);
   const protectedFiles = protectedProblems(base, head, changes);
+  const money = moneySwitchProblems(base, head, changes).map(oneLine);
   const watched = changes.filter((c) => isWatchedPath(c.file)).map((c) => oneLine(c.file));
   const flags = weakened(base, head, changes).map((f) => ({
     file: oneLine(f.file),
@@ -197,6 +205,7 @@ function main() {
   };
   flagged("Accuracy baselines dropped", drops);
   flagged("Protected files changed", protectedFiles.map(oneLine));
+  flagged("Real-money switches changed", money);
   lines.push(`- Fix PR: ${fix.isFix ? "yes" : "no"} (${fix.why})`);
   lines.push(`- Tests weakened (a flag, not a block): ${flags.length}`);
   for (const f of flags) {
@@ -214,7 +223,7 @@ function main() {
   if (args.comment) {
     // A comment that can't be posted (a fork's read-only token) never decides the gate.
     try {
-      postComment(flags, watched);
+      postComment(flags, watched, money);
     } catch (e) {
       console.log(`couldn't update the comment: ${e.message}`);
     }
