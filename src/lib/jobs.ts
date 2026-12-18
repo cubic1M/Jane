@@ -18,6 +18,7 @@ import { simulatedCallResult } from "@/lib/voice/calls";
 import { explainFindings } from "@/lib/explanations";
 import { deliverChatNotifications } from "@/lib/jane-agent/notify";
 import { retryControllerStep, runController } from "@/lib/controller";
+import { executeAction } from "@/lib/connectors/pipeline";
 import type { OnlyPeople } from "@/lib/only-people";
 import { systemDb } from "@/lib/system-db";
 
@@ -40,7 +41,10 @@ export type JobKind =
   | "controller_run"
   | "controller_step"
   // An upload's work after its rows are saved (src/lib/import/background.ts).
-  | "import_finish";
+  | "import_finish"
+  // A move on the account the person said yes to, once its hold is over (the permission core,
+  // src/lib/connectors/pipeline.ts). Not connector_execute, which stays retired below.
+  | "account_move";
 export type JobPayload = { userId: string; actionId?: string; step?: string; importRunId?: string };
 // Tests pass only the handlers they need; a job with no handler fails like any error.
 export type Handlers = Partial<Record<JobKind, (payload: JobPayload) => Promise<unknown>>>;
@@ -62,6 +66,7 @@ const HANDLERS: Required<Handlers> = {
   chat_notify: ({ userId }) => deliverChatNotifications(userId),
   controller_run: ({ userId }) => runController(userId),
   controller_step: ({ userId, step }) => retryControllerStep(userId, step ?? ""),
+  account_move: (payload) => executeAction(payload.userId, actionIdOf(payload)),
   import_finish: async (payload) => {
     if (!payload.importRunId) throw new Error("This job needs an importRunId");
     const finished = await finishImport(payload.userId, payload.importRunId);

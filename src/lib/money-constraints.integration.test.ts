@@ -73,6 +73,25 @@ const CASES: Case[] = [
   not("medical_bills", "ck_medical_bills_amount_not_negative", "amount_cents", 0, -1),
   not("tax_payments", "ck_tax_payments_cents_positive", "cents", 1, 0),
   not("tax_corrections", "ck_tax_corrections_cents_not_negative", "cents", 0, -1),
+  // The consent record (20270611000000_connector_grants): a new kind keeps its words, an agreement
+  // where and which revision, a grant its AI and end, and no limit is negative.
+  not("connector_consents", "ck_connector_consents_words_kept", "shown_text", "words", null, {
+    kind: "opt_in",
+    text_version: "v1",
+  }),
+  not("connector_consents", "ck_connector_consents_agreement_signed", "ip", "203.0.113.7", null, {
+    kind: "agreement",
+    shown_text: "words",
+    text_version: "v1",
+    agreement_revision: "r1",
+  }),
+  not("connector_consents", "ck_connector_consents_grant_named", "grantee", "claude.ai", null, {
+    kind: "grant",
+    shown_text: "words",
+    text_version: "v1",
+    expires_at: "2027-01-01",
+  }),
+  not("connector_consents", "ck_connector_consents_limits_not_negative", "max_day_cents", 0, -1),
 ];
 
 type Column = { name: string; type: string; udt: string; enumLabel: string | null };

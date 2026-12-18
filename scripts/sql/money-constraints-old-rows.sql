@@ -37,6 +37,10 @@ SELECT 'ck_budgets_amount_positive' AS rule, count(*) AS old_rows FROM "budgets"
   UNION ALL SELECT 'ck_hsa_receipts_amount_positive' AS rule, count(*) AS old_rows FROM "hsa_receipts" WHERE NOT (amount_cents > 0)
   UNION ALL SELECT 'ck_medical_bills_amount_not_negative' AS rule, count(*) AS old_rows FROM "medical_bills" WHERE NOT (amount_cents >= 0)
   UNION ALL SELECT 'ck_tax_payments_cents_positive' AS rule, count(*) AS old_rows FROM "tax_payments" WHERE NOT (cents > 0)
+  UNION ALL SELECT 'ck_connector_consents_words_kept' AS rule, count(*) AS old_rows FROM "connector_consents" WHERE NOT (kind = 'connector' OR (shown_text IS NOT NULL AND text_version IS NOT NULL))
+  UNION ALL SELECT 'ck_connector_consents_agreement_signed' AS rule, count(*) AS old_rows FROM "connector_consents" WHERE NOT (kind <> 'agreement' OR (ip IS NOT NULL AND agreement_revision IS NOT NULL))
+  UNION ALL SELECT 'ck_connector_consents_grant_named' AS rule, count(*) AS old_rows FROM "connector_consents" WHERE NOT (kind <> 'grant' OR (grantee IS NOT NULL AND expires_at IS NOT NULL))
+  UNION ALL SELECT 'ck_connector_consents_limits_not_negative' AS rule, count(*) AS old_rows FROM "connector_consents" WHERE NOT (COALESCE(max_move_cents, 0) >= 0 AND COALESCE(max_day_cents, 0) >= 0 AND COALESCE(max_moves_per_day, 0) >= 0)
 ) AS counts
 WHERE old_rows > 0
 ORDER BY rule;

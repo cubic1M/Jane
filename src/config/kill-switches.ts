@@ -15,6 +15,9 @@ const SWITCHES = {
   uploads: "KILL_UPLOADS",
   // No email leaves, sign-in links included (Google sign-in still works).
   email: "KILL_EMAIL",
+  // No adapter plans or acts (src/lib/connectors/), sandbox and twins included. Cancelling a move
+  // and revoking still work.
+  connectors: "KILL_CONNECTORS",
 } as const;
 
 export type KillSwitch = keyof typeof SWITCHES;
@@ -37,6 +40,19 @@ export function killed(name: KillSwitch): boolean {
 export const isKillSwitch = (name: unknown): name is KillSwitch =>
   typeof name === "string" && Object.hasOwn(SWITCHES, name);
 
+// Adapters stopped one by one, by id, comma-separated: CONNECTORS_KILLED=alpaca_sandbox,practice.
+// Like the switches above it only stops things: whatever else says, a listed adapter does nothing.
+export function adaptersKilled(
+  env: Record<string, string | undefined> = process.env,
+): ReadonlySet<string> {
+  return new Set(
+    (env.CONNECTORS_KILLED ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  );
+}
+
 const OPS_PATH_PREFIX = "/api/ops/";
 
 // Whether the emergency stop applies to this path. A stop set in the store spares the ops routes,
@@ -49,7 +65,7 @@ export function siteStoppedFor(pathname: string): boolean {
 // Who may change what. A secret that can only reduce exposure can't stop webhooks or sign-in links,
 // and only a founder's can turn anything back on.
 export type SwitchTier = "reduce" | "high_bar" | "founder";
-const REDUCES_ONLY: readonly KillSwitch[] = ["banks", "uploads", "claude"];
+const REDUCES_ONLY: readonly KillSwitch[] = ["banks", "uploads", "claude", "connectors"];
 
 export function mayChange(tier: SwitchTier, name: KillSwitch, on: boolean): boolean {
   if (tier === "founder") return true;
