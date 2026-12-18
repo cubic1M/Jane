@@ -4511,7 +4511,7 @@ a CI gate in `docs/gates.md`, the findings gates in `src/traps` or "gate B" in
 | 3 | Active in days 23–30 | Linked users who open the app or click through a digest in days 23–30 after linking | 30% or more |
 | 4 | Jane Cash waitlist | Linked users who join it (step 298) | 20% or more |
 | 5 | Founding members | Linked users who pay the $49 founding-member offer (step 10) | 5% or more |
-| 6 | Their own AI | Linked users who say they'd let their own AI act on a Jane account (step 298's question; a soft signal) | 25% or more |
+| 6 | Their own AI | Linked users who say they'd let their own AI act on a Jane account, asked by the founders in conversation (a soft signal; step 299) | 25% or more |
 
 **Gate 1 passes when #2 is met and at least three of the other five are.** If #2 misses, the
 product is fixed before a partner is signed, whatever the other numbers say (founders,
@@ -4560,11 +4560,11 @@ wait for Gate 1, a signed partner, counsel and both founders.
 | Step | Letter | What | When |
 | --- | --- | --- | --- |
 | 308 | A | Lock the money switches | Now |
-| 298 | B | The Jane Cash waitlist, and the one AI question | Now |
+| 298 | B | The Jane Cash waitlist | Now |
 | 309 | C | The permission core | Now |
 | 302 | D | Alpaca in sandbox: the adapter, test accounts, ACH funding and the cash sweep | Now, after step 309 |
 | 307 | E | Any AI on the account: its own grant, an activity log and a read-and-propose MCP server | Now, after step 309 (balances from step 302 once it lands) |
-| 299 | F | The Gate 1 scoreboard | Now, after step 298 (it counts the waitlist and the AI question) |
+| 299 | F | The Gate 1 scoreboard | Now, after step 298 (it counts the waitlist) |
 | 301 | G | Agent actions on real accounts, opt-in and off | Now; Cameron and counsel read the words before it is switched on |
 | 300 | H | Cash autopilot in practice mode | After steps A–G, before Gate 1 |
 | 303 | I | The sweep on Alpaca's sandbox rail | After Gate 1, and after steps 300 and 302 |
@@ -4843,20 +4843,24 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 > - `npx vitest run src/gates`, `npm run lint`, `npm run typecheck` and `npm run check:rules`
 >   pass (knip: the new switch file is imported by app code)
 
-### Step 298: The Jane Cash waitlist, and the one AI question (B)
+### Step 298: The Jane Cash waitlist (B)
 
 > Read CLAUDE.md and this phase's intro and hard lines. Find out who wants Jane Cash before it
-> exists, and ask the one question Gate 1's #6 needs, outside the chat.
+> exists, outside the chat. Gate 1's #6 isn't asked here: the founders ask it in conversation
+> (step 299).
 >
 > Build:
 > 1. A "Join the Jane Cash waitlist" choice outside the chat, offered to every linked person
 >    (founders, 2026-12-18): wherever an idle-cash finding shows (its card,
 >    `/report/[findingId]`, whether it shows the best option or the plain buttons, and its plan
->    item), and in item 4's small box on `/report` for every real linked person who hasn't
+>    item), and in a small box on `/report`, where every new link lands after the first scan
+>    (like the trial feedback box, `TryFeedbackBox`), for every real linked person who hasn't
 >    joined. One tap joins; joining again changes nothing. No chat parts (founders,
 >    2026-12-18): no chat message, dock card, chat intent, chat answer, Claude tool,
 >    `propose_action` or prompt line. Work begun on the 12-17 version's chat parts (the dock's
->    join, the chat's message, answer and button) comes out.
+>    join, the chat's message, answer and button) comes out. Not in email, and not on Home unless
+>    the founders agree (the founder's brief for Home is "Graphs first, few words",
+>    `docs/design/home-hub.md`).
 > 2. Words that say Jane Cash isn't open yet and promise no rate, date or outcome, for example
 >    "Jane Cash isn't open yet. Joining is free and doesn't move any money." Say "isn't open
 >    yet", not "isn't available yet", which the end-to-end crawl reads as a dead end
@@ -4867,51 +4871,32 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >    `jane_cash_waitlist_joined`). Where the join came from (the card, the plan item or the
 >    `/report` box) goes in the audit row, not the table. Not the `waitlist` table or the
 >    `waitlist_joined` event: those are the beta sign-up list on `/signup`, kept by email.
-> 4. The one AI question, Gate 1's #6, in a small box on `/report`, where every new link lands
->    after the first scan (like the trial feedback box, `TryFeedbackBox`), for real linked people
->    who haven't joined or answered: the box offers the waitlist (item 1) and asks the question,
->    and the question also shows under "You're on the Jane Cash waitlist." once someone joins.
->    For example: "If Jane Cash opens, would you let your own AI assistant, like ChatGPT or Claude,
->    move money in it for you, within limits you set?", with Yes, Maybe and No and the note "Jane
->    Cash is a money account Jane is planning. It isn't open yet, and your answer doesn't sign you
->    up or let any AI do anything." Whether to name ChatGPT and Claude is Cameron's call, since it
->    could read as a tie-up with those companies (without them: "your own AI assistant, the one
->    you already use"). Not in the chat, not in email (link scanners would answer a one-tap
->    link), not on `/plan` alone, and not on Home unless the founders agree (the founder's brief
->    for Home is "Graphs first, few words", `docs/design/home-hub.md`).
-> 5. The answer in a small user-owned table of its own, one row per person (who, the answer, the
->    words' version and when; a new answer updates the row), with its own audit event (the answer
->    and where it was given, no amounts) and an analytics answer event. "Asked" is recorded from
->    the browser when the box is on screen, with a client event like `ViewTracker`'s (added to
->    `CLIENT_EVENTS` in `src/lib/analytics-events.ts`), never from a page's render. The answer
->    is an opinion, not a permission: it never goes in the consent record, and a dependency rule
->    and a test keep the grant code from reading it.
-> 6. Download my data includes both rows; Delete all my data and trial deletion remove them.
-> 7. A safety check, not a feature: Claude still answers every typed question (Chat
+> 4. Download my data includes the row; Delete all my data and trial deletion remove it.
+> 5. A safety check, not a feature: Claude still answers every typed question (Chat
 >    architecture), so a check on the chat's answers fails a sentence naming Jane Cash with a
 >    rate, %, APY, dollar figure or date, as a wrong figure does. It adds nothing to what the chat
 >    says or offers. The guardrails pass "Jane Cash will pay 4.00% APY", and the figure ledger
 >    passes it once a rate is on file and said with its date.
 >
 > Rules it keeps:
-> - Never an amount: no cents, rate or balance in either table, the audit metadata or the
->   analytics properties. The join doesn't go through `recordDecision`, which saves the card with
->   its amounts and tracks `annual_savings_cents`. It is its own small write, like the membership
+> - Never an amount: no cents, rate or balance in the table, the audit metadata or the analytics
+>   properties. The join doesn't go through `recordDecision`, which saves the card with its
+>   amounts and tracks `annual_savings_cents`. It is its own small write, like the membership
 >   Reserve (`reserveMembership`), and it doesn't answer the card.
 > - The words pass `checkGuardrails` and a test of their own, because the guardrails let "Jane
->   Cash will pay 4.00% APY" through. The waitlist's and the question's own words have no rate, %,
->   APY, dollar figure, "earn", "interest", "bank", "insured", "FDIC", "savings account" or "move
->   your cash". The idle-cash card's own words beside the choice stay as they are.
+>   Cash will pay 4.00% APY" through. The waitlist's own words have no rate, %, APY, dollar
+>   figure, "earn", "interest", "bank", "insured", "FDIC", "savings account" or "move your cash".
+>   The idle-cash card's own words beside the choice stay as they are.
 > - Real accounts stay read-only: the choice sits beside "Show me how", never in its place, with
 >   no "our team" and no Yes or No on a read-only plan item (`e2e/decisions.spec.ts`).
 > - Nobody on the list is emailed about it in this step. If the privacy page needs a line about
->   the list or the question, ask Cameron first (counsel's question 9 in `docs/legal/README.md`
->   asks what notice a waitlist needs).
-> - CLAUDE.md's data rules for both tables: `user_id`, `scopedFor` or `personTransaction`, a
->   cascade from `users`, a `LINEAGE` entry ("entered"), RLS, a `TEAM_ACCESS_RULES` decision for
->   each audit event, routes declared `signed-in` in `src/config/access-map.ts`, and analytics
->   only through `track()`, which skips trial people. The events stay out of PostHog unless the
->   founders add them to `POSTHOG_EVENTS`.
+>   the list, ask Cameron first (counsel's question 9 in `docs/legal/README.md` asks what notice a
+>   waitlist needs).
+> - CLAUDE.md's data rules: `user_id`, `scopedFor` or `personTransaction`, a cascade from
+>   `users`, a `LINEAGE` entry ("entered"), RLS, a `TEAM_ACCESS_RULES` decision for the audit
+>   event, routes declared `signed-in` in `src/config/access-map.ts`, and analytics only through
+>   `track()`, which skips trial people. The event stays out of PostHog unless the founders add
+>   it to `POSTHOG_EVENTS`. Opening `/report` sets nothing off from its render.
 > - The safety check changes how the chat's answers are checked, not what the chat offers, so it
 >   keeps the Depth first bars (Users first) and is scored with `npm run checks:answers`.
 >
@@ -4920,20 +4905,17 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   analytics event carry no amount; a trial person gets no analytics row (tests)
 > - The `/report` box offers the waitlist to a real linked person who hasn't joined, with or
 >   without an idle-cash finding, and a tap there joins as on the card (tests)
-> - The question shows on `/report` to a real linked person until they answer, "asked" comes
->   only from the browser, and an answer is one row, updated on a change, audited, with no amount
->   (tests)
 > - The PR adds nothing to the chat: no file under `src/app/chat/` or `src/lib/jane-agent/`,
 >   `src/lib/floating-cards.ts` or `src/components/floating-cards.tsx` changes, except the answer
 >   check and its tests
 > - The words pass the guardrails and the wording test, and an answer that gives Jane Cash a rate
 >   or date fails the check (tests, `npm run checks:answers`)
-> - Download my data includes both rows (a test names the tables, since nothing else forces it),
->   and Delete all my data leaves none (`TEST_DATABASE_URL=… npm test`, the integration files
->   shown as run, not skipped)
+> - Download my data includes the row (a test names the table, since nothing else forces it), and
+>   Delete all my data leaves none (`TEST_DATABASE_URL=… npm test`, the integration files shown
+>   as run, not skipped)
 > - A real account's idle-cash card and plan item show the choice, keep "Show me how" and say
 >   nothing of "our team"; `npm run e2e:touched` passes with a spec that opens an idle-cash card
->   (none does today) and one that answers the question on `/report`
+>   (none does today) and one that joins from the `/report` box
 > - `npm run lint`, `npm run typecheck`, `npm run check:rules`, `npm run check:migrations`,
 >   `npm run test:access` and `npm run check:e2e-wording` pass
 
@@ -4999,8 +4981,8 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >    is negative. The list of kinds stays in code with a test: a database check widened later
 >    would have to be dropped, which the migration gate refuses. Step 307 adds how an AI's tokens
 >    are kept. The record never holds a raw token, a partner's key, identity data (a tax id, a
->    date of birth, a document), the waitlist or the Gate 1 answer. Rows only ever gain
->    `revoked_at` and a reason, new terms mean a new row, and rows leave only with the person.
+>    date of birth, a document) or the waitlist. Rows only ever gain `revoked_at` and a reason,
+>    new terms mean a new row, and rows leave only with the person.
 >    The old code's rules come back with it: one current row per person and grantee, a new grant
 >    stamps the old one revoked, a legal scope (`EXACT_TEXT_SCOPES`) is refused without approved
 >    text, and revoking writes its audit row first, then cancels what hasn't run.
@@ -5315,6 +5297,9 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >    the gate day before the block shows numbers. Settled on 2026-12-18: a statement upload counts
 >    for #1 once Plaid's 10 trial links are used (the block shows Plaid links and uploads apart
 >    either way), and #2 counts a yes to a move Jane makes, in the mode the account is in (below).
+>    #6 is asked by the founders in conversation, not in the app (2026-12-18): a small form on the
+>    block, admin-only and audited, takes a founder's two numbers (how many linked people they
+>    asked, and how many said yes) with the date, and keeps no names; the latest entry counts.
 >    Still the founders' call: whether #6 counts toward the three and whether Gate 1 can pass with
 >    #1 missed (as written, yes to both), and whether a yes to a practice sweep move (step H)
 >    counts toward #2.
@@ -5328,8 +5313,8 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >    `notBetaPeople`) judges that from today's accounts, which a disconnect deletes, so Gate 1
 >    judges it from the link events instead, read from `analytics_events` (not from the security
 >    log: Delete all my data keeps `item_linked`).
-> 4. It needs only events already logged and step 298's two tables, so it can start as soon as
->    step 298 lands.
+> 4. It needs only events already logged, step 298's table and the founders' #6 entries, so it
+>    can start as soon as step 298 lands.
 >
 > The six numbers:
 > - **#1 Linked users:** real people who linked a real bank through Plaid and, once Plaid's 10
@@ -5349,7 +5334,7 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   counts once step G's opt-in is on and they tap its button (a yes Jane carries out), or by
 >   approving a practice sweep move (step H) if the founders count those (a line of its own
 >   either way). Answers a standing rule or autopilot gave don't count, and joining the waitlist
->   or answering the AI question isn't a move. A disconnect (the 60-day inactive cleanup too)
+>   isn't a move. A disconnect (the 60-day inactive cleanup too)
 >   deletes the decisions and suggestion outcomes that block reads (`removeOrphans`), so count
 >   from the audit log, which it leaves: `decision_made` rows with `choice` `yes` (`source` not
 >   `rule` or `auto`) less those a `decision_undone` row names. The `diy` rows and the person's
@@ -5372,8 +5357,9 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   ignores test-mode events, and says which ("If the object exists in test mode, the value is
 >   `false`": https://docs.stripe.com/api/events/object, no date shown). The in-app offer was
 >   removed in lean cut 7 (#2474), so this stays at zero until the founders bring an offer back.
-> - **#6 Their own AI:** of linked users, those who answered Yes to step 298's question, with
->   asked, answered and Yes of those asked beside it.
+> - **#6 Their own AI:** asked by the founders in conversation (2026-12-18): yes of those asked,
+>   from the founders' latest entry (item 1), with the number asked and its date beside it. It
+>   isn't a share of all linked users, so the block says how many were asked.
 >
 > Rules it keeps:
 > - Reads across people go through `systemDb("why")`. The page stays admin-only, audited
@@ -5389,7 +5375,7 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   undone chat pick, a standing rule's and autopilot's decisions, a read-only account's "diy"
 >   yes (on the "did it themselves" line, not counted), a system `saving_state_changed` row, a
 >   digest-click-only person, a Reserve, a paid and a test-mode payment, uploads before and after
->   the tenth Plaid link, and Yes, Maybe and No answers (tests)
+>   the tenth Plaid link, and a founder's #6 entry replacing an earlier one (tests)
 > - The pass rule is right for all 64 met and not-met combinations, and a rate with nobody to
 >   count yet isn't met (tests)
 > - The SQL and the readable definition agree on one snapshot with the same left-out people
