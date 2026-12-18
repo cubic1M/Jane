@@ -5682,6 +5682,1382 @@ start.**
 > - In the sandbox, orders go through the partner and every refusal happens before any call
 >   (tests on recorded responses); with the switch off nothing changes (tests)
 
+## Phase AY: Jane in the App Store and Google Play (steps 310–335)
+
+Cameron's decision of 2026-12-18. Jane ships as an app in the App Store and Google Play, built
+with Expo. The app is the live site inside a native app, in one WebView, with native pieces
+around it: Plaid's own SDK, links that open the app, Apple push, a Face ID lock, a settings sheet,
+and files that save and share. Before anyone outside the team gets a build, the plan becomes the
+app's own native screen. The chat stays in the WebView. The site stays the one source of truth,
+so cookie sessions, RLS, the access proof and the guardrails keep working. Expo's DOM components
+and a fully native app were ruled out for the first version: either would start with a JSON API
+for the site's 93 pages and 70 server-action files, since DOM components "don't support static
+rendering or React Server Components (RSC)" (https://docs.expo.dev/guides/dom-components/,
+modified 2026-11-17).
+
+The app follows the direction of 2026-12-18 (Phase AX): two products, Jane and the Jane account;
+no new chat features (fixes are fine), no business product and no texting channel; sandbox and
+simulated money only. Two store requirements touch the chat (steps O and P). They are flagged
+below for Cameron's OK.
+
+**Vendors (Cameron, 2026-12-18).** For this phase only, Phase AX's hard line "No new outside
+service, vendor or live key" is lifted for Apple's Developer Program, Google Play and Expo's build
+services (Expo Build, Expo Submit and CI/CD Workflows), and nothing else: not Expo Update, not
+Expo's push service and not Firebase. A founder makes and puts in the keys these services issue,
+never a session. The APNs key goes only in Vercel, and the store keys (the App Store Connect API
+key and a Play service account's key) stay on a founder's computer. None of them is stored at
+Expo, which keeps only the signing credentials its builds need.
+
+**When (Cameron, 2026-12-18).** The founders' paperwork for the two stores and Expo starts now.
+Both store accounts are the company's, never a person's. Apple 5.1.1(ix): apps in "banking and
+financial services" "should be submitted by a legal entity that provides the services, and not by
+an individual developer", and Google Play needs an organization account for "Financial products
+and services, including banking, loans, stock trading, investment funds"
+(https://support.google.com/googleplay/android-developer/answer/13634885). The build steps start
+after Phase AX's steps A–H.
+
+**The first review (Cameron, 2026-12-18).** Until a partner is signed and counsel agrees, the app
+hides demo advice, the Jane Cash waitlist and the Jane account's features: the permission
+controls, any-AI access and anything Alpaca (step E; step Z shows them later). This phase also
+counts the practice balance (step 300) among the account's features, for Cameron's OK.
+Apple 3.2.1(viii): "Apps used for financial trading, investing, or money management should be
+submitted by the financial institution performing such services and must have necessary licensing
+and permissions in the locations where you make them available"
+(https://developer.apple.com/app-store/review/guidelines/, last updated 2026-10-16).
+
+**Hard lines for every PR in this phase.** Phase AX's hard lines hold here as written, except for
+the vendors above:
+
+- Nothing moves real money, places a real order or opens a real account. The real-money switches
+  stay off, and new switches default to off.
+- No merges or deploys, and no closing or changing other PRs. PRs open as drafts with auto-merge
+  off, and Cameron or the cofounder who built Jane merges them.
+- Keep PRs small, one step each, and follow CLAUDE.md's habits: claim the step (for example
+  `node scripts/claim.mjs take step-310 lane:<name>`), write tests for every rule and route, name
+  the command that proves it and show its output, run `npm run e2e:touched` before pushing a page
+  change, and rebase just before pushing.
+- No scratch, backup or notes files in the repo, and no AI co-author trailers in commits. The
+  PR-body line CLAUDE.md requires is the only attribution.
+- Stop and ask Cameron before legal wording, a migration that drops data, or a gate that can't be
+  passed honestly. In this phase that includes every consent screen, the Terms and Privacy pages,
+  the store privacy answers, the review notes and the listing.
+
+For the app:
+
+- No session submits a build, releases one to testers or answers App Review. A founder presses
+  every submit.
+- No over-the-air updates for now (Cameron, 2026-12-18): the app has no `expo-updates`, and every
+  change to its own code ships in a reviewed build.
+- Sign-in in the app is email only (Cameron, 2026-12-18), and Google and Sign in with Apple wait
+  (step X). The one exception is the store reviewers' code (step R), which Cameron OKs before
+  review.
+- No payments in the app, in either store.
+- Android notifications wait, since they need Firebase (step Y). Android people get email as today.
+- The app holds no key and no rule the server must trust. No SDK in it reports to anyone except
+  Plaid's own Link SDK (step K): no analytics, crash or update SDK.
+- A check on a phone is a founder's or a tester's, with the results in the PR. There are no
+  preview deployments (`vercel.json`), so a server change reaches a phone only after a founder
+  deploys it.
+
+In this phase a letter names one of its own steps. Phase AX's steps are named by number, or as
+"Phase AX's steps A–H".
+
+| Step | Letter | What | When |
+| --- | --- | --- | --- |
+| 310 | A | The app's folder and its checks | After Phase AX's steps A–H (Cameron, 2026-12-18); development builds need the founders' Expo account, and iPhone ones the Apple account |
+| 311 | B | The site in one WebView | After step A |
+| 312 | C | The site knows it's in the app | After step B |
+| 313 | D | The app's state on the page | After step C |
+| 314 | E | Only reviewed features in the app | After step C; before any build leaves the team |
+| 315 | F | Links that open the app | After step B; on phones once a founder deploys it with the app's identifiers filled in |
+| 316 | G | Email in the app: sign-in and emailed links | After steps C and F |
+| 317 | H | Phone notifications: the server side | After Phase AX's steps A–H (it needs nothing from the app) |
+| 318 | I | The Apple push sender | After step H; it sends once a founder adds the APNs key |
+| 319 | J | Phone notifications in the app (iPhone) | After steps D and I |
+| 320 | K | Plaid Link in the app | After step F; OAuth banks once a founder adds the Plaid Dashboard entries |
+| 321 | L | Files and share | After step D |
+| 322 | M | The settings sheet | After step J |
+| 323 | N | The Face ID lock | After step M |
+| 324 | O | Permission before Claude | After step C; Cameron reads it before review and counsel before the switch goes on; on before any build leaves the team |
+| 325 | P | Report this answer | After step C; before any build leaves the team |
+| 326 | Q | The activity log in the app, only with a yes | After step D; before any build leaves the team |
+| 327 | R | The store review account | After step C; a founder turns it on before the first review |
+| 328 | S | The app's own token and the plan API | After steps D and E |
+| 329 | T | The plan as the app's own screen | After step S; before any build leaves the team |
+| 330 | U | The store answers, the support page and the app's store settings | After steps J to N, whose permission strings it lists |
+| 331 | V | Builds and closed testing | When the accounts exist and steps A–U are merged; a founder submits |
+| 332 | W | The public listing | Waits for the founders' choice to go public, counsel's sign-off on the Terms and Privacy pages, and Plaid Production |
+| 333 | X | Google and Sign in with Apple in the app | Waits: sign-in in the app is email only for now (Cameron, 2026-12-18) |
+| 334 | Y | Android notifications | Waits for the founders to add Firebase |
+| 335 | Z | The Jane account in the app | Waits for a signed partner and counsel's agreement (Cameron, 2026-12-18) |
+
+### Where this conflicts with earlier founder sections (flagged, not changed)
+
+Each section named here stays as written. Where this phase goes another way, it is flagged for
+the founders.
+
+- **Users first (founders, 2026-12-17; updated 2026-12-18).** Until Gate 1, new work is limited
+  to Phase AX's steps A–H. Cameron's timing starts this phase's build steps after A–H, which can
+  be before Gate 1 (late February). Both founders agreed Users first, so this is for the
+  cofounder.
+- **Phase AX's hard lines,** which hold "until both founders lift them in writing". Cameron's
+  carve-out lifts "No new outside service, vendor or live key" for three services, in this phase
+  only. It is for the cofounder to agree in writing.
+- **Depth first (founder, 2026-10-21).** This phase builds the app before the four bars hold. It
+  adds nothing to the chat but steps O and P. Step H changes the device count Claude's settings
+  tool reports (`src/lib/jane-agent/settings-tools.ts`), and in the app this phase hides the
+  chat's microphone (step C) and demo advice (step E). Any change to the chat keeps the bars and
+  is scored with `npm run checks:answers`.
+- **"No new chat features" (2026-12-18) and "In the chat" (How every step from 87 on is
+  built).** Two store requirements touch the chat, for Cameron to OK. Otherwise this phase's
+  steps ship without chat parts.
+  - Step P: "Report this answer" on each message Claude wrote, in the app. Google Play: "Apps
+    that generate content using AI must contain in-app user reporting or flagging features that
+    allow users to report or flag offensive content to developers without needing to exit the
+    app" (https://support.google.com/googleplay/android-developer/answer/13985936). Apple 1.2
+    asks AI content creation apps for "A mechanism to report offensive content and timely
+    responses to concerns".
+  - Step O: permission before a person's data goes to Claude. Apple 5.1.2(i): "You must clearly
+    disclose where personal data will be shared with third parties, including with third-party
+    AI, and obtain explicit permission before doing so". It adds no chat answer or button, but
+    with its switch on, the chat answers a person without a yes from its rules backup (below).
+- **Chat architecture (founder, 2026-10-21) and CLAUDE.md's demo advice exception.** "Every typed
+  message goes to Claude", and the rules answer typed text only without a key. With step O's
+  switch on, a person who hasn't said yes gets the rules backup. Demo advice (point 3) holds in a
+  browser, but the app turns it off until a partner is signed and counsel agrees (step E).
+- **Sign-up is one step plus one bank link (founder, 2026-11-19).** Step O's screen stays out of
+  sign-up. So with its switch on, the finding explanations Claude writes after the first scan use
+  their templates until the person says yes.
+- **Gate 1's #2 and #4, and the waitlist "to every linked person" (founders, 2026-12-18).** Until
+  a partner is signed, which Gate 1 decides, the app hides the waitlist (#4) and both ways a real
+  person's yes can count for #2: step 301's opt-in and, if the founders count simulated moves,
+  step 300's practice sweep (step E). A person who uses only the app counts in both numbers' base
+  but can join or approve only in a browser. The hides come from Cameron's decision, this phase's
+  reading of it (the practice sweep, for his OK) and Apple 2.5.19 (step E). Both founders set the
+  pass rule and "to everyone", so this is for the cofounder.
+- **Gate 1's #3, Active in days 23–30 (step 299).** It counts an `activity_events` page view or
+  an event in `ACTIVITY_EVENTS`. In the app the activity log's page views wait for a yes
+  (step Q). An app person without one still counts through the `ACTIVITY_EVENTS` analytics
+  events the site records anyway (a chat message, a plan or report view, a decision) or through
+  a digest click. `app_opened` would add people who only open the app, if the founders add it to
+  `ACTIVITY_EVENTS` (step D).
+- **The Summary's scope table, and CLAUDE.md's "What this is" and stack.** The table keeps
+  "Native mobile apps (responsive web only)" out of scope, CLAUDE.md says "A web app", and its
+  stack names Vitest for unit tests. They stay as the MVP's record: the app is this phase's, in
+  `mobile/` and tested with Jest. Changing them is the founders' call (CLAUDE.md is a sensitive
+  file, `docs/gates.md`). Its list of access kinds gains step S's kind in that step's PR, as it
+  gains step 307's.
+
+### Step 310: The app's folder and its checks (A)
+
+> Read CLAUDE.md and this phase's intro and hard lines. An empty Expo app in `mobile/`, kept apart
+> from the web app, with checks of its own. Use the Expo plugin's skills: `expo-overview` first,
+> then `expo-project-structure` and `eas-workflows`.
+>
+> Build:
+> 1. `mobile/` (new): a standalone Expo app on the current SDK. On 2026-12-17 that was SDK 58
+>    (React Native 0.88, iOS 16.4 and up, built with Xcode 26.4 or later), with SDK 59 in beta
+>    (https://docs.expo.dev/versions/latest/, https://expo.dev/changelog).
+>    - It has its own `package.json` and lockfile and no npm workspace, so the root `npm ci` and
+>      the Vercel build don't change.
+>    - It uses Expo Router. No `ios/` or `android/` folder is committed; Expo generates them.
+>    - `mobile/app.config.ts` takes the app's name, iOS bundle ID, Android package and URL scheme
+>      the founders chose. It is iPhone only at first (`ios.supportsTablet` false), so an iPad runs
+>      it in compatibility mode (step V checks it).
+>    - `mobile/eas.json` has `cli.appVersionSource: "remote"` and three build profiles, with no
+>      submit profile yet: `development` (development client, internal distribution), `preview`
+>      (internal) and `production` (`autoIncrement`)
+>      (https://docs.expo.dev/build-reference/app-versions/).
+>    - The development build has its own Android package (for example the production one plus
+>      `.dev`), so it installs beside a store build.
+> 2. Root changes that land with it:
+>    - `tsconfig.json` excludes `mobile`, so `npm run typecheck` and `next build` don't read React
+>      Native files, and `eslint.config.mjs` ignores `mobile/**`. Both are sensitive files
+>      (`docs/gates.md`), so the PR is flagged for a founder to read.
+>    - `.gitignore` adds `mobile/node_modules`, `mobile/.expo`, `mobile/ios` and `mobile/android`,
+>      and the key files a phone app brings: `*.p8`, `*.p12`, `*.jks`, `*.keystore`,
+>      `*.mobileprovision` and `credentials.json`.
+>    - A root `.easignore` (new). Expo's build upload reads it instead of every `.gitignore`
+>      (https://docs.expo.dev/build-reference/easignore/, modified 2026-11-02), so it starts as a
+>      copy of `.gitignore` (`.env*`, `private/`, `*.pem`, `/public/fonts/` and `*.sealed` among
+>      them) plus the web app's own folders. A test fails when a `.gitignore` line is missing from
+>      it.
+>    - One new workflow (for example `.github/workflows/mobile.yml`, a sensitive file) runs on
+>      changes to `mobile/**` only: `npm ci`, typecheck, lint and Jest in `mobile/`. The protected
+>      workflows (`ci`, `gates`, `merge-train`, `rerun-flaky`) don't change.
+>    - `.github/dependabot.yml` (sensitive) gains `/mobile`. Making the new check required is a
+>      founder's change to main's ruleset.
+>    - `.claude/hooks/deny.mjs` refuses `eas submit`, `eas update`, `--auto-submit` and
+>      `eas credentials`, as it refuses a hand deploy with `vercel`. `.claude/**` is protected, so
+>      the PR is flagged for a founder; if the hooks are a founder's alone, the PR prepares the
+>      change and says so.
+> 3. `docs/setup/mobile-app.md` (new), in the style of `docs/setup/push-alerts.md`: the accounts,
+>    the identifiers, where each key lives, and how the team installs a development build. It
+>    names no key.
+>
+> Rules it keeps:
+> - Use `expo-web-to-native`'s assess reading and false-friends table only. Don't write its
+>   `migration-progress.md` or `migration-goal.md` into the repo, and don't start its `/goal` loop.
+> - No key in `mobile/`. The repository is public and an app can be unpacked; `.gitleaks.toml`
+>   scans the folder.
+> - Mobile tests are Jest with `jest-expo` (https://docs.expo.dev/develop/unit-testing/, modified
+>   2026-11-30). The web's Vitest, knip and dependency-cruiser stay scoped to `src`.
+> - One React in the app bundle. Expo warns that "Duplicate React versions in a single app will
+>   cause runtime errors" (https://docs.expo.dev/guides/monorepos/).
+> - Builds start from Expo's GitHub App on PRs that change `mobile/`, or on a founder's computer.
+>   Whether a session may hold an Expo token is a founder's call, since one can also manage
+>   credentials (https://docs.expo.dev/accounts/account-types/). The hook's refusals hold either
+>   way.
+> - A founder registers both Android packages in Play Console, as Google asks for apps installed
+>   outside Google Play, so team installs keep working once Android's developer verification
+>   reaches every country in 2027 (https://developer.android.com/developer-verification).
+>
+> Acceptance criteria:
+> - At the root, with `mobile/` present, `npm run typecheck`, `npm run lint`,
+>   `npm run format:check` and `npm test` pass, which shows the exclusions work, and the new
+>   workflow passes on the PR
+> - In `mobile/`, `npm ci`, `npx tsc --noEmit`, `npx expo lint`, `npx jest` and `npx expo-doctor`
+>   pass, shown as run
+> - The `.easignore` test fails when a `.gitignore` line is left out of it (tests)
+> - The hook refuses `eas submit`, `eas update`, `eas build --auto-submit` and `eas credentials`,
+>   and allows `eas build` and `eas workflow:validate` (tests, in a new file)
+> - `npx expo config --type public` shows the founders' identifiers and no secret
+
+### Step 311: The site in one WebView (B)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The app's screen is the site, in one
+> WebView, installed by the team only. Use the Expo plugin's `expo-router` and `expo-dev-client`
+> skills.
+>
+> Build:
+> 1. One full-screen WebView (`react-native-webview`) of the site at an address set for each build
+>    profile (for example `EXPO_PUBLIC_SITE_URL`, new, public by design), opening at `HOME_PATH`
+>    (`/home`, `src/config/home.ts`).
+>    - Only the site's own HTTPS origin loads inside it. Everything else goes to the system browser
+>      or the phone: other addresses, `target="_blank"` links (nine files in `src/` today, among
+>      them `src/app/report/[findingId]/diy-kit.tsx` and `src/app/chat/message.tsx`), `mailto:`
+>      (`src/lib/diy.ts`) and `tel:`.
+>    - `/` goes to `/login` by the same rule, so the landing page (Try Jane, the statement trial
+>      and "invite-only beta") doesn't show in the app, and the page itself doesn't change. A
+>      signed-in person on `/login` goes on to `/home` as today (`RedirectIfSignedIn`).
+>    - The cookie store persists. Never `incognito`, which would sign people out at every launch.
+>    - The back gesture works. Web inspection is on in development builds only.
+>    - One WebView only, in this step and every later one. `PageCacheMark`
+>      (`src/components/page-cache.tsx`) posts `/api/opened` when a page mounts, so a second
+>      WebView would report pages nobody saw.
+> 2. A typed, versioned message bridge.
+>    - `mobile/src/bridge/` and `src/lib/app-bridge.ts` (both new) list the same message names, and
+>      a test on each side checks the other's list.
+>    - The app accepts a message only from the site's origin and only in the expected shape.
+>    - This step's messages are `app.info` (the app's version and platform) and `app.resumed`.
+>      Later steps add theirs, each with one job.
+> 3. The app's own screens for no connection and for the site's paused answer (the proxy's 503
+>    with `SITE_PAUSED_TEXT`, `src/config/kill-switches.ts`), each with Try again. The service
+>    worker's offline page (`public/sw.js`) doesn't run in the app.
+> 4. The icon and splash, from the site's white "J" on `#171717`: a 1024×1024 icon with no
+>    transparency, drawn by a new `store` variant of `src/app/icons/[variant]/route.tsx` and saved
+>    as `mobile/assets/icon.png`, Android's adaptive icon, and a splash to match.
+>
+> Rules it keeps:
+> - The bridge stays small, and only the site's own origin can use it. Apple 4.7.2: "Your app may
+>   not extend or expose native platform APIs or technologies to the software without prior
+>   permission from Apple". Whether 4.7 covers a company's own site is unconfirmed, so the review
+>   notes list every message (step U).
+> - The app decides nothing the server must trust. Every rule stays on the server, as on the web.
+> - New tests go in new files.
+>
+> Acceptance criteria:
+> - Jest: our origin stays inside and everything else goes out; `/` goes to `/login`; the bridge
+>   refuses another origin and a malformed message; the two message lists match; the icon is
+>   1024×1024 with no transparent pixel
+> - Step A's `mobile/` checks pass, and so do `npm run lint`, `npm run typecheck` and `npm test` at
+>   the root
+> - With the founders' Expo account, a development build installs on an Android phone, and on an
+>   iPhone once the Apple account exists. It opens the site signed out, an outside link opens the
+>   browser, and airplane mode shows the offline screen. A founder or tester puts the results in
+>   the PR
+
+### Step 312: The site knows it's in the app (C)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The site knows when it is inside the app
+> and hides what can't work there. Nothing changes in a browser.
+>
+> Build:
+> 1. The app adds a suffix to its user agent (`applicationNameForUserAgent`, for example
+>    `JaneApp/1.0 (ios)`, with the app's version). `src/lib/in-app.ts` (new) reads it.
+> 2. Inside the app:
+>    - Settings' notification switch (`src/app/settings/notifications.tsx`) drops the web-push
+>      words ("This browser can't show notifications. On iPhone, add Jane to your home screen
+>      first.") and waits for the app's own switch (step J).
+>    - `ServiceWorker` (`src/components/service-worker.tsx`) doesn't register.
+>    - The Google button (`src/components/auth-form.tsx`) hides. Google refuses sign-in in an
+>      embedded WebView: "A developer must not direct a Google OAuth 2.0 authorization request to
+>      an embedded user-agent under the developer's control"
+>      (https://developers.google.com/identity/protocols/oauth2/policies, modified 2026-08-05).
+>      People who joined with Google sign in by email at the same address (step G).
+>    - The chat's microphone (`src/app/chat/mic-button.tsx`) hides. Voice would need the app's own
+>      microphone permission, and whether the iPhone's WebView offers speech recognition is
+>      unconfirmed. This hides a part of the chat and adds nothing to it.
+>    - No purchase shows. Nothing calls `/api/membership/checkout` today, and a test keeps it out
+>      of the app. Apple 3.1.1: "If you want to unlock features or functionality within your app
+>      ... you must use in-app purchase".
+>    - Settings' device list calls the session "Jane app" on iPhone or Android (`describeDevice`,
+>      `src/lib/devices.ts`).
+> 3. A Playwright project, `app` (Chromium at phone size), runs only specs named
+>    `e2e/app-*.spec.ts`, which open pages with the app's suffix and a stand-in
+>    `window.ReactNativeWebView`. The `chromium` and `mobile` projects skip them and keep covering
+>    the site. `scripts/e2e-touched.mjs`, which runs only `chromium` and `mobile` today, sends those
+>    specs to `app`, and the nightly phone workflow (`.github/workflows/e2e-mobile.yml`, a
+>    sensitive file) runs them too.
+>
+> Rules it keeps:
+> - Anyone can send the suffix, so nothing that grants or refuses access reads it. A test fails if
+>   `src/lib/in-app.ts` is imported by `src/proxy.ts`, `src/lib/session.ts`, `src/lib/auth-gate.ts`
+>   or anything under `src/security`. Without the suffix, no page changes.
+> - The landing page doesn't read the suffix (step B keeps it out of the app), so it stays as it
+>   renders today for every web visitor.
+> - New tests go in new files. Run `npm run e2e:touched` before pushing, and
+>   `npm run check:e2e-wording` for removed words.
+>
+> Acceptance criteria:
+> - Without the suffix every page is as before (`npm run e2e:touched`). With it, the `app`
+>   project's specs show the Google button, the microphone, the web-push words and any checkout
+>   link gone, and the device list naming "Jane app"
+> - `npm run e2e:touched` picks a changed `e2e/app-*.spec.ts` and runs it on the `app` project,
+>   shown as run
+> - The import test fails when an access check imports `src/lib/in-app.ts` (tests)
+> - `npm run lint`, `npm run typecheck`, `npm run test:access` and `npm run check:e2e-wording`
+>   pass
+
+### Step 313: The app's state on the page (D)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The page knows when the app is in front,
+> hidden or back, and what opening a page sets off waits until someone can see it.
+>
+> Build:
+> 1. When a page mounts in the app, it asks the app for its state (`page.ready`), and the app
+>    answers (`app.state`: shown or hidden). An `app.resumed` sent at launch can arrive before the
+>    page listens, so the page never waits for one.
+> 2. `app.shown` and `app.hidden`. `pageShown` (`src/lib/page-cache.ts`, called by
+>    `PageCacheMark`) posts `/api/opened` only while the app says the page is shown, and a page
+>    that mounts hidden posts when it is next shown. So a reload under the lock's cover (step N)
+>    or behind the native Plan tab (step T) never starts the chat's open turn
+>    (`pageOpened("chat")` calls `startOpenTurn`, `src/lib/page-opened.ts`).
+> 3. On `app.resumed` (launch, and back to the front) the page does what a tab that becomes
+>    visible does: it asks `/api/still-here` (`src/lib/page-cache.ts`), so a session ended
+>    elsewhere empties its memory. Whether a WebView fires `visibilitychange` when the app returns
+>    is unconfirmed, so the app says it itself.
+> 4. `app.resumed` also records an `app_opened` analytics event, through the client-event list
+>    (`CLIENT_EVENTS`, `src/lib/analytics-events.ts`) and `track()`.
+>
+> Rules it keeps:
+> - What opening a page sets off still goes through `AppHeader`'s `opened` or a client effect,
+>   never a render (CLAUDE.md). `app_opened` comes from the bridge message in an effect, and
+>   `track()` skips trial people.
+> - The messages only time what the page already does. None of them grants or refuses anything.
+> - Whether `app_opened` joins `ACTIVITY_EVENTS` (`src/config/retention.ts`) is the founders'
+>   call. It would count toward Gate 1's #3 (step 299), and it would also keep banks connected
+>   under the 60-day cleanup (`src/lib/plaid/inactive.ts`), which is a retention change.
+>
+> Acceptance criteria:
+> - With a stand-in app that says hidden, a page posts no `/api/opened` and starts no chat turn;
+>   on `app.shown` it posts once (tests, `app` project)
+> - `app.resumed` asks `/api/still-here` once and writes one `app_opened` row, and none for a
+>   trial person (tests)
+> - The two message lists match (Jest and Vitest)
+> - `npm run e2e:touched`, `npm run lint` and `npm run typecheck` pass
+
+### Step 314: Only reviewed features in the app (E)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The site can change every day, but a
+> feature shows in the app only from an app version whose review notes describe it.
+>
+> Build:
+> 1. One list (for example `src/config/app-features.ts`, new) of what the app may show, each with
+>    the first app version whose review notes describe it. Something with no version shows
+>    nowhere in the app. The version comes from the user agent (`src/lib/in-app.ts`, step C). In a
+>    browser nothing changes.
+> 2. Pages: every page in `src/config/access-map.ts` is in the list, with a version or none, and
+>    a test fails on a page that isn't, so a new page is decided when it is added. In the app, a
+>    page with no version for this app version says only that it isn't in the app yet.
+> 3. Parts of pages ask the list through one function (for example `appShows(feature)`). The
+>    first list gives these no version (Cameron, 2026-12-18):
+>    - demo advice: in the app, pages and the chat answer as they do outside advice mode
+>      (`adviceMode`, `src/lib/advice-mode.ts`), with the no-advice guardrail profile, whatever
+>      `DEMO_ADVICE` says. What was written in advice mode and kept doesn't show in the app: chat
+>      messages with `refs.advice`, from the chat or from the agent's background runs. The review
+>      person is outside advice mode on the server too (step R), so no advice is written for it
+>    - the Jane Cash waitlist: its choice on the idle-cash card and plan item, and the `/report`
+>      box (step 298)
+>    - the Jane account's features: the permission controls (`/settings/connections`, step 309),
+>      any-AI access (step 307), anything Alpaca (step 302) and the practice balance (step 300;
+>      this phase's reading of the account's features, for Cameron's OK)
+>    - anything behind a switch that is off when a version is reviewed, step 301's opt-in among
+>      them (Apple 2.5.19, below)
+> 4. A version's entries are set from the review notes sent with that version, and deployed
+>    before it goes to review, so App Review sees what people will see. If a store turns a
+>    feature down, its entry comes out before the version is sent again.
+>
+> Rules it keeps:
+> - Apple 2.5.19: "Don't include any hidden, dormant, or undocumented features in your app".
+>   Apple 2.3.1(a): "All new features, functionality, and product changes must be described with
+>   specificity in the Notes for Review section of App Store Connect (generic descriptions will
+>   be rejected) and accessible for review." The app shows the live site, so every web deploy
+>   reaches it; this list keeps that to reviewed features. Fixes to what a version already shows
+>   aren't new features.
+> - It decides what shows, never who may do what. A page or route refuses nobody because of it.
+> - A PR that adds something a person sees to an existing page asks `appShows` and lists it with
+>   no version.
+> - If the change touches `src/lib/advice-mode.ts`, a sensitive file, the PR is flagged for a
+>   founder to read. Where the chat reads advice mode, the change keeps the Depth first bars
+>   (`npm run checks:answers`).
+>
+> Acceptance criteria:
+> - The page test fails on an unlisted page (tests)
+> - For a seeded demo-bank person in the app, no page or chat answer carries demo advice, and in a
+>   browser the same person's pages are unchanged (tests, `app` project)
+> - A kept `refs.advice` message from a background run doesn't show in the app (tests, `app`
+>   project)
+> - In the app, the waitlist choice, the `/report` box, `/settings/connections` and the practice
+>   balance don't show, and an older app version doesn't see a feature listed from a newer one
+>   (tests)
+> - `npm run checks:answers`, `npm run e2e:touched`, `npm run test:access`, `npm run lint` and
+>   `npm run typecheck` pass
+
+### Step 315: Links that open the app (F)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Links the app claims open the app. Every
+> other link opens the browser as today. Use the Expo plugin's `expo-router` skill (linking) and
+> `eas-app-stores` skill (associated domains).
+>
+> Build:
+> 1. `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (new), served as
+>    JSON over HTTPS with no redirect.
+>    - They are built from the app's public identifiers in one config file (for example
+>      `src/config/mobile-app.ts`, new): the Apple Team ID and bundle ID, the Android packages,
+>      and the SHA-256 fingerprints of Google Play's app-signing key and the upload key. An app
+>      installed from Google Play is signed with Google's key.
+>    - Both answer 404 until those are filled in.
+>    - Whether a route under `src/app/.well-known/` works in Next 16 is unconfirmed. If it
+>      doesn't, a rewrite in `next.config.ts` sends them to a route that does.
+>    - They are left out of the proxy's per-IP limit (`src/proxy.ts`): a refusal to Apple's CDN or
+>      Google's check would stop links opening the app for everyone.
+> 2. The app claims `/app/*` and `/plaid/oauth` only, never the whole site, so a link someone opens
+>    in Safari or Chrome stays there. On iPhone, `mobile/app.config.ts` lists the domain
+>    (`ios.associatedDomains`) and the file lists the paths. On Android, the intent filters list
+>    the domain and the paths, with `autoVerify`. A test checks the domain on both, and the paths
+>    on Android, against the config.
+> 3. `/app/…` (new). On the web it redirects to the same path without `/app`, with the query
+>    string exactly as it came, repeated fields included, so the proxy still refuses those
+>    (`linkNeedsConfirming`, `src/lib/sign-in-link.ts`). In the app, the WebView loads the address
+>    after checking its origin and path, so what the server does at that address still happens.
+>
+> Rules it keeps:
+> - Apple: "You must host the file using https:// with a valid certificate and with no redirects"
+>   (https://developer.apple.com/documentation/xcode/supporting-associated-domains). Devices pick
+>   up a change about once a week, and Android's paths are in the app, so the claimed paths are
+>   fixed before the first release (https://docs.expo.dev/linking/ios-universal-links/ and
+>   https://docs.expo.dev/linking/android-app-links/, modified 2026-11-02).
+> - The redirect goes only to a path on the site's own origin: never another host, a `//` path or
+>   a scheme.
+> - The redirect uses nothing up. A sign-in link is still confirmed on `/login/continue`, in
+>   whichever browser or app opens it.
+> - Each new route is in `src/config/access-map.ts` (`public_`: the same for everyone), with
+>   tests.
+> - The identifiers are public by design. No key goes in the config.
+>
+> Acceptance criteria:
+> - The two files hold the configured identifiers and paths. Once configured they answer 200 as
+>   `application/json` with no redirect, and 404 before that (tests). After a founder deploys,
+>   `curl -sI https://<domain>/.well-known/apple-app-site-association` shows the file, and the
+>   output goes in the PR
+> - The redirect keeps the query string as it came and refuses another host, `//` and a scheme
+>   (tests); `npm run test:access` covers the new routes
+> - The app's associated domain and Android intent filters match the config (test)
+> - With the founders' accounts, an `/app/…` link tapped in Mail and in Gmail opens the app at
+>   that page, and the results go in the PR. Whether Gmail's and Outlook's in-app browsers hand
+>   links to the app is unconfirmed
+
+### Step 316: Email in the app: sign-in and emailed links (G)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Sign in and join from inside the app with
+> the email link, and emailed links open the app for people who have it.
+>
+> Build:
+> 1. A sign-in asked from the app (`src/lib/in-app.ts`) gets its link under `/app/` (step F).
+>    `sendMagicLink` (`src/lib/email.ts`) writes it so, keeping every query field. Tapped on the
+>    phone, it opens the app, whose WebView runs `/login/continue` and keeps the session. A
+>    sign-in asked from a browser gets the same link as today.
+> 2. Every emailed link to a page a person opens signed in goes under `/app/`, so it opens the app
+>    on a phone that has it and the site everywhere else (step F's redirect): the digest
+>    (`src/lib/digest/links.ts`), alerts (`src/lib/alerts.ts`), chat emails
+>    (`src/lib/jane-agent/notify.ts`), the daily and monthly reports, the inactivity warning
+>    (`src/lib/plaid/inactive.ts`), plan links (`src/lib/plan-links.ts`), action emails
+>    (`src/lib/action-emails.ts`) and the household invite (`src/app/household/actions.ts`).
+>    Unsubscribe links and the accountant's links stay as they are.
+>    A test lists the senders, so a new one that writes a bare link fails.
+> 3. Joining works in the app as on the web: the invite code on `/signup`, an invite link
+>    (`/signup?invite=…`) and `allowSignIn` (`src/lib/auth-gate.ts`), all unchanged.
+> 4. In the app, `/login/check-email` says to open the email on this phone.
+>
+> Rules it keeps:
+> - Sign-in and joining happen inside the app. Apple says that linking out "to the default web
+>   browser to sign in or register an account provides a poor user experience and isn't
+>   appropriate, per App Review Guideline 4"
+>   (https://developer.apple.com/support/offering-account-deletion-in-your-app/). Email alone needs
+>   no Sign in with Apple: 4.8 exempts an app that "exclusively uses your company's own account
+>   setup and sign-in systems".
+> - These hold unchanged: the link lasts one hour and works once (`SIGN_IN_LINK_HOURS`);
+>   `/login/continue` still asks "is this you?" before it signs anyone in
+>   (`src/lib/sign-in-link.ts`, `src/proxy.ts`); the `signInEmail` and `auth` limits hold; and
+>   `KILL_EMAIL` still stops sign-in links.
+> - A universal link usually doesn't open the app after a redirect through another domain, so
+>   click tracking stays off for the sending domain (a Resend setting a founder checks first).
+> - If testing shows a mail app that won't hand the link to the app, stop and ask Cameron. The
+>   fallback is a short code typed into the app. It reverses the founder's one-tap choice of 11-18
+>   (`src/app/(auth)/login/continue/page.tsx`) and needs its own attempt limits.
+>
+> Acceptance criteria:
+> - A sign-in asked from the app gets an `/app/` link and one asked from a browser doesn't; both
+>   are confirmed on `/login/continue` before anyone is signed in (tests, in a new file)
+> - Each listed sender's links are under `/app/` and reach the same page and fields through the
+>   redirect (tests)
+> - A person who joined with Google signs in by email in the app (tests)
+> - Joining with an invite works with the app's suffix (`app` project); `npm run e2e:touched`,
+>   `npm run test:access`, `npm run lint` and `npm run typecheck` pass
+> - After a founder deploys, on an iPhone and an Android phone: the link in the email points
+>   straight at `/app/…`, email sign-in ends signed in inside the app, the app stays signed in
+>   after it is closed, and signing out ends it. The results go in the PR
+
+### Step 317: Phone notifications: the server side (H)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Notifications can reach the app as they
+> reach a browser today: the same messages, the same caps, and never to trial people.
+>
+> Build:
+> 1. A user-owned table of its own for the app's push tokens (for example `device_push_tokens`):
+>    `user_id`, platform, the token (unique), Apple's environment (sandbox or production), the
+>    session that registered it, the app version, and when it was made and last seen. Not
+>    `PushSubscription`, whose fields are Web Push's (`src/lib/push.ts`).
+> 2. `POST` and `DELETE /api/push/device` (new, signed-in, under the `push` rate limit). The page
+>    calls them with its own cookie once the app hands it the token (step J). A trial person
+>    can't register one.
+> 3. A token belongs to whoever registered it last. Registering removes it from anyone else
+>    (through `systemDb`), as `saveSubscription` does for a web endpoint, so after a second person
+>    signs in on a shared phone, the first person's alerts stop going to it.
+> 4. One check of whether push can reach a person (for example `hasPushDevice`) that knows both
+>    senders: web subscriptions count while `VAPID_*` are set, and app tokens while Apple's sender
+>    is set up (step I). It replaces `pushEnabled()` and the web-only count in every place that
+>    has one: `src/lib/alerts.ts`, `src/lib/jane-agent/notify.ts`, `src/app/settings/page.tsx`,
+>    `src/lib/jane-agent/settings-tools.ts`, `src/lib/checklist.ts` and
+>    `src/app/api/unsubscribe/route.ts`. `sendPush` sends to both kinds, so the plan-ready
+>    notification (`src/lib/digest/send.ts`) and standing rules (`src/lib/standing-rules.ts`)
+>    reach the app too. A test lists the callers, so a new one that counts web subscriptions alone
+>    fails.
+> 5. Signing a device out (`src/lib/user-sessions.ts`) removes that session's token only.
+>    Turning two-factor on (its first code, `verifySessionCode` in `src/lib/mfa.ts`) and Delete
+>    all my data remove them all, as they remove web subscriptions.
+>
+> Rules it keeps:
+> - The caps and quiet hours hold, whatever carries a notification:
+>   - `ALERT_EMAILS_PER_DAY` counts an alert once, however many devices take it (`emailedAt`,
+>     `src/lib/alerts.ts`).
+>   - `CHAT_NOTIFY_DAILY_LIMIT` (`src/config/chat-notify.ts`) and quiet hours
+>     (`src/config/agent-chat.ts`, `src/lib/jane-agent/quiet-hours.ts`) hold for chat messages.
+>   - Urgent alerts skip people with only the demo bank, by email and push alike (`onlyDemoBank`,
+>     `src/lib/alerts.ts`). Chat messages have no such skip today, and this step adds none.
+>   - Trial people are never notified. The guard in `notify.ts` stays the one way in.
+> - Lock-screen words stay as they are: no amounts, names or merchants (`LOCK_SCREEN` in
+>   `notify.ts`), and no buttons. Apple 4.5.4: notifications "should not be used to send
+>   sensitive personal or confidential information".
+> - Nothing promotional is sent, the Jane Cash waitlist included. Apple 4.5.4: notifications
+>   "should not be used for promotions or direct marketing purposes unless customers have
+>   explicitly opted in to receive them via consent language displayed in your app's UI".
+> - A token works as a credential. Download my data exports a count, not the token (`WRITTEN_OUT`,
+>   `src/lib/data-export-rest.ts`, as for `pushSubscriptions`), and the token is never logged.
+> - CLAUDE.md's data rules: `scopedFor`, a cascade from `users`, RLS, the Semgrep model list
+>   (`.semgrep/rules/jane.yaml`), `LINEAGE` "system" like `PushSubscription`
+>   (`src/config/lineage.ts`), audit events with `TEAM_ACCESS_RULES` decisions, and analytics only
+>   through `track()`.
+> - Android registers no token until it has a sender (step Y), so Android people keep getting
+>   email.
+> - The privacy page names only a browser's push service today (`src/app/privacy/page.tsx`).
+>   Stop and ask Cameron before it changes.
+> - Tests use a stand-in sender and no network.
+>
+> Acceptance criteria:
+> - For seeded people, with the stand-in (tests):
+>   - A person with only the app is chosen for push wherever a person with only a browser is
+>     today, including with `VAPID_*` unset.
+>   - An alert sent to a browser and a phone counts once.
+>   - Quiet hours, the alerts' demo-bank skip and the trial skip hold.
+>   - A token registered by a second person leaves the first.
+> - The caller test fails on a new count of web subscriptions alone
+> - Download my data shows a count, and Delete all my data, trial deletion and signing a device
+>   out leave the right rows (`TEST_DATABASE_URL=… npm test`, the integration files shown as run)
+> - `npm run checks:answers` (Claude's settings tool reports the new count),
+>   `npm run check:migrations`, `npm run test:access`, `npm run check:rules`, `npm run lint` and
+>   `npm run typecheck` pass
+
+### Step 318: The Apple push sender (I)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Send to Apple's push service (APNs)
+> straight from the server, with no other service in between.
+>
+> Build:
+> 1. A sender to APNs over HTTP/2, with Node's own `node:http2` (the repo has no HTTP/2 client;
+>    Web Push goes through `web-push`). It uses token authentication: a short-lived JWT signed
+>    with the key, and the bundle ID as the topic. It sends to Apple's sandbox or production host
+>    by the token's environment.
+> 2. It is off unless all of its settings are set (for example `APNS_KEY_ID`, `APNS_TEAM_ID` and
+>    `APNS_PRIVATE_KEY`, new), as Web Push is off unless `VAPID_*` are. `.env.example` gets the
+>    names with empty values.
+> 3. A token Apple calls gone is deleted.
+>
+> Rules it keeps:
+> - Expo documents sending to the phone's own token without Expo's push service
+>   (https://docs.expo.dev/push-notifications/sending-notifications-custom/). Expo's push service
+>   and Firebase are outside this phase's vendors.
+> - The APNs key is a live key from Apple's Developer Program. A founder makes it and puts it in
+>   Vercel (Sensitive), never at Expo. When an Expo build offers to make a push key, the answer is
+>   no: that key serves Expo's push service.
+> - The words are the server's, unchanged (step H).
+> - Tests use a local HTTP/2 stand-in and no network.
+>
+> Acceptance criteria:
+> - Against the stand-in: each request carries the topic, the push type and the right host for
+>   its token; the JWT is reused until it is due for renewal; a gone token is deleted; with a
+>   setting missing, nothing is sent and step H's check counts no app token (tests)
+> - `npm run lint`, `npm run typecheck` and `npm run check:rules` pass
+> - After a founder deploys with the key set, an alert reaches an iPhone with a development build
+>   (Apple's sandbox). The result goes in the PR
+
+### Step 319: Phone notifications in the app (J)
+
+> Read CLAUDE.md and this phase's intro and hard lines. On iPhone, the app asks for notifications
+> only when the person turns them on, and a tap opens the right page. Use the Expo plugin's
+> `expo-dev-client` and `eas-app-stores` skills.
+>
+> Build:
+> 1. `expo-notifications` in `mobile/`, iPhone only. Its Android module brings Firebase's
+>    messaging library, so it is left out of Android's autolinking
+>    (`expo.autolinking.android.exclude` in `mobile/package.json`). The phone's permission is
+>    asked only after the person turns notifications on in Settings, never at launch.
+> 2. In the app, Settings' switch (`src/app/settings/notifications.tsx`) works through the bridge
+>    (`push.enable`, `push.status`). The app returns the phone's own token
+>    (`getDevicePushTokenAsync`), and the page registers it at `/api/push/device` (step H).
+>    Turning the switch off, or signing out in the app, removes it.
+> 3. A tap opens the notification's `url` in the WebView once it is checked as a path on the site.
+>    This works from a closed app too.
+> 4. If the phone's permission is off, Settings says so and opens the phone's settings.
+> 5. On Android the app offers no switch, and Settings says notifications come by email (step Y).
+>
+> Rules it keeps:
+> - Apple 5.1.2(i): an app "may not require users to enable system functionalities (such as push
+>   notifications ...)". Notifications stay optional, and nothing waits on them.
+> - The words come from the server unchanged. The app adds nothing and keeps no copy.
+> - A page opened from a notification counts as opened through the page's own effect while it is
+>   shown (step D), not when the notification arrives.
+>
+> Acceptance criteria:
+> - Jest: a tap opens only paths on the site, and the bridge lists match
+> - `app` project: the switch posts `push.enable` and registers what the stand-in returns, and on
+>   Android no switch is offered
+> - The Android build's dependency list holds no `com.google.firebase` artifact, checked on a
+>   throwaway prebuild (for example `./gradlew :app:dependencies`) and shown as run
+> - `npm run e2e:touched`, `npm run test:access`, `npm run lint`, `npm run typecheck` and the
+>   `mobile/` checks pass
+> - After a founder deploys with the APNs key set, on an iPhone (the results go in the PR):
+>   - turning notifications on registers one token
+>   - an urgent alert and a chat message arrive with the usual words
+>   - a tap opens the right page
+>   - turning them off stops them
+
+### Step 320: Plaid Link in the app (K)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Link banks with Plaid's own SDK in the
+> app, so banks that sign in through their own site (OAuth) work. Use the Expo plugin's
+> `expo-dev-client` skill: Plaid's SDK needs a development build, not Expo Go.
+>
+> Build:
+> 1. `react-native-plaid-link-sdk` in `mobile/` (13.x: "The SDK is built on Expo Modules and
+>    supports Expo apps", https://plaid.com/docs/link/react-native/).
+>    - In the app, `LinkButton` (`src/app/connect/link-button.tsx`) sends `plaid.open` with the
+>      link token over the bridge, instead of loading Plaid's web script. Update mode (`itemId`)
+>      and the full-history link work as they do on the web.
+>    - The app opens Link and returns `plaid.result` (the public token and the bank's name) or
+>      `plaid.exit`. The page carries on with its own calls to `/api/plaid/exchange`, `/repaired`
+>      or `/full-history`.
+> 2. `/api/plaid/link-token` takes a platform: `ios`, `android`, or none for the web.
+>    `createLinkToken` (`src/lib/plaid/link.ts`) adds `redirect_uri` (`<site>/plaid/oauth`) for
+>    iOS, or `android_package_name` for Android. The web's request doesn't change. Plaid
+>    (https://plaid.com/docs/link/oauth/): on iOS the redirect URI "must be registered as a
+>    universal link; custom URI schemes are not supported", and on Android, "Do not pass a
+>    redirect_uri".
+> 3. `/plaid/oauth` (new): the blank page Plaid's iOS return needs. The app claims it (step F), and
+>    its router hands an incoming `/plaid/oauth` link to Plaid's SDK, never to the WebView.
+>
+> Rules it keeps:
+> - The app never shows Plaid's web Link: "Using webviews to present Link is deprecated"
+>   (https://plaid.com/docs/link/webview/).
+> - Access tokens never reach the phone. Only the public token passes, once, to the existing
+>   exchange (CLAUDE.md).
+> - Everything the link-token route checks stays: signed in, the Terms, the `plaid` limit,
+>   `plaidEnabled()` with the banks kill switch (`src/lib/plaid/client.ts`), the free slots and
+>   the Trial cap (`PLAID_TRIAL_ITEM_LIMIT`, `src/config/plaid-items.ts`).
+> - Plaid is a vendor already in use, and its SDK is a library. Check Plaid's current docs for
+>   every field (CLAUDE.md). When the SDK is added, its package is checked for a privacy manifest
+>   (`PrivacyInfo.xcprivacy`) and for native libraries that step V's 16 KB check covers.
+> - Plaid's SDK collects data on the phone. Stop and ask Cameron before the privacy page changes.
+> - A founder adds the redirect URI and the Android package names in the Plaid Dashboard.
+>
+> Acceptance criteria:
+> - Early in the PR, an Android development build with the SDK builds and opens Link, shown as
+>   run: Plaid's page says the `compileSdkVersion` "must be 36", and SDK 58 compiles against 37
+> - The link token has `redirect_uri` only for iOS and `android_package_name` only for Android,
+>   and the web's request is unchanged (tests on recorded Plaid responses)
+> - `app` project: the Link button posts `plaid.open` and loads nothing from `cdn.plaid.com`, and
+>   a stand-in `plaid.result` reaches `/api/plaid/exchange`
+> - `npm run test:access` (the new page is `public_`), `npm run e2e:touched`, `npm run lint`,
+>   `npm run typecheck` and the `mobile/` checks pass
+> - After a founder deploys and adds the Plaid Dashboard entries, on both phones a bank links and
+>   scans, and an OAuth bank returns to the app. A link in Plaid's Production uses one of the
+>   Trial plan's 10 Items ever, so the founder picks the environment. The results go in the PR
+
+### Step 321: Files and share (L)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Files the site makes reach the phone's
+> share sheet, and uploads work with the phone's own pickers. Use the Expo plugin's
+> `expo-native-ui` skill.
+>
+> Build:
+> 1. Download my data (`/api/export`), the tax pack (`src/app/tax-pack/download`), the audit pack
+>    (`src/app/taxes/audit-pack/download`), the family file
+>    (`src/app/investments/family-file/export`) and the fill sheet's saved file
+>    (`src/components/fill-sheet-client.tsx`) reach the phone's share sheet.
+>    - In the app, the page fetches the file with its own cookie and hands it over the bridge
+>      (`file.share`). No cookie or token leaves the WebView.
+>    - The fill sheet's Print opens the phone's print sheet, and sharing a report
+>      (`src/app/report/share-button.tsx`) uses the phone's share sheet.
+> 2. Uploads keep the system's document picker, and the app asks for no photo-library permission.
+>    Google Play allows those permissions only when the system picker isn't enough
+>    (https://support.google.com/googleplay/android-developer/answer/14115180).
+> 3. The camera. Two uploads accept images (`src/app/report-a-problem/report-form.tsx`, and
+>    `src/app/documents/forms.tsx` through `src/config/documents.ts`), and iOS's file picker then
+>    offers to take a photo. The app adds `NSCameraUsageDescription` with a plain reason, for
+>    example "to photograph a document you upload". Developers report that an app without it
+>    closes when the camera opens (https://developer.apple.com/forums/thread/684439), and Apple
+>    2.1(a) rejects "binaries that crash".
+>
+> Rules it keeps:
+> - A file is written only for the page that asked, to the app's cache, and removed after it is
+>   shared. Whether a large file crosses the bridge whole is unproven, so the tests use the
+>   largest Download my data a seeded person makes.
+> - Every permission string says plainly why it is needed, and Cameron reads each before review.
+>
+> Acceptance criteria:
+> - Jest: the bridge's file and share messages, and a file removed after it is shared
+> - `app` project: each download hands its file over the bridge, and Download my data's file
+>   matches the web's
+> - On an iPhone, "Take Photo" in a document upload opens the camera and uploads without a crash,
+>   and on both phones Download my data saves (a founder or tester; the results go in the PR)
+> - `npm run e2e:touched`, `npm run lint`, `npm run typecheck` and the `mobile/` checks pass
+
+### Step 322: The settings sheet (M)
+
+> Read CLAUDE.md and this phase's intro and hard lines. A short native settings sheet, with
+> Delete account one tap away. Use the Expo plugin's `expo-ui` and `expo-native-ui` skills.
+>
+> Build:
+> 1. A settings sheet (`@expo/ui`) with:
+>    - notifications (step J)
+>    - rows that open the site's Settings, Download my data and "Delete account" in the WebView,
+>      so deleting the account stays inside the app. The last opens Delete all my data
+>      (`src/app/settings/data-forms.tsx`).
+> 2. The sheet's own settings live in `expo-secure-store`, and it stores nothing about the person.
+>
+> Rules it keeps:
+> - Apple 5.1.1(v): "If your app supports account creation, you must also offer account deletion
+>   within the app" (https://developer.apple.com/app-store/review/guidelines/), and offering only
+>   to deactivate "is insufficient"
+>   (https://developer.apple.com/support/offering-account-deletion-in-your-app/). `deleteAllData`
+>   (`src/lib/account-deletion.ts`) deletes the person's row. Google has the same rule
+>   (https://support.google.com/googleplay/android-developer/answer/13327111). The review notes
+>   say where the row is (step U).
+> - The sheet decides nothing. Every change it opens happens on the site.
+>
+> Acceptance criteria:
+> - Jest: each row opens the right path in the one WebView, and the notifications row follows the
+>   phone's permission
+> - On both phones, Delete account is reached from the sheet (a founder or tester; the results go
+>   in the PR)
+> - The `mobile/` checks pass
+
+### Step 323: The Face ID lock (N)
+
+> Read CLAUDE.md and this phase's intro and hard lines. An opt-in lock on this phone, set from the
+> settings sheet.
+>
+> Build:
+> 1. An opt-in lock (`expo-local-authentication`): Face ID or Touch ID on iPhone and the phone's
+>    strong biometrics on Android, with the passcode as fallback. Its switch and its time are rows
+>    on the settings sheet (step M).
+>    - When the app goes to the background, a cover hides the page and the app-switcher picture.
+>    - Coming back after the set time asks to unlock.
+> 2. While the cover is up, the app tells the page `app.hidden` and holds `app.resumed` until the
+>    person unlocks (step D). So nothing counts as seen, and no chat turn starts, under the cover.
+> 3. Its words say it protects this phone, and that two-factor protects the account.
+>
+> Rules it keeps:
+> - The lock is a privacy screen, not a second factor. No account change depends on it, and
+>   nothing is stored behind it.
+> - `NSFaceIDUsageDescription` says plainly why Face ID is asked for.
+>
+> Acceptance criteria:
+> - Jest: the lock's timer and cover, and `app.hidden` and no `app.resumed` while locked
+> - On both phones, lock and unlock work and the app-switcher picture is covered (a founder or
+>   tester; the results go in the PR)
+> - The `mobile/` checks pass
+
+### Step 324: Permission before Claude (O)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Ask before a person's data goes to
+> Claude, and keep to the answer on the server. A store requirement that touches the chat:
+> Cameron OKs it first (flagged above).
+>
+> Build:
+> 1. A permission screen with "Allow" and "Not now", shown after sign-up and never in it (the
+>    founder's rule of 2026-11-19); where it shows is the step's plan, with Cameron. It says that
+>    the data goes to Anthropic (Claude), what is sent (the list `/privacy` gives), why, and that
+>    saying no keeps Jane working with plain answers. Its words are Cameron's: stop and ask before
+>    writing them.
+> 2. The answer is a row of its own `kind` in Phase AX's consent record (`connector_consents`,
+>    step 309), which keeps who, when, the words and their version, and a withdrawal.
+> 3. A switch that stays off: a code constant (for example `AI_CONSENT_REQUIRED`, new, in
+>    `src/config/`), turned on by a founder's code change. With it on, a person without a yes is
+>    treated as if Claude had no key. `meteredClaude(userId)` (`src/lib/claude-budget.ts`) answers
+>    as a busy API does, before any call, and so does the chat's limit
+>    (`src/lib/jane-agent/claude.ts`), the strategist (`src/lib/strategist.ts`) included. So every
+>    path falls back to its template or rules answer, as each already does without a key
+>    (`llmEnabled`, `src/lib/anthropic.ts`).
+> 4. Withdrawing is on `/settings` itself, not on `/settings/connections`, which step E hides in
+>    the app, and takes effect from the next call. No chat parts: no chat message, answer,
+>    button, intent or prompt line (the direction of 2026-12-18).
+>
+> Rules it keeps:
+> - Apple 5.1.2(i) (quoted above), and 5.1.1(ii): apps must give "an easily accessible and
+>   understandable way to withdraw consent"
+>   (https://developer.apple.com/app-store/review/guidelines/).
+> - The server enforces it. Nothing depends on the app having asked, or on Claude having
+>   listened.
+> - `src/lib/claude-paths.test.ts` gains a check: with the switch on, every path with a person
+>   refuses without a yes, before Claude is called. Paths with no person (the offers catalog, the
+>   eval) don't change.
+> - Ask Cameron before this PR goes for review, because it changes what the privacy page means.
+>   Counsel reads the words (open question 5 and claim 7 in `docs/legal/README.md`) before the
+>   switch goes on. Whether everyone is asked, or only people in the app, is Cameron's call. If
+>   only people in the app, being one is a mark kept on the person from their first session made
+>   in the app, never read from a request, since background work calls Claude with no request
+>   from the app: the nightly runs (the strategist), the monthly report's summary
+>   (`src/lib/check-in.ts`) and queued jobs such as finding explanations (`src/lib/jobs.ts`).
+> - The Depth first runs (the nightly graded run and QA's sweep) use people who said yes, so the
+>   bars measure Claude's answers. If everyone is asked, Try Jane's sample people are too, and the
+>   speed bar is timed with the screen. Chat answers are scored with `npm run checks:answers`.
+> - Giving and withdrawing are audited, and analytics go only through `track()`. The screen and
+>   its actions are declared `signed-in` in `src/config/access-map.ts`, and opening the screen
+>   sets nothing off from its render.
+>
+> Acceptance criteria:
+> - With the switch off, nothing changes (tests)
+> - With it on (tests, `src/lib/claude-paths.test.ts`): a person without a yes gets template and
+>   rules answers and no listed path calls Claude; a yes lets calls through; withdrawing stops
+>   the next one
+> - The record holds who, when and the version; Download my data includes it, and Delete all my
+>   data and trial deletion remove it (`TEST_DATABASE_URL=… npm test`, the integration files shown
+>   as run)
+> - The PR changes nothing under `src/app/chat/` or `src/lib/jane-agent/` but the gate in
+>   `src/lib/jane-agent/claude.ts` and its tests
+> - `npm run checks:answers`, `npm run e2e:touched`, `npm run test:access`,
+>   `npm run check:migrations`, `npm run lint` and `npm run typecheck` pass
+
+### Step 325: Report this answer (P)
+
+> Read CLAUDE.md and this phase's intro and hard lines. In the app, a way to report what Claude
+> wrote without leaving the chat. A store requirement that touches the chat: Cameron OKs it first
+> (flagged above).
+>
+> Build:
+> 1. In the app, "Report this answer" on each message Claude wrote, beside `AiWrittenLabel` in
+>    `src/app/chat/message.tsx`. One tap files a report naming the message, and the chat stays
+>    where it was. A note is optional. In a browser nothing changes.
+> 2. The report goes through the problem reports (`sendProblemReport`,
+>    `src/app/report-a-problem/actions.ts`), which need two changes: a message id column on
+>    `problem_reports`, one row per person and message, and an empty note allowed when a message
+>    id is given (`cleanReport`, `src/lib/problem-reports.ts`, refuses one today).
+> 3. `/admin/reports` shows the reported answer beside the report, read by its id.
+>
+> Rules it keeps:
+> - Google Play's AI-Generated Content policy (quoted above; its scope is
+>   https://support.google.com/googleplay/android-developer/answer/14094294), Apple 1.2, and Apple
+>   4.7.1 ("a mechanism to report content and timely responses to concerns") ask for this. The
+>   review notes say how reports are answered (step U).
+> - Reports keep the problem reports' limit (`problemReports`), their audit event
+>   (`problem_reported`) and the email to the founders (`emailFeedback`), and they show on
+>   `/admin/reports`. A report holds the message's id, not a new copy of the person's data. The
+>   admin page reads the answer through `systemDb("why")`, on the admin access log.
+> - The button files a report and does nothing else in the chat. The chat keeps the Depth first
+>   bars (`npm run checks:answers`).
+> - The migration adds a column and an index and drops nothing.
+>
+> Acceptance criteria:
+> - A tap files one report naming the message, a second tap doesn't file twice, and the chat
+>   stays put (tests)
+> - `/admin/reports` shows the reported answer to an admin only (tests, `npm run test:access`)
+> - `npm run checks:answers`, `npm run e2e:touched`, `npm run check:migrations`, `npm run lint`
+>   and `npm run typecheck` pass
+
+### Step 326: The activity log in the app, only with a yes (Q)
+
+> Read CLAUDE.md and this phase's intro and hard lines. In the app, the beta's activity log runs
+> only after the person says yes, and shows while it runs.
+>
+> Build:
+> 1. In the app, the activity log (`ActivityRecorder`, `src/components/activity-recorder.tsx` and
+>    `src/lib/activity/recorder.ts`) sends nothing, page views included, until the person says
+>    yes. While it runs, a small sign shows, with a way to stop it. In a browser nothing changes.
+> 2. The yes is a row of its own `kind` in Phase AX's consent record, like step O's, and it can be
+>    withdrawn on `/settings` itself, not on `/settings/connections`, which step E hides in the
+>    app. The server keeps no batch from the app without one (`/api/activity`). The words are
+>    Cameron's: stop and ask before writing them.
+>
+> Rules it keeps:
+> - Apple 2.5.14: "Apps must request explicit user consent and provide a clear visual and/or
+>   audible indication when recording, logging, or otherwise making a record of user activity".
+> - It is off by default in the app.
+> - Without a yes, an app person still counts toward Gate 1's #3 through the `ACTIVITY_EVENTS`
+>   analytics events the site records anyway (a chat message, a plan or report view, a
+>   decision) or a digest click, and through `app_opened` if the founders add it (step D;
+>   flagged above).
+> - Giving and withdrawing are audited, and analytics go only through `track()`.
+>
+> Acceptance criteria:
+> - In the app, the log sends nothing before a yes, stops on withdrawal and shows its sign while
+>   it runs; in a browser nothing changes (tests, `app` project)
+> - The server keeps no app batch from a person without a yes (tests)
+> - `npm run e2e:touched`, `npm run test:access`, `npm run lint` and `npm run typecheck` pass
+
+### Step 327: The store review account (R)
+
+> Read CLAUDE.md and this phase's intro and hard lines. A permanent account on sample data that
+> the stores' reviewers can sign in to without an inbox.
+>
+> Build:
+> 1. One review person, made by a founder through an admin action (admin-only, audited). It isn't
+>    a `trial_` person. It is past the invite and the Terms, has the demo bank's sample data, and
+>    has no two-factor.
+> 2. A way in on `/login`, where a reviewer can see it: while the switch is on, typing the
+>    configured address shows a code field instead of sending a link. The code is checked against
+>    a stored hash in constant time, with limits that slow guessing but lock the address only
+>    briefly, so a reviewer's typo or someone else's tries can't shut review out (Google:
+>    "accessible at all times"); a database session is made through the Auth.js adapter; and
+>    every try is audited. The switch is off unless two new settings are set (for example
+>    `STORE_REVIEW_EMAIL` and `STORE_REVIEW_CODE_HASH`). `.env.example` gets the names with empty
+>    values.
+> 3. The review person can't link a bank, upload a statement or reach a company. The code refuses
+>    these, and the page says so in plain words. Its demo bank works with `DEMO_BANK` off, in the
+>    narrowest way the plan finds (`demoBankEnabled()` takes no person today,
+>    `src/lib/plaid/demo.ts`). Demo advice stays off for it in the app (step E), and on the
+>    server it is outside advice mode, so nothing written for it carries advice
+>    (`src/lib/advice-mode.ts`, a sensitive file).
+> 4. It is never emailed or notified: no sign-in link, digest, alert, report, or chat-message
+>    email or push (`deliverChatNotifications`, `src/lib/jane-agent/notify.ts`, which gets a guard
+>    of its own, since only urgent alerts skip people with only the demo bank). It counts
+>    nowhere: Gate 1 leaves out people with only the demo bank (step 299), and `track()` skips it
+>    as it skips trial people (`src/lib/analytics.ts`).
+>
+> Rules it keeps:
+> - Apple 2.1(a): "include demo account info (and turn on your back-end service!) if your app
+>   includes a login". The demo account "must not expire"
+>   (https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information).
+>   Google: sign-in details must be "accessible at all times, reusable, and valid regardless of
+>   user location" (https://support.google.com/googleplay/android-developer/answer/15748846).
+> - A reviewer may delete the review person to check deletion (Apple 5.1.1(v)), and it is the
+>   only account a reviewer can use, so Delete all my data works for it as for anyone. After
+>   that the way in refuses the address and never makes a person. The admin action makes the
+>   review person again at the same address, and a founder checks the sign-in before each
+>   submission.
+> - The code is a credential, long and random, since its limits lock only briefly. A founder
+>   makes it, stores only its hash in Vercel, and types the code only into App Store Connect's
+>   and Play Console's review fields: never the repo, a log or a chat. Changing the hash ends it.
+> - The access proof doesn't attack a public way in (`docs/security/access-proof.md`), so this
+>   step's own tests attack it.
+> - Ask Cameron before review. A fixed code is a new way in, and the PR says so plainly.
+>
+> Acceptance criteria:
+> - With the switch off, no address gets a code field and a code is refused. With it on, only the
+>   configured address with the right code gets a session, a wrong code and another address are
+>   refused, wrong codes hit the limit, the right code works again once the limit's window
+>   passes, and each try is audited (tests)
+> - After Delete all my data on the review person, the code is refused and no person is made, and
+>   the admin action makes it again at the same address (tests)
+> - The review person can't link, upload or reach a company, is never emailed or notified, is
+>   outside advice mode with `DEMO_ADVICE=1`, and appears in no Gate 1 number or analytics row
+>   (tests)
+> - `npm run test:access`, `TEST_DATABASE_URL=… npm test` (the integration files shown as run),
+>   `npm run e2e:touched`, `npm run lint` and `npm run typecheck` pass
+
+### Step 328: The app's own token and the plan API (S)
+
+> Read CLAUDE.md and this phase's intro and hard lines. A credential for this phone, and the first
+> data the app's own screens read.
+>
+> Build:
+> 1. A device token, made from a signed-in WebView session (`POST /api/app/token`, new,
+>    signed-in).
+>    - It is returned once to the page and handed over the bridge to the app (`token.set`), which
+>      keeps it in `expo-secure-store`. The page doesn't keep it.
+>    - It is stored only as a hash, in the calendar feed's pattern (`src/lib/calendar.ts`).
+>    - It belongs to the session that made it: signing out, signing a device out, turning
+>      two-factor on and Delete all my data end it. Using it counts as using that session, so a
+>      person who uses only the native screens isn't signed out for inactivity, and it never
+>      outlives the session.
+> 2. A new access kind for the routes the app's screens call, in `src/config/access-map.ts` beside
+>    step 307's, with CLAUDE.md's list changed in the same PR (both sensitive files). The token
+>    resolves to one person, then `scopedFor`, and must be past two-factor and the Terms, as
+>    `requireUser` is. The access proof (`src/security/access-proof`) learns to make real device
+>    tokens for its attacks.
+> 3. `GET /api/app/v1/plan` (new): what `/plan` shows (`planFor`, `src/lib/plan.ts`), with the
+>    words the server already checked, and only what step E lets this app version show. The app
+>    sends its version with each call, as the WebView does in its user agent.
+>
+> Rules it keeps:
+> - The token crosses the bridge once. It is never logged, and Download my data shows a count.
+> - Its table keeps step H's data rules, with rate limits per token.
+> - The app never writes advice or decides what shows. Labels and read-only real accounts come
+>   from the server (CLAUDE.md's demo advice rule).
+>
+> Acceptance criteria:
+> - The token works only for its person and session, and stops at sign-out, device sign-out,
+>   turning two-factor on and deletion (`TEST_DATABASE_URL=… npm test`)
+> - The access proof attacks the new kind with a missing, revoked and another person's token, and
+>   each reads nothing (`npm run test:access`)
+> - For seeded people, `/api/app/v1/plan` matches what `/plan` shows in the app, step E's hides
+>   included (tests)
+> - `npm run check:migrations`, `npm run check:rules`, `npm run lint` and `npm run typecheck` pass
+
+### Step 329: The plan as the app's own screen (T)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The plan as a native screen beside the
+> site, the answer Apple 4.2 asks for. Use the Expo plugin's `expo-router`, `expo-ui`,
+> `expo-native-ui` and `expo-data-fetching` skills, and `expo-dom` only for a chart, never for a
+> whole screen.
+>
+> Build:
+> 1. Native tabs (Expo Router): Plan, the new native screen, and Jane, the WebView (still only
+>    one).
+>    - Plan reads `/api/app/v1/plan` (step S). It shows each item with the choices the site
+>      shows: Yes and No where the site has them, "Show me how" on real accounts, and Undo, with
+>      haptics. Step E's hides hold, so the Jane Cash waitlist choice isn't there.
+>    - An item's details open its card (`/report/[findingId]`) in the WebView.
+> 2. `POST /api/app/v1/plan/answer` and `/undo` (new, step S's kind). They call what the plan's
+>    server actions (`src/app/plan/actions.ts`) call, since those need the cookie
+>    (`requireUser()`). `/answer` calls `answerPlanItem` (`src/lib/plan.ts`) with the card's hash
+>    and then `runAgentNow` (`src/lib/agent/run.ts`), as `answerItem` does. `/undo` calls
+>    `undoDecision` (`src/lib/decisions.ts`) for a No and
+>    `undoApproval(…, "plan", PICK_UNDO_HOURS)` (`src/lib/standing-rules.ts`) for a Yes, as
+>    `revertItem` does. So a yes is to the card the person saw.
+> 3. The Plan tab marks the plan seen when it comes into view, through a device-token version of
+>    `/api/opened` (for example `POST /api/app/v1/opened`) and `pageOpened`
+>    (`src/lib/page-opened.ts`), and records `plan_viewed` through `track()`, as `/plan`'s
+>    `ViewTracker` does, never when it loads ahead. A notification about the plan opens it.
+> 4. While Plan is in front, the app tells the WebView `app.hidden` (step D). After a native
+>    answer or undo, it sends `page.changed`, and the page empties its memory as it does after a
+>    post (`src/lib/page-cache.ts`), so the WebView's `/plan` and `/home` don't show the old
+>    answer.
+>
+> Rules it keeps:
+> - Apple 4.2: "Your app should include features, content, and UI that elevate it beyond a
+>   repackaged website". Expo's advice is "a stronger core feature" rather than native extras
+>   bolted on (https://expo.dev/articles/shipping-to-the-app-stores/app-store-rejection-reasons,
+>   2026-09-29). Whether this screen is enough is unconfirmed. An App Review appointment is
+>   informational and "doesn't replace, expedite, or guarantee the outcome of your app's review"
+>   (https://developer.apple.com/help/app-review/before-submitting-for-review/app-review-appointment),
+>   so this step comes before any build leaves the team, whatever one says.
+> - The server decides what shows: words already through `checkGuardrails`, `DEMO_ADVICE_LABEL`
+>   when the server sends it, and real accounts read-only, with no "our team" and no Yes or No on
+>   a read-only item (the rules `e2e/decisions.spec.ts` checks, now in the app's tests too).
+> - Only one WebView stays mounted, and the chat stays in it.
+> - The new routes are in `src/config/access-map.ts`, with tests.
+>
+> Acceptance criteria:
+> - For seeded people (tests): the API's items and choices match `/plan`'s in the app; a real
+>   account's item has no Yes or No and no "our team"; a stale card hash is refused
+> - Jest: the screen shows the server's choices and labels and nothing more
+> - With the Plan tab in front, a reload in the WebView posts no `/api/opened` and starts no chat
+>   turn, the Plan tab coming into view records one `plan_viewed`, and after a native answer the
+>   WebView's `/plan` shows it (tests)
+> - `npm run test:access`, `TEST_DATABASE_URL=… npm test`, `npm run lint`, `npm run typecheck`
+>   and the `mobile/` checks pass
+
+### Step 330: The store answers, the support page and the app's store settings (U)
+
+> Read CLAUDE.md and this phase's intro and hard lines. What the two stores ask before anyone
+> outside the team gets a build. The answers and their words are Cameron's, with counsel: this
+> step gathers the facts and wires the settings.
+>
+> Build:
+> 1. `docs/store.md` (new): for Apple's App Privacy and Google's Data safety forms, what the code
+>    collects and the code behind each. Among them: contact details, financial data, chat
+>    messages, documents and photos (`src/config/documents.ts`), identifiers, app activity, crash
+>    reports (`src/app/api/client-error`), and a rough location from the IP address
+>    (`src/lib/request-details.ts`). Google: "Approximate location that is inferred, such as via
+>    IP address ... must be disclosed"
+>    (https://support.google.com/googleplay/android-developer/answer/10787469). Apple counts the
+>    code of SDKs added to the app, Plaid's included
+>    (https://developer.apple.com/app-store/app-privacy-details/). Cameron chooses the answers.
+>    Counsel reads them, and Google's Financial features declaration
+>    (https://support.google.com/googleplay/android-developer/answer/13849271), before the first
+>    external build.
+> 2. The review notes' facts, in the same file, for Cameron's words: what Jane is and who it's
+>    for; that it moves no money and gives no advice on real accounts; how to sign in (step R);
+>    the devices and OS versions tested; the outside services as the privacy page names them
+>    (`src/app/privacy/page.tsx`), Sentry and the database host included (Anthropic as the AI
+>    service; Stripe is off); US only; every server switch and step E's list for this version;
+>    the bridge's messages (Apple 4.7.2); where Delete account is (step M); how reported answers
+>    are handled (step P); and a screen recording of a bank linking on a development build in
+>    Plaid's Sandbox, since the review account can't link. Apple's help asks for these
+>    (https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review).
+>    App Store Connect's Notes field "can contain up to 4000 bytes" (the platform version page
+>    step R cites), so `docs/store.md` keeps the full lists and the notes summarize them (for
+>    example, what step E hides rather than every page). The same facts, the recording among
+>    them, go in the sign-in details Play Console takes for review, since Google's team must be
+>    able to "log in and access all app functionality"
+>    (https://support.google.com/googleplay/android-developer/answer/15748846). They say what the
+>    review person can't do (step R) and why.
+> 3. In `mobile/app.config.ts`: `ios.privacyManifests` with the required-reason APIs the build
+>    uses (https://docs.expo.dev/guides/apple-privacy/, modified 2026-12-02),
+>    `ios.config.usesNonExemptEncryption: false` (HTTPS only), and every permission string.
+> 4. Two public web pieces, whose words are Cameron's:
+>    - A support page (for example `/support`, new, public) with the company's legal name, postal
+>      address, email and phone. App Store Connect's Support URL "must lead to actual contact
+>      information (legal address, email address, telephone number)". `src/config/legal.ts` has
+>      the name and the email only, so a founder supplies the address and phone first.
+>    - An anchor on `/privacy`'s deletion section (for example `#delete`) for Google's deletion
+>      link. It names the app as listed and says how to ask for deletion: Settings, or the support
+>      email (https://support.google.com/googleplay/android-developer/answer/13327111).
+>
+>    The privacy page's address goes in both stores' fields, and the settings sheet (step M) gets
+>    a row that opens it. Apple 5.1.1(i): "All apps must include a link to their privacy policy in
+>    the App Store Connect metadata field and within the app in an easily accessible manner".
+> 5. A test lists the outside hosts the CSP allows and the SDKs in `mobile/package.json`, and
+>    fails on any that `docs/store.md` doesn't name.
+>
+> Rules it keeps:
+> - Store words promise nothing the app doesn't do: no Jane Cash and no "the money account your AI
+>   can actually use" until the app shows it (step Z), and no savings figures or prices. These
+>   follow Apple 2.3.1(a), 2.3.7 and 2.3.14, and Google's policies on misleading claims
+>   (https://support.google.com/googleplay/android-developer/answer/9888077) and metadata
+>   (https://support.google.com/googleplay/android-developer/answer/9898842).
+> - Answers that change what the privacy page means are Cameron's, with counsel: stop and ask.
+>
+> Acceptance criteria:
+> - `npx expo config --type public` shows the privacy manifest, the encryption flag and every
+>   permission string
+> - The `mobile-release-check` skill's script, run on a throwaway `npx expo prebuild` output
+>   outside the repo, finds no debug signing, secret or missing permission string, shown as run.
+>   It reads committed native files and `app.json` only, so on `mobile/` itself it would check
+>   almost nothing
+> - The prebuild output targets Android API level 36 or higher, which Google Play has required of
+>   new apps and updates since 2026-08-31
+>   (https://developer.android.com/google/play/requirements/target-sdk), and its merged manifest
+>   asks for no `READ_MEDIA_*` or `RECORD_AUDIO` permission, shown as run
+> - The host and SDK test passes, and fails on a host `docs/store.md` doesn't name (tests)
+> - The support page and the anchor pass `npm run e2e:touched`, `npm run test:access` and
+>   `npm run check:e2e-wording`
+
+### Step 331: Builds and closed testing (V)
+
+> Read CLAUDE.md and this phase's intro and hard lines. The first builds to the team's testers,
+> then to outside testers. A founder presses every submit. Use the Expo plugin's
+> `eas-app-stores` and `eas-workflows` skills. Their Play notes still send you to Setup, API
+> access, Link; Google now has you invite the service account under Users and permissions
+> (https://developers.google.com/android-publisher/getting_started).
+>
+> Build:
+> 1. Submit profiles in `mobile/eas.json`, and workflows in `mobile/.eas/workflows/`, checked
+>    with `eas workflow:validate`.
+>    - Builds run only for PRs that change `mobile/`, so Expo's Free plan lasts (15 Android and
+>      15 iOS builds, and 60 minutes of workflows: https://expo.dev/pricing, read 2026-12-17). A
+>      founder moves to a paid plan if the queue holds the work up.
+>    - Nothing a branch can change reaches the store keys. They stay on a founder's computer,
+>      where `eas submit` runs. A pull request's workflow runs from its own head commit as Expo's
+>      GitHub robot, which has the Developer role by default
+>      (https://docs.expo.dev/eas/workflows/syntax/), and that role can manage credentials
+>      (https://docs.expo.dev/accounts/account-types/).
+>    - No update channel and no `expo-updates` for now (Cameron, 2026-12-18).
+> 2. The first builds go to TestFlight's internal testers and Google Play's internal track. Then
+>    the first external TestFlight build and Play's closed track go to review.
+>
+> Rules it keeps:
+> - Beta App Review can apply every guideline to the first external build. Apple 2.2: TestFlight
+>   builds "should comply with the App Review Guidelines". So steps E, O, P, Q, R, T and U come
+>   first. A founder has ready the documents App Review may ask for under 3.2.1, among them
+>   "Documentation showing your partnership with the financial institution or bank providing the
+>   underlying service" (the complete-review page, step U). Whether Apple accepts Plaid's for that
+>   is unconfirmed.
+> - "Beta" stays on TestFlight, and TestFlight access isn't tied to the founding-member payment.
+>   Apple 2.2: TestFlight apps "cannot be distributed to testers in exchange for compensation of
+>   any kind".
+> - New features reach the app only in a reviewed build whose notes describe them (step E).
+> - Google Play: "Starting April 2027, apps on Play will need to support Zero-Tap Sign-In Restore
+>   Credentials" (https://support.google.com/googleplay/android-developer/answer/17492799). Apps
+>   "subject to strict regulatory or compliance mandates that impact how your sign-in feature
+>   works (such as financial services or healthcare) may be eligible for an exemption". This
+>   phase doesn't build it. Whether the app adds it, and what it restores, or relies on an
+>   exemption is the founders' call before April 2027.
+>
+> Acceptance criteria:
+> - `eas workflow:validate` passes for each workflow, shown as run, and no workflow submits
+> - Every native library in the Android App Bundle supports 16 KB pages, checked on the built
+>   bundle. Google Play requires it of apps targeting API 35 and up, and from 2027-02-01 an update
+>   without it can't be released (https://developer.android.com/guide/practices/page-sizes)
+> - The first upload to App Store Connect shows no missing privacy manifest or signature warning.
+>   Hermes, React Native's JavaScript engine, is on Apple's list
+>   (https://developer.apple.com/support/third-party-SDK-requirements/)
+> - The iPhone app passes a check on an iPad, where it runs in compatibility mode (Apple 2.4.1:
+>   "iPhone apps should run on iPad whenever possible")
+> - With the accounts, and a founder pressing submit, a build reaches TestFlight's internal
+>   testers and Google Play's internal track. Then the first external TestFlight build and the
+>   closed track pass review. Both are recorded in the PR or its follow-up
+
+### Step 332: The public listing (W)
+
+**Waits for the founders' choice to go public, counsel's sign-off on the Terms and Privacy
+pages, and Plaid Production. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. The app on the App Store and Google Play,
+> for everyone the founders let in.
+>
+> Build:
+> 1. The listing in `docs/store.md`, in Cameron's words: a name of 30 characters at most that is
+>    free on the App Store; the subtitle, description and keywords; and screenshots. Apple
+>    requires the iPhone "Dynamic Island (medium display)" set (1179×2556 or 1206×2622), lists a
+>    large-display set too, and from April 2027 requires iPhone Duo screenshots for builds on the
+>    iOS 27.1 SDK
+>    (https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications).
+>    None of it says "beta", mentions Jane Cash or gives a figure.
+> 2. "Beta" leaves the words the public build shows.
+> 3. Age checks, only if counsel says the app needs them: Apple's Declared Age Range API through
+>    `expo-age-range` (https://docs.expo.dev/versions/latest/sdk/age-range/), and Google Play's
+>    age signals (in beta: https://support.google.com/googleplay/android-developer/answer/16569691).
+>
+> Rules it keeps:
+> - The Terms and Privacy pages are reviewed: `LEGAL_REVIEWED` and `SUPPORT_EMAIL` are set, and
+>   the draft banner and `CONTACT_PLACEHOLDER` are gone. Apple 2.1(a): "placeholder text, empty
+>   websites, and other temporary content should be scrubbed before submission".
+> - Plaid Production is in place: the Trial plan stops at 10 linked banks ever.
+> - With invite-only sign-up, someone who downloads the app without an invite can do nothing, and
+>   Apple 3.2.2(v) disallows "Arbitrarily restricting who may use the app". Whether sign-up opens,
+>   or people without an invite get a working path, is the founders' call before this step.
+> - A founder submits and releases, with managed publishing on Google Play.
+>
+> Acceptance criteria:
+> - The listing's text passes a wording test: no "beta", Jane Cash, rate, price or savings figure
+> - Changed pages pass `npm run check:e2e-wording` and `npm run e2e:touched`
+> - Both stores approve the release, and the founders record it in the PR
+
+### Step 333: Google and Sign in with Apple in the app (X)
+
+**Waits: sign-in in the app is email only for now (Cameron, 2026-12-18). Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Google through the phone's sign-in sheet,
+> and Sign in with Apple beside it on iPhone, as one step in two stacked PRs (Google first, then
+> Sign in with Apple). Neither reaches an app version without the other (Apple 4.8).
+>
+> Build:
+> 1. The Google hand-off. The app opens a new route in the phone's sign-in sheet
+>    (`openAuthSessionAsync`, with `preferEphemeralSession` so the sheet shares no Safari cookies),
+>    which sets the invite cookie and starts the existing Auth.js Google sign-in. A one-time code,
+>    kept as a hash for 60 seconds and bound to a challenge the app sent (S256), brings the
+>    session into the WebView.
+> 2. Sign in with Apple on iPhone, since Apple 4.8 asks an app that offers Google to "also offer as
+>    an equivalent option another login service". `expo-apple-authentication` gives Apple's
+>    identity token, which the server checks (issuer, audience, expiry and nonce). The web gets an
+>    Apple provider too, and Delete all my data revokes the person's Apple tokens
+>    (https://developer.apple.com/support/offering-account-deletion-in-your-app/).
+>
+> Rules it keeps:
+> - No Credentials provider: Auth.js refuses one without JWT sessions
+>   (https://authjs.dev/reference/core/errors), and Jane keeps database sessions.
+> - The adapter drops OAuth tokens on purpose (`src/lib/auth-adapter.ts`), so Apple's refresh
+>   token gets a user-owned store of its own with every data rule: encrypted, RLS, `LINEAGE`, a
+>   count in the export, and removal on deletion and trial deletion.
+> - The access proof doesn't attack public routes, so the code's replay, expiry and
+>   wrong-verifier tests are this step's own.
+> - The Sign in with Apple key is a live key from Apple's Developer Program, made by a founder and
+>   kept in Vercel. A founder registers the sending domains, with their SPF records, with Apple's
+>   private email relay, or sign-in links to "Hide My Email" addresses bounce
+>   (https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service).
+>
+> Acceptance criteria:
+> - A code works once, within 60 seconds, and only with its verifier; an Apple token with the
+>   wrong audience, an old one or a replayed one is refused; deletion calls Apple's revoke (tests
+>   on recorded responses, no network)
+> - `npm run test:access`, `TEST_DATABASE_URL=… npm test`, `npm run lint` and
+>   `npm run typecheck` pass
+
+### Step 334: Android notifications (Y)
+
+**Waits for the founders to add Firebase, a vendor outside this phase's carve-out
+(Cameron, 2026-12-18). Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Notifications on Android, as on iPhone.
+>
+> Build:
+> 1. A sender to Firebase Cloud Messaging from the server, beside step I's and off unless its
+>    settings are set. Expo: "For Android, you need to configure Firebase Cloud Messaging (FCM)"
+>    (https://docs.expo.dev/push-notifications/push-notifications-setup/).
+> 2. The app's notification switch on Android, as step J built it for iPhone, with Android tokens
+>    in step H's table and check, and `expo-notifications` back in Android's autolinking (step J
+>    leaves it out).
+>
+> Rules it keeps:
+> - Step H's caps, quiet hours, lock-screen words and data rules hold, and so do step J's rules.
+> - The founders' decision covers the Firebase library the app then carries. Its key is a
+>   founder's, in Vercel only. Stop and ask Cameron before the privacy page changes.
+>
+> Acceptance criteria:
+> - Step H's and step J's tests pass with an Android stand-in sender, and an Android-only person is
+>   chosen for push only once the sender is set up (tests)
+
+### Step 335: The Jane account in the app (Z)
+
+**Waits for a signed partner and counsel's agreement (Cameron, 2026-12-18; Apple 3.2.1(viii)).
+Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. What the first review hid, in a reviewed
+> app version.
+>
+> Build:
+> 1. Step E's list gives demo advice, the Jane Cash waitlist and the Jane account's features a
+>    version: the app version whose review notes describe them.
+> 2. The native Plan shows the waitlist choice where step 298 puts it, through a device-token
+>    version of its join (step S's kind).
+> 3. The review notes, the store privacy answers and the Financial features declaration are
+>    brought up to date, in Cameron's words with counsel, and the partner's documents go with the
+>    submission.
+>
+> Rules it keeps:
+> - Phase AX's hard lines hold: sandbox and simulated money only until both founders lift them.
+> - Step 298's rules hold for the waitlist: no amount, and words that promise no rate, date or
+>   outcome.
+>
+> Acceptance criteria:
+> - In the app the listed features show only from the reviewed version, and an older version
+>   still doesn't see them (tests)
+> - Two taps on the device-token join make one row, as on step 298's (tests)
+> - `npm run test:access`, `npm run e2e:touched`, `npm run lint` and `npm run typecheck` pass
+
 ## Depth first: the bar before new features (founder, 2026-10-21)
 
 Jane already has the breadth. Until the chat and suggestions are right, every lane works on
