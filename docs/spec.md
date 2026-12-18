@@ -4731,10 +4731,11 @@ text of 2026-12-17, which the decision replaces, and Phase P, which it changes o
   (`.claude/hooks/deny.mjs`, `.github/scripts/**`), so its run is flagged for a founder to read.
   CLAUDE.md's "Only a founder approves a PR past a gate" reads otherwise; making a switch flip
   block CI would reverse 11-06 for that gate, and is Cameron's call.
-- **Read-only mode: no concierge team (#734, 2026-10-25; `src/config/concierge.ts`).** Step 301
-  hands refusals and unclear replies to the team's queue (`/admin/queue`), but read-only mode
-  rests on there being no team. Who answers those hand-offs is decided before step 301's switch
-  could go on.
+- **Read-only mode: no concierge team (#734, 2026-10-25; `src/config/concierge.ts`).** Settled
+  on 2026-12-18: no team does Jane's work, the founders included. Jane does the work and keeps the
+  person told: what she can't finish goes back to the person with what happened and their next
+  step (step 301), never to a team's queue. The agent's code hands those cases to `/admin/queue`
+  today ("Passed to our team"), which step 301 changes for real accounts.
 - **"Linking feels scary" (founder, `src/config/import.ts`) and Plaid's Trial plan
   (`docs/setup/plaid-trial.md`).** Only 10 people can ever link a bank through Plaid on the
   Trial plan, and statement upload is the beta's main way in, so #1 can't reach 100 on Plaid
@@ -5396,8 +5397,10 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >    insurance switching and the chat's wording, so the opt-in is a narrow check of its own.
 > 2. A per-person beta opt-in, offered only while the switch is on and `mailMode` isn't "off"
 >    (in production, all three mail settings set): a consent screen naming what Jane will send
->    and to whom. That is the company's support address from the merchant directory (added by
->    the team, never guessed); the account holder's name and email, the request and the charges;
+>    and to whom. That is the company's support address: from the merchant directory, or found by
+>    Jane on the company's own website and checked against the company's own domain (never
+>    guessed, and shown to the person in the yes); the account holder's name and email, the
+>    request and the charges;
 >    and up to two answers from the person's records, which can include the card's last four
 >    digits. It goes from `EMAIL_FROM`, with replies to an address at `AGENT_INBOUND_DOMAIN`. The
 >    record is step 309's consent record (an opt-in row of its own kind), keeping who, when and
@@ -5412,7 +5415,17 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 > 4. No chat parts (founders, 2026-12-18): no chat message, dock card, chat intent, chat answer,
 >    chat button, Claude tool, `propose_action` or prompt line. The chat's Yes on a real account
 >    still means the steps.
-> 5. The words: stop and ask Cameron before writing the consent screen's words or any Terms or
+> 5. Jane does the work and keeps the person told; no team does it (founders, 2026-12-18). Jane
+>    handles every reply she can. When she can't finish (the company says no, wants a call,
+>    asks for a password or ID, sends a reply she can't read, never answers her follow-ups, has
+>    no support address Jane can check, or her own draft fails her checks twice), she tells the
+>    person, on the action's timeline and through the notifications they already get, what
+>    happened and the next step they can take (for a call, the number and what to say), and asks
+>    their yes for any new move (a counter-offer, another try). She never gives a password, ID or
+>    full card number. For an opted-in real account, `handOff` (`src/lib/agent/action.ts`) does
+>    this instead of queueing for a team ("Passed to our team" isn't shown); `/admin/queue` lists
+>    those cases only for the founders to fix Jane's code, not to do the work.
+> 6. The words: stop and ask Cameron before writing the consent screen's words or any Terms or
 >    Privacy words (the agency or authorisation wording that claim 4 under "Claims a lawyer must
 >    check" in `docs/legal/README.md` names). With Cameron's words, the Terms and Privacy drafts
 >    are updated and marked for counsel (the draft banner stays until `LEGAL_REVIEWED`), and the
@@ -5426,13 +5439,11 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   the Privacy page's "Jane doesn't contact companies for you" stay, and stay true for everyone
 >   who hasn't opted in (`src/app/legal-pages.test.tsx` and `e2e/legal.spec.ts` check the Terms
 >   sentence). The opted-in words go beside them.
-> - Production keeps handing actions to the team (`/admin/queue`) until `AGENT_INBOUND_DOMAIN`
->   is set: `mailMode` sends only with `RESEND_API_KEY`, `EMAIL_FROM` and `AGENT_INBOUND_DOMAIN`
->   all set, so if those settings go missing later, an opted-in person's yes goes to the queue.
->   Read-only mode rests on there being no concierge team (#734), so who answers the queue's
->   hand-offs is decided before the switch could go on. The switch and the opt-in are checked
->   again where the email is sent, so a preview or a dev machine with those keys can't write for
->   someone who isn't opted in.
+> - `mailMode` sends only with `RESEND_API_KEY`, `EMAIL_FROM` and `AGENT_INBOUND_DOMAIN` all set.
+>   If those settings go missing after someone opts in, their action isn't queued for a team:
+>   Jane tells them it couldn't be sent and gives them the steps. The switch and the opt-in are
+>   checked again where the email is sent, so a preview or a dev machine with those keys can't
+>   write for someone who isn't opted in.
 > - Phase M's ground rules hold (nothing without a yes, no passwords, every message through the
 >   guardrails and on the action's timeline, every agent step in `audit_log`), and in this beta
 >   the yes is the person's own, on each action. Company replies are untrusted text
@@ -5449,10 +5460,14 @@ fix that changes the chat: it keeps them, and its answers are scored with step 8
 >   legal tests pass unchanged
 > - With the switch on and the three mail settings stubbed in tests: a person who hasn't opted
 >   in gets nothing new; an opted-in person's tap on the new button starts one email action,
->   written only to the address the team added, and `recordDecision` still turns everyone else's
+>   written only to a checked company address, and `recordDecision` still turns everyone else's
 >   yes into "diy"; withdrawing stops what isn't sent. With `NODE_ENV=production` and no mail
->   settings, the opt-in isn't offered and an earlier opt-in's yes is handed to the team (outside
->   production `mailMode` writes to the simulated company) (tests)
+>   settings, the opt-in isn't offered and an earlier opt-in's action tells the person it couldn't
+>   be sent, with the steps (outside production `mailMode` writes to the simulated company)
+>   (tests)
+> - Each reason Jane can't finish (`handOff`'s callers in `src/lib/agent/run.ts`) ends, for an
+>   opted-in real account, with the person told what happened and their next step, and with no
+>   team queueing and no "Passed to our team"; a new move waits for the person's yes (tests)
 > - The consent screen's words are the ones Cameron gave and name what is sent and to whom, and
 >   the record holds who, when and the version, and is audited (tests)
 > - The PR changes nothing in the chat (no file under `src/app/chat/` or `src/lib/jane-agent/`)
