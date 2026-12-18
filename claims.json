@@ -3,5 +3,10 @@
   "task": "step-308",
   "lane": "lane:general",
   "expires": "2026-12-18T09:25:00.260Z"
+ },
+ {
+  "task": "step-298",
+  "lane": "lane:general",
+  "expires": "2026-12-18T10:30:25.357Z"
  }
 ]
