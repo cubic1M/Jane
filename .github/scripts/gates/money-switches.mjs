@@ -294,7 +294,7 @@ function bodyEnd(bare, from) {
   return bare.length;
 }
 
-const escaped = (name) => name.replace(/\$/g, "\\$");
+const escaped = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Each declaration of `name`: its kind, where it is, and a const's, let's or var's value.
 function declarations(bare, name) {
@@ -303,7 +303,7 @@ function declarations(bare, name) {
     "g",
   );
   return [...bare.matchAll(pattern)].map((m) => {
-    const kind = m[1].replace("*", "");
+    const kind = m[1].replace(/\*/g, "");
     const variable = kind === "const" || kind === "let" || kind === "var";
     return { kind, at: m.index, value: variable ? initializer(bare, m.index + m[0].length) : null };
   });

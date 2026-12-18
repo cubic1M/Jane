@@ -112,7 +112,9 @@ const PROTECTED_PATHS = [
   /^scripts\/check-ratchets\.mjs$/,
   // The real-money switches' files (spec step 308; their list is under .github/scripts, above) and
   // the test that pins them off.
-  ...LOCKED_FILES.map((file) => new RegExp(`^${file.toLowerCase().replace(/[.$]/g, "\\$&")}$`)),
+  ...LOCKED_FILES.map(
+    (file) => new RegExp(`^${file.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+  ),
   /^src\/gates\/money-switches\.test\.ts$/,
 ];
 
