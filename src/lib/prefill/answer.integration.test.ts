@@ -347,13 +347,16 @@ describe.runIf(url)("answering a blank on a fill sheet", () => {
 
   it("counts answers per person in the database and refuses past the limit", async () => {
     const userId = await person();
+    // This minute's window, not NOW's: any first use of a window may clean up the counters more than
+    // a day old (src/lib/rate-limit.ts), and NOW's day is long past, so its counter could go mid-count.
+    const now = new Date();
     const results: boolean[] = [];
     for (let i = 0; i < RATE_LIMITS.fillAnswers.limit + 5; i += 1) {
-      results.push((await hit("fillAnswers", userId, { client, now: NOW })).ok);
+      results.push((await hit("fillAnswers", userId, { client, now })).ok);
     }
     expect(results.filter(Boolean)).toHaveLength(RATE_LIMITS.fillAnswers.limit);
     // Another person's count is their own.
-    expect((await hit("fillAnswers", await person(), { client, now: NOW })).ok).toBe(true);
+    expect((await hit("fillAnswers", await person(), { client, now })).ok).toBe(true);
   });
 
   it("stops at the cap on the rows one person may hold in an area", async () => {
