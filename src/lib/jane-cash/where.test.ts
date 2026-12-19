@@ -112,6 +112,11 @@ describe("where the Jane Cash waitlist is offered", () => {
         "src/lib/audit.ts",
         "src/lib/db-scoped.ts",
         "src/lib/team-access.ts",
+        // Gate 1's scoreboard on /admin/metrics (spec step 299) counts who joined: its rows, its SQL
+        // and its words.
+        "src/lib/gate-one.ts",
+        "src/lib/gate-one-sql.ts",
+        "src/lib/gate-one-words.ts",
         // The chat's answer check, which only takes away (below).
         ...ANSWER_CHECK,
       ].sort(),

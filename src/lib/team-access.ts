@@ -129,6 +129,7 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
   },
   admin_viewed_action: onAction(() => "Viewed your request"),
   admin_viewed_metrics: notOnePerson,
+  gate_one_ai_answers_saved: notOnePerson,
   // The beta's activity log: the list holds no one person's data; their own timeline does.
   // A founder opened the screenshot the person attached to their feedback: it can show their money.
   admin_viewed_feedback_screenshot: {

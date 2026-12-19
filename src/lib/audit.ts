@@ -112,6 +112,9 @@ export type AuditEvent =
   | "admin_viewed_queue"
   | "admin_viewed_action"
   | "admin_viewed_metrics"
+  // A founder's Gate 1 #6 entry on /admin/metrics (spec step 299): how many linked people they
+  // asked, how many said yes and the day; no names (src/lib/gate-one-answers.ts).
+  | "gate_one_ai_answers_saved"
   // The beta's activity log (/admin/activity): the list, the funnel, or one person's timeline.
   | "admin_viewed_activity"
   | "action_status_changed"
