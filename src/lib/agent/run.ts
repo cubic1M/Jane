@@ -16,6 +16,7 @@ import {
   AGENT_SIGNATURE,
 } from "@/config/agent";
 import { CHARGES_PER_YEAR } from "@/config/detection";
+import { JOB_STUCK_MINUTES } from "@/config/jobs";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionType, DecisionSource, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail } from "@/lib/action-emails";
@@ -151,10 +152,17 @@ async function send(
   userId: string,
   action: LoadedAction,
   mail: { to: string; subject: string; body: string },
-  { client, send: deliver }: { client: PrismaClient; send: typeof sendAgentMail },
+  {
+    client,
+    send: deliver,
+    onHandOver = () => {},
+  }: { client: PrismaClient; send: typeof sendAgentMail; onHandOver?: () => void },
 ) {
   const replyTo = replyAddress(action.replyToken ?? "");
-  if ((await mailModeFor(userId, client)) === "email") {
+  const mode = await mailModeFor(userId, client);
+  // From here the email may have gone, even if what follows throws.
+  onHandOver();
+  if (mode === "email") {
     await deliver({ to: mail.to, subject: mail.subject, text: mail.body, replyTo });
   } else {
     // The simulated company answers through the same path a real reply takes.
@@ -182,29 +190,69 @@ export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "sk
 
 // Takes the next email for this job, or reports that another took it: two agent_step jobs for one
 // action (a double-click on /admin/merchants, a job run again) both read it before either wrote,
-// and both sent. Returns how to give it back if the email doesn't go.
+// and both sent. Returns how to give it back if the email doesn't go. The give-back only undoes
+// this claim: once another run has moved the action on, it changes nothing.
 async function claimStep(
   userId: string,
   action: LoadedAction,
-  data: { agentNextAt: Date; agentFollowUps?: { increment: number } },
+  data: {
+    agentNextAt: Date;
+    agentFollowUps?: { increment: number };
+    agentState?: "waiting_reply";
+  },
   client: PrismaClient,
 ): Promise<(() => Promise<unknown>) | null> {
   const db = scopedFor(userId, client);
-  const { count } = await db.actions.updateMany({
-    where: {
-      id: action.id,
-      agentNextAt: action.agentNextAt,
-      agentFollowUps: action.agentFollowUps,
-    },
-    data,
-  });
+  const before = {
+    agentState: action.agentState,
+    agentNextAt: action.agentNextAt,
+    agentFollowUps: action.agentFollowUps,
+  };
+  const { count } = await db.actions.updateMany({ where: { id: action.id, ...before }, data });
   if (count === 0) return null;
   return () =>
     db.actions.updateMany({
-      where: { id: action.id },
-      data: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
+      where: {
+        id: action.id,
+        agentState: data.agentState ?? action.agentState,
+        agentNextAt: data.agentNextAt,
+        agentFollowUps: action.agentFollowUps + (data.agentFollowUps?.increment ?? 0),
+      },
+      data: before,
     });
 }
+
+// Runs a claimed send. Before the email is handed to the mail provider (or the simulated company),
+// a failure gives the claim back, so a retry sends it. From then on it may have gone: a failure
+// passes the request to a person instead, because sending twice is worse than a person checking.
+async function sendClaimed(
+  userId: string,
+  action: LoadedAction,
+  giveBack: () => Promise<unknown>,
+  options: Required<Pick<Options, "client" | "now" | "notify">>,
+  work: (onHandOver: () => void) => Promise<StepResult>,
+): Promise<StepResult> {
+  let handedOver = false;
+  try {
+    return await work(() => {
+      handedOver = true;
+    });
+  } catch (error) {
+    if (!handedOver) {
+      await giveBack();
+      throw error;
+    }
+    log.error("Agent email may have gone, passed to the team", {
+      actionId: action.id,
+      error: String(error),
+    });
+    await handOff(userId, action, MAY_HAVE_GONE(merchantOf(action)), options);
+    return "handed_off";
+  }
+}
+
+const MAY_HAVE_GONE = (company: string) =>
+  `Jane wrote to ${company}, but something failed while it was sending, so it may or may not have gone. Check the sent mail before writing again.`;
 
 // One step: the first email, a follow-up when one is due, or a hand-off.
 export async function agentStep(
@@ -312,14 +360,26 @@ export async function agentStep(
   const first = action.agentMessages[0];
   const next = new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS);
   if (!first) {
-    const giveBack = await claimStep(userId, action, { agentNextAt: next }, client);
-    if (!giveBack) return "waiting";
-    try {
-      return await firstEmail(userId, action, to, chosen, { client, now, deliver, options });
-    } catch (error) {
-      await giveBack();
-      throw error;
+    // The claim moves the action to waiting_reply before the email goes, with a short lease, so a
+    // second run meeting it doesn't write too. A run still in the lease is sending; past it, the run
+    // ended without saying whether the email went, so a person checks. The lease is the job
+    // runner's stuck time: it never runs a job again before the run it gave up on has ended.
+    if (action.agentState === "waiting_reply") {
+      if (action.agentNextAt && action.agentNextAt > now) return "waiting";
+      await handOff(userId, action, MAY_HAVE_GONE(merchantOf(action)), options);
+      return "handed_off";
     }
+    const lease = new Date(now.getTime() + JOB_STUCK_MINUTES * 60_000);
+    const giveBack = await claimStep(
+      userId,
+      action,
+      { agentState: "waiting_reply", agentNextAt: lease },
+      client,
+    );
+    if (!giveBack) return "waiting";
+    return sendClaimed(userId, action, giveBack, options, (onHandOver) =>
+      firstEmail(userId, action, to, chosen, { client, now, deliver, options, onHandOver }),
+    );
   }
 
   // Already written: follow up if nothing came back in time, then pass it on.
@@ -345,7 +405,7 @@ export async function agentStep(
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  try {
+  return sendClaimed(userId, action, giveBack, options, async (onHandOver) => {
     await send(
       userId,
       action,
@@ -354,13 +414,10 @@ export async function agentStep(
         subject: first.subject.startsWith("Re: ") ? first.subject : `Re: ${first.subject}`,
         body: `Hello again,\n\nFollowing up on my message below. Could you let us know where this stands?\n\nThank you.\n${AGENT_SIGNATURE}\n\n${quoted}`,
       },
-      { client, send: deliver },
+      { client, send: deliver, onHandOver },
     );
-  } catch (error) {
-    await giveBack();
-    throw error;
-  }
-  return "followed_up";
+    return "followed_up";
+  });
 }
 
 // The first email to the company, drafted from the finding and checked before it goes.
@@ -374,11 +431,13 @@ async function firstEmail(
     now,
     deliver,
     options,
+    onHandOver,
   }: {
     client: PrismaClient;
     now: Date;
     deliver: typeof sendAgentMail;
     options: Required<Pick<Options, "client" | "now" | "notify">>;
+    onHandOver: () => void;
   },
 ): Promise<StepResult> {
   const finding = action.decision.finding;
@@ -412,7 +471,7 @@ async function firstEmail(
     );
     return "handed_off";
   }
-  await send(userId, action, { to, subject, body }, { client, send: deliver });
+  await send(userId, action, { to, subject, body }, { client, send: deliver, onHandOver });
   await setStatus(
     userId,
     action,
