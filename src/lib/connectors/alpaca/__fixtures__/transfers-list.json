@@ -1,0 +1,9 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: Retrieve List of Transfers for an Account, example-1, a returned ACH transfer (https://docs.alpaca.markets/us/reference/gettransfersforaccount, updated 2026-12-11), read 2026-12-18. Not the transfer's reason: Alpaca's words are never kept. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": [
+    {
+      "id": "497f6eca-6276-4993-bfeb-53cbbbba6f08",
+      "status": "RETURNED"
+    }
+  ]
+}

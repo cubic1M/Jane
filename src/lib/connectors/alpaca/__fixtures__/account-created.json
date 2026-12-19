@@ -1,0 +1,8 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: Getting Started with Broker API, 1. Create an Account, the response (https://docs.alpaca.markets/us/docs/getting-started-with-broker-api, updated 2026-11-16), read 2026-12-18. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": {
+    "id": "b9b19618-22dd-4e80-8432-fc9e1ba0b27d",
+    "account_number": "935142145",
+    "status": "APPROVED"
+  }
+}

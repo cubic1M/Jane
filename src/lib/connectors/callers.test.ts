@@ -162,13 +162,17 @@ describe("who calls the permission core", () => {
     }
   });
 
-  // Each has no caller yet. Whoever adds one names it here: the grant screen (step 307), what
-  // proposes a move (step 300's rule, step 302's cards, step 307's server) and what reads a
-  // partner's events (step 302).
-  it("nothing gives an AI a grant, proposes a move or applies a partner's event yet", () => {
+  // Each has no caller yet. Whoever adds one names it here: the grant screen (step 307) and what
+  // proposes a move (step 300's rule, step 302's cards, step 307's server).
+  it("nothing gives an AI a grant or proposes a move yet", () => {
     expect(usersOf("grantAccess", CONSENT)).toEqual([]);
     expect(usersOf("planAction", PIPELINE)).toEqual([]);
-    expect(usersOf("applyPartnerEvent", PIPELINE)).toEqual([]);
+  });
+
+  // Step 302: a partner's events, each applied once, move a move on. Alpaca's events cron reaches
+  // it through src/lib/connectors/alpaca/events.ts (src/lib/connectors/alpaca/callers.test.ts).
+  it("only the partner events' router applies a partner's event", () => {
+    expect(usersOf("applyPartnerEvent", PIPELINE)).toEqual(["src/lib/connectors/events.ts"]);
   });
 
   it("only the admin's own action marks a stuck move", () => {

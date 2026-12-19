@@ -1,0 +1,9 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: Create an Order for an Account, EquityOrderResponse (https://docs.alpaca.markets/us/reference/createorderforaccount, updated 2026-12-07), read 2026-12-18. The docs show no example of a buy by dollar amount (notional): this one is a limit order by quantity, and Jane reads only the fields every order has. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": {
+    "id": "7b08df51-c1ac-453c-99f9-323a5f075f0d",
+    "client_order_id": "5680c4bc-9ac1-4a12-a44c-df427ba53032",
+    "status": "accepted",
+    "filled_qty": "0"
+  }
+}

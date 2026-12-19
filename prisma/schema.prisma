@@ -615,6 +615,9 @@ model ConnectorConsent {
   // A grant's AI (its client's host); an agreement's revision at the partner.
   grantee           String?
   agreementRevision String?   @map("agreement_revision")
+  // Which of the partner's documents an agreement row is, by the partner's own name for it
+  // (Alpaca's customer_agreement, step 302). Null on every other kind.
+  agreement         String?
   // A grant's own limits, which only narrow the pipeline's caps; null keeps the cap.
   maxMoveCents      Int?      @map("max_move_cents")
   maxDayCents       Int?      @map("max_day_cents")
@@ -627,8 +630,9 @@ model ConnectorConsent {
   @@map("connector_consents")
 }
 
-// A connector's credential for one person: the vault (src/lib/connectors/vault.ts). One per person
-// and connector. Never log or return it.
+// A connector's credential for one person: the vault. One per person and connector. Never log or
+// return it. Alpaca's sandbox keeps its ids and their statuses here (src/lib/connectors/alpaca/
+// vault.ts), never a key, a tax id or a date of birth.
 model ConnectorCredential {
   id              String    @id @default(cuid())
   userId          String    @map("user_id")
@@ -636,8 +640,8 @@ model ConnectorCredential {
   // AES-256-GCM via src/lib/crypto.ts, rotated with the other secrets (src/lib/key-rotation.ts).
   secretEncrypted String    @map("secret_encrypted")
   expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
-  // The partner's own id for this link (a Stripe account id, a Plaid item id), so its webhooks find
-  // the person (src/lib/connectors/link-events.ts). Never a secret.
+  // The partner's own id for this link (a Stripe account id, a Plaid item id), or for Alpaca's
+  // sandbox a digest of its account id, so its events find the person. Never a secret.
   linkRef         String?   @map("link_ref")
   // active, or needs_relink once the partner says the link broke.
   status          String    @default("active")
@@ -709,8 +713,8 @@ model ConnectorAction {
   @@map("connector_actions")
 }
 
-// Each connector webhook delivery's event id, kept WEBHOOK_EVENT_DAYS to refuse a replay
-// (src/lib/connectors/webhooks.ts). Ids only: no body, no person.
+// Each partner event's id, kept CONNECTOR_EVENT_DAYS so a repeat changes nothing
+// (src/lib/connectors/events.ts). Ids only: no body, no person.
 model ConnectorWebhookEvent {
   id          String   @id @default(cuid())
   connectorId String   @map("connector_id")
@@ -720,6 +724,19 @@ model ConnectorWebhookEvent {
   @@unique([connectorId, eventId])
   @@index([receivedAt])
   @@map("connector_webhook_events")
+}
+
+// Where each of a partner's event streams was read up to (src/lib/connectors/alpaca/events.ts), one
+// row per stream: the last event id a read went past, when that event happened and when the stream
+// was last read. No person in it.
+model ConnectorEventCursor {
+  stream    String    @id
+  cursor    String?
+  eventAt   DateTime? @map("event_at") @db.Timestamptz(3)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("connector_event_cursors")
 }
 
 // This app's registration with Robinhood's sign-in, one per address it comes back to. Not personal

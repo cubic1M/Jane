@@ -4,13 +4,15 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { db as defaultClient } from "@/lib/db";
 import { freshSwitches } from "@/lib/ops-switches";
 import { systemDb } from "@/lib/system-db";
+import { alpacaRailStatus, type AlpacaRailStatus } from "./alpaca/rail-status";
 import { allConnectors, whyUnavailable, type Unavailable } from "./registry";
 
 // The admin's view of every adapter (/admin/connectors): who it's open to by the same locks the app
 // uses (a trial person, a sample person, a real person), whether its key names are set (names only,
 // never a value), how many people have it allowed, its last move and its last failure across
-// everyone but trial people; and how many live AI grants there are, by AI. Counts, names and times
-// only. Reverses part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18.
+// everyone but trial people; how many live AI grants there are, by AI; and Alpaca's sandbox rail
+// (step 302, ./alpaca/rail-status.ts). Counts, names, times, and for Alpaca's rail Jane's move ids,
+// amounts and notes. Reverses part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18.
 
 const WHY =
   "Admin connector status: counts and times across people, behind ADMIN_EMAILS and two-factor";
@@ -42,6 +44,8 @@ export type ConnectorStatusView = {
   adapters: AdapterStatus[];
   // Live AI grants (not revoked, not expired), by AI.
   grants: { grantee: string; live: number }[];
+  // Alpaca's sandbox rail, shown whether or not its adapters are registered.
+  alpaca: AlpacaRailStatus;
 };
 
 export async function connectorStatus({
@@ -54,7 +58,7 @@ export async function connectorStatus({
   now?: Date;
 } = {}): Promise<ConnectorStatusView> {
   const db = systemDb(WHY, client);
-  const [consents, grants, moves, failures] = await Promise.all([
+  const [consents, grants, moves, failures, alpaca] = await Promise.all([
     db.connectorConsent.groupBy({
       by: ["connectorId"],
       where: { kind: "connector", revokedAt: null, ...NOT_TRIAL },
@@ -84,6 +88,7 @@ export async function connectorStatus({
       take: 500,
       select: { connectorId: true, reason: true, updatedAt: true },
     }),
+    alpacaRailStatus({ client, env, now }),
   ]);
   // The kill switch thrown from /admin/health (the ops store) shows here as it applies in the app.
   await freshSwitches({ client });
@@ -107,5 +112,6 @@ export async function connectorStatus({
     grants: grants.flatMap((row) =>
       row.grantee ? [{ grantee: row.grantee, live: row._count._all }] : [],
     ),
+    alpaca,
   };
 }

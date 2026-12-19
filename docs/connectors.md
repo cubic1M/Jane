@@ -5,10 +5,10 @@ moves without the person's yes on that exact move and amount, every lock open, a
 AI proposed, that AI's live grant. Spec step 309 brought it back by the founders' decision of
 2026-12-18, reversing part of Lean cut 8 (#2473): the code is b4adeb942's, cut to the account.
 
-**Today it moves nothing.** No real adapter exists, none is registered at all (Alpaca's sandbox
-adapter comes in step 302, the practice twin in step 300), every real-money lock is shut in code,
-and the core's own switch isn't there yet, so it is off everywhere. The tests open each lock with a
-mock, and only there.
+**Today it moves nothing.** No real adapter exists, none is registered at all (step 302's Alpaca
+sandbox adapters are built, and only tests and a founder's sandbox run hand them in; the practice
+twin comes in step 300), every real-money lock is shut in code, and the core's own switch isn't
+there yet, so it is off everywhere. The tests open each lock with a mock, and only there.
 
 ## The locks
 
@@ -95,13 +95,61 @@ by a cancel. A named read runs with no grant, so who it is for is the caller's t
   since a named read runs with no grant: it changes nothing at the partner and hands back data,
   never the client or a part of it. With no grant the lock doesn't know who a read is for, so the
   code that calls one holds the trial rule: a trial person reaches no company's sandbox, by a read
-  either.
+  either. Step 302's client (`src/lib/connectors/alpaca/api.ts`) names two: `aprTiers`, Alpaca's
+  tier names for the sweep, read in the funding adapter's act, inside the grant and after every
+  check (an AI grant's limits and the daily caps included), so never for a trial person; and
+  `openStream`, the event streams the events cron reads, about no one person. The founders' local
+  contract run (`npm run connectors:contract`) reads both too, about no person: the accounts it
+  opens are a test identity's.
 - **`registry.ts`**: the registered adapters, each checked against its own definition and wrapped
   by the gate (none yet; the tests' twins are in `__fixtures__/`), and `whyUnavailable`.
 - **`consent.ts`**: the consent record (below): a person's consent to an adapter, an AI's grant,
   revoking either, and what the settings page shows.
 - **`pipeline.ts`**: the only way anything moves (below).
 - **`stuck.ts`** and **`status.ts`**: `/admin/connectors`.
+
+## Alpaca's sandbox credentials (step 302)
+
+Alpaca's broker dashboard (API/Devs > Credentials) gives one of two kinds of credentials. Both go
+in the same two variables. A third one, which holds no secret, says which kind they are:
+
+| Variable | Client credentials (what the dashboard gives now) | Legacy keys |
+| --- | --- | --- |
+| `ALPACA_BROKER_KEY_ID` | The Client ID | The key ID |
+| `ALPACA_BROKER_SECRET_KEY` | The client secret | The secret key |
+| `ALPACA_BROKER_AUTH` | Empty | `legacy` |
+
+The values can't say which kind they are: a client ID is 20 to 32 of A-Z and 0-9, and so is a key
+ID. So the setting says it. Empty means client credentials, the kind Alpaca recommends. Any other
+value sends nothing (`NOT_CONFIGURED`), and the events cron, which reads the setting the same way,
+does nothing. The client reads all three where it is handed its environment
+(`src/lib/connectors/alpaca/api.ts`, "Signing in"; Alpaca's Authentication page, read 2026-12-19).
+
+- **Client credentials.** The client trades the Client ID and secret for a token at Alpaca's
+  sandbox auth host, then sends the token to the Broker API. The secret goes only in that
+  request's form body, never in a header or a URL. A token lasts 15 minutes. The client keeps it
+  in memory, one per pair of values, and uses it until a minute before it runs out. Calls made at
+  once while there is none share one token request. A token request that fails is forgotten, so
+  the next call asks again. When the Broker API answers 401, the client gets one new token and
+  sends the call once more. A second 401 is the answer. So is a 401 for a token got that way: the
+  client keeps that token until it runs out. So credentials the Broker API keeps refusing cost at
+  most two token requests per token, never one per call.
+- **Legacy keys** go to the Broker API as HTTP Basic auth, as before. A 401 is the answer.
+- **What never leaves.** The secret and the token are never logged, returned, stored, or put in an
+  error or a URL. An error carries an HTTP status and a code of ours, never Alpaca's words:
+  `NO_TOKEN` when the auth host gave no token. Then the Broker API never got the call, or refused
+  it with a 401, so a buy that ends in `NO_TOKEN` was not placed, and is never looked up as one
+  that may have been.
+- **Sandbox hosts only.** `guardedFetch` (`src/lib/connectors/contract/guard.ts`) is the only
+  fetch. It lets through the Broker API's sandbox host and the sandbox auth host, and nothing else.
+
+**The contract check.** A founder runs `npm run connectors:contract` on their own machine, never in
+CI. It reads the three variables from `.env.local` on that machine. A value there wins over one in
+`.env`, where a copy of `.env.example` holds empty ones, and a value set in the shell wins over
+both. When its first read fails with a 401 or 403 from either host, the run stops at once, with
+"check the two keys". Any other refusal from the auth host stops it too, with its HTTP status:
+nothing gets through without a token. A read that worked goes on, even after a 401 the client got
+past with a new token. A setting it doesn't know stops it before anything is sent.
 
 ## The consent record
 
@@ -139,9 +187,12 @@ its AI and its end, and that no limit is negative.
   approved text in `consentText`, stored word for word, or the consent is refused (`needs_text`),
   and an AI's grant never carries it. An AI's grant itself needs its approved words, or it is
   refused (`needs_text`). A partner's own agreements are `agreement` rows, not scopes: nothing in
-  this step writes one, the database refuses one without its words
-  (`ck_connector_consents_words_kept`), and step 302 stores the partner's text as the partner gives
-  it. No adapter is registered, so no approved text exists anywhere yet.
+  this step writes one, and the database refuses one without its words
+  (`ck_connector_consents_words_kept`). Step 302 reads them for Alpaca's sandbox (the `agreement`
+  column names which of Alpaca's documents a row is, sent with its `signed_at`, `ip_address` and
+  `revision`), and only its tests write them; showing a partner's agreements to a person, in the
+  partner's own text, waits for Cameron and counsel. No adapter is registered, so no approved text
+  exists anywhere yet.
 
 ## An AI's grant
 
@@ -186,11 +237,18 @@ Every step writes to `audit_log` (`connector_action_*`) and `analytics_events`.
 `connector_execute` stays in `RETIRED_JOB_KINDS` (`src/lib/jobs.ts`): a job left under it is closed
 as done and never runs anything.
 
-**Left for step 302.** The yes writes the move as approved and then queues its job, in two writes:
-a crash between them leaves an approved move that nothing runs. It moves nothing, stays on the
-person's page as in its hold and can be cancelled there; nothing re-queues it yet. Step 302, the
-first to run real sandbox moves, adds that (a sweep of approved moves past their hold with no
-job), alongside its reading of the partner's events.
+**Stranded approvals (step 302).** The yes writes the move as approved and then queues its job, in
+two writes: a crash between them leaves an approved move that nothing runs. It moves nothing, stays
+on the person's page as in its hold and can be cancelled there. `requeueStranded`
+(`src/lib/connectors/requeue.ts`) queues a job for each approved move with none, once its hold is
+`CONNECTOR_STUCK_MINUTES` past (never a trial person's), and the run claims the move from approved,
+so it never runs twice. It covers every adapter's approved moves, not only Alpaca's. Its one caller
+is the events cron (`/api/cron/alpaca-events`), which calls it first, and that cron does nothing at
+all unless the core's switch is on and both of Alpaca's keys are set, nor while `KILL_CONNECTORS` or
+any of Alpaca's three adapter ids in `CONNECTORS_KILLED` stops it; it isn't scheduled yet either. So
+until the founders turn the core on nothing re-queues a stranded move, and after that only a
+deployment with Alpaca's keys set and its adapters running does, for every adapter, until another
+job calls it too.
 
 **One undo window.** For money the hold is the one day `TRANSFER_DELAY_DAYS` promises, kept by the
 pipeline alone: `CONNECTOR_HOLD_MINUTES.money` is that day, and the adapter is handed the day it
@@ -274,7 +332,9 @@ nightly settlement, outside any grant.
   on"), and are his to read with it.
 - **The words on an AI's grant screen** (step 307), and labels for any scope an AI's grant needs
   beyond today's (reading findings, proposing moves).
-- **Labels for new scopes** a partner needs (step 302's bank link and sweep enrolment).
+- **Labels for new scopes** a partner needs. Step 302's bank link rides `open_accounts` and its
+  sweep enrolment `move_own_money`, and its sandbox deposit asks for no `ach_debit_authorization`
+  (test bank numbers, no real debit); a real partner's ACH pull needs that scope's approved text.
 - **A partner's agreements and the ACH debit authorization**, with counsel. Without approved text,
   `ach_debit_authorization` can't be granted.
 - **Step 301's opt-in words**, with counsel.
@@ -289,7 +349,8 @@ nightly settlement, outside any grant.
 
 The vault, the read and connect flows (`read.ts`, `connect.ts`, `link-events.ts`, the
 `[connectorId]` pages), the webhook route and its signature checks, the Home-card hook
-(`for-card.ts`), `connect-tap`, the cancel route, `env-check.ts` and the `connectors:check` and
-`connectors:contract` scripts, `src/lib/tax-transcripts/`, `scripts/new-connector.mjs` and
-`scripts/connector-walk-person.mjs`, and every partner from Lean cut 8 (Alpaca's adapter and
-contract checks come back in step 302; Method waits for step 305).
+(`for-card.ts`), `connect-tap`, the cancel route, `env-check.ts` and the `connectors:check`
+script, `src/lib/tax-transcripts/`, `scripts/new-connector.mjs` and
+`scripts/connector-walk-person.mjs`, and every partner from Lean cut 8 but Alpaca (step 302
+restored its adapter, its contract checks cut to Alpaca and the `connectors:contract` script;
+Method waits for step 305).

@@ -5,8 +5,9 @@ import { MarketDataError, MarketDataNotConfigured } from "./types";
 
 // Alpaca market data (spec step 289). A stub for Stage B: the request URLs and the
 // parsing of its responses are written and tested against recorded responses, and nothing calls
-// out unless ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are set. Jane never creates an Alpaca account:
-// the founder does, and the keys go in the environment, never in code.
+// out unless ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY are set. These are the founder's own
+// account's keys: Jane opens no real account at Alpaca (only test accounts in its Broker API
+// sandbox, step 302), and the keys go in the environment, never in code.
 
 const ALPACA_DATA_URL = "https://data.alpaca.markets";
 

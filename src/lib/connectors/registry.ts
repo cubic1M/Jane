@@ -79,8 +79,10 @@ export function buildRegistry(connectors: readonly Connector[]): ReadonlyMap<str
   return registry;
 }
 
-// The registered adapters. None yet, and no real one: Alpaca's sandbox adapter comes in step 302
-// and the practice twin in step 300. The tests' twins live in ./__fixtures__/.
+// The registered adapters. None yet, and no real one: Alpaca's sandbox adapters (step 302,
+// ./alpaca/connector.ts) aren't registered, so tests and a founder's sandbox run hand them in
+// (useConnectorsForTests); the practice twin comes in step 300. The tests' twins live in
+// ./__fixtures__/.
 const CONNECTORS: readonly Connector[] = [];
 
 let registry: ReadonlyMap<string, Connector> = buildRegistry(CONNECTORS);

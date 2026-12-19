@@ -1,14 +1,12 @@
 # Stage B: the partner swap
 
-Stage A (Phase AW, steps 288–297) runs automated investing on practice money: a paper ledger,
-the sample market, demo advice only, `REAL_ACCOUNT_ADVICE = false`. Stage B puts a licensed
-broker-dealer or RIA partner behind the same code. This is the exact list of what the swap
-needs. Nothing on it is built yet, and none of it ships without the founder and counsel.
-
-What stays as built: the five levels and the questionnaire (`src/planning/practice-level.ts`),
-the model portfolios (`src/config/portfolios.ts`), the autopilot's plan (`planTrades`), the
-daily scan (`src/planning/practice-scan.ts`), the trade log, the pause switches, the cards and
-the chat answers.
+Stage A (Phase AW, steps 288–297) ran automated investing on practice money: a paper ledger, the
+sample market, demo advice only, `REAL_ACCOUNT_ADVICE = false`. Lean cuts 3, 4 and 5 (#2461,
+#2469) removed its practice portfolio: the paper broker, the autopilot's plan, the daily scan, the
+questionnaire and the market-history cron are gone. Stage B puts a licensed broker-dealer or RIA
+partner behind the seams that are on main (section 2). Alpaca is the first partner and Atomic the
+fallback (Phase AX). Nothing is signed, so everything here runs in Alpaca's sandbox or on simulated
+money, and none of it reaches a real person without the founders and counsel.
 
 ## 1. Decisions that come first (founder and counsel)
 
@@ -29,79 +27,133 @@ the chat answers.
   - `HARVEST_PARTNERS` (whether ITOT, IXUS and AGG are "not substantially identical" for the
     wash-sale rule is a question for the tax adviser).
 
-## 2. The broker adapter (one file)
+The list above is the record of what was decided first. Lean cuts 3, 4 and 5 removed most of the
+constants it names along with the practice portfolio; of them only `TARGET_MIXES`
+(`src/config/investing.ts`) is still in the code. Whatever comes back with the swap is signed off
+as the list says.
 
-- A `PartnerBroker` beside `PaperBroker` in `src/lib/practice/broker.ts`, implementing
-  `Broker`. `practiceBroker()` picks it from config, never per request. The interface gains:
-  - `cancel(orderId)`, as the spec names it;
-  - an order status (`placed`, `filled`, `partly_filled`, `rejected`, `cancelled`), because
-    real fills aren't instant.
-- `placeOrder` today returns a fill at the day's close. A real order is placed, then filled
-  later. That needs:
-  - an order row with the partner's order id and status (a `PracticeTrade` gains
-    `externalId` and `status`, or a sibling `BrokerOrder` table);
-  - a webhook or poll that records the fill price and quantity;
-  - the ledger state rebuilt from fills, not from orders.
-- Orders are notional (dollars), as the plan makes them. The partner must support fractional,
-  dollar-amount orders, or the plan rounds to whole shares (`planTrades` would then carry
-  quantities).
-- **Timing.** The cron runs after the close (`/api/cron/practice-scan`, 21:30 UTC), so real
-  orders queue for the next open. Holidays, halts, partial fills and rejected orders each need
-  a reason in the log, and they never retry silently.
-- **Hard limits stay in Jane's code**, checked before every order (`violates`), even if the
-  partner checks too.
+**Opening accounts (founders, 2026-12-18).** Beside the Stage A rule (section 3): Jane opens
+accounts in Alpaca's sandbox for test identities only, with invented names, a new `@example.com`
+address each time, a Social Security number in an area SSA never issues and invented bank numbers,
+never a real person's data (step 302). Opening a real person's account is the founders' and
+counsel's call (step 304). Until then the Stage A rule stands for every real person.
+
+## 2. The seams on main
+
+- **Orders: `BrokeragePartner`** (`src/lib/brokerage/partner.ts`). `brokeragePartner()` returns
+  `simulatedBrokerage`, which fills every order on paper at the demo price and records it in
+  `brokerage_orders`. `refuseCrypto` refuses a whole batch with any crypto in it, whichever
+  partner is in use. A `Confirmation` is `filled`, `rejected` or `pending`: a real partner accepts
+  an order and fills it later, so its confirmation stays `pending` until its events say how it
+  went.
+- **Money: `MoneyMovementPartner`** (`src/lib/money-movement/partner.ts`, step 144).
+  `moneyPartnerFor` returns the stand-in, which records each transfer and moves nothing, for a
+  person whose data is only the demo bank, and nothing for anyone else. A partner with `release`
+  keeps each transfer in Jane's own queue until its day, so an undo before then never reaches it.
+- **The grant lock** (step 309, `docs/connectors.md`). A partner's own client is wrapped by
+  `gatedPartner` (`src/lib/connectors/gate.ts`): each of its acting methods works only inside the
+  grant the pipeline opens around a registered adapter's act, never for a trial person, and only
+  the reads it names answer without one. The core's own switch, `PERMISSION_CORE`, is declared
+  nowhere, so the core is off everywhere.
+- **Alpaca's sandbox adapter** (step 302, `src/lib/connectors/alpaca/`). Three adapters behind
+  the lock: `alpaca_sandbox` opens a test account and links its bank, `alpaca_sandbox_funding`
+  moves money in and out by ACH and enrolls the account in Alpaca's FDIC Bank Sweep, and
+  `alpaca_sandbox_orders` places buys by dollar amount. The sweep reads Alpaca's tiers when it
+  runs, inside the grant, and enrolls with an explicit tier; with none, the enrollment stays
+  simulated and nothing more is sent. Alpaca's sandbox hosts are the only hosts (the Broker API's,
+  and the auth host's for a token); no production host is in the code. None is registered: tests
+  and a founder's sandbox run hand them in.
+  `brokeragePartner()` still returns `simulatedBrokerage`, and `moneyPartnerFor` never returns
+  Alpaca's rail, so no page reaches Alpaca.
+
+What the swap still needs here:
+
+- `brokeragePartner()` and `moneyPartnerFor` pick the partner from config, never per request,
+  once the founders and counsel say so, in the same PR as the CLAUDE.md change.
+- Orders are notional (dollars). Alpaca takes dollar amounts from $1, as market orders for the
+  day, in assets it marks fractionable; anything else needs whole shares.
+- Timing: a day order placed after the close waits for the next session. Holidays, halts,
+  partial fills and rejected orders each need a reason in the record, and never retry silently.
+- Hard limits stay in Jane's code, checked before every order, even if the partner checks too.
 
 ## 3. Accounts, keys and records
 
 - Account opening and KYC happen at the partner, in the partner's flow. Jane never creates an
   account (Stage A rule). Jane stores the partner's account id per user, encrypted with
   AES-256-GCM under `TOKEN_ENCRYPTION_KEY`, as Plaid tokens are, and never logs or returns it.
-- New env vars, added to `.env.example`:
-  - the partner's API key and secret, and its environment (sandbox or live);
-  - its webhook signing secret.
-- The questionnaire answers and the level they gave become the suitability record: stored with
-  the date, the version of `TARGET_MIXES` and the reason sentence. That's already shown, but it
-  isn't kept per change today.
-- `audit_log`: real orders, fills, cancels, pauses and level changes get their own events
-  (`practice_trade` stays for paper). They're added to `src/lib/team-access.ts`.
+- The sandbox exception (section 1): step 302 opens sandbox accounts for test identities only.
+  It keeps Alpaca's ids (the account, its number, the bank relationship, each transfer it sent)
+  and their statuses, and the sweep enrollment's status, in the vault (`connector_credentials`),
+  encrypted as above, and never a key, a tax id or a date of birth. A move's own reference is a
+  digest of Alpaca's id (of Jane's key, for an enrollment left simulated), or Jane's own id for a
+  buy, never Alpaca's id.
+- One new env var, with no secret in it. Alpaca's broker sandbox credentials go in
+  `ALPACA_BROKER_KEY_ID` and `ALPACA_BROKER_SECRET_KEY`, already in `.env.example`, and
+  `ALPACA_BROKER_AUTH` says how they are sent: empty for client credentials, traded for a token,
+  or `legacy` for keys sent as HTTP Basic auth (`docs/connectors.md`). The hosts are always the
+  sandbox's, with no setting to change them. Alpaca's event streams are authenticated
+  reads, not signed webhooks, so there is no webhook secret: a cron reads them from a stored
+  cursor (`/api/cron/alpaca-events`), after queueing any approved move whose job was never queued
+  (`src/lib/connectors/requeue.ts`). It does nothing unless the core's switch is on, both keys
+  are set and `ALPACA_BROKER_AUTH` is empty or `legacy`, nothing while `KILL_CONNECTORS` or any
+  of the three adapters' ids in `CONNECTORS_KILLED` stops it, and it isn't in `vercel.json`'s
+  schedule until the founders turn the core on. The queueing covers every adapter's approved
+  moves, not only Alpaca's: until another job does it too, a deployment without Alpaca's keys, or
+  with one of its ids stopped, queues no stranded move of any adapter (`docs/connectors.md`).
+- A suitability record (the person's answers and the level they gave, with the date and the
+  version of `TARGET_MIXES`) is built with the swap: Stage A's questionnaire went with the
+  practice portfolio.
+- `audit_log`: real orders, fills, cancels and pauses get their own events, added to
+  `src/lib/team-access.ts`. The sandbox adapter's moves use the pipeline's events
+  (`connector_action_*`) and the vault's (`connector_credential_stored`).
 
 ## 4. Market data
 
-- Set `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` and `ALPACA_DATA_FEED`, plus
-  `EDGAR_USER_AGENT` for filings. `marketData()` switches to Alpaca by itself. Set
-  `ANTHROPIC_MODEL_NEWS` to turn on Claude news summaries (step 293).
-- Run `/api/cron/market-history` once. It loads `historyTickers()`, which is the model ETFs
-  only today. **Add the swap partners** (ITOT, IXUS, AGG) and the watched stocks, so the scan
-  and the backtests (step 295) have real closes for everything the ledger can hold.
+- Set `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` and `ALPACA_DATA_FEED` (`.env.example`):
+  `marketData()` switches to Alpaca by itself (`src/lib/market/alpaca.ts`). These are the
+  market-data keys, not the broker's.
 - The sample market stays for tests and the Try Jane people. It must never price a real order:
-  `PartnerBroker` takes its prices from the partner's fills, not from `marketData()`.
+  a real partner's prices come from its fills, not from `marketData()`.
 
 ## 5. Taxes and lots
 
-- Stage A keeps one position per fund at average cost, and builds lots from the practice trades
-  (`lotsFor`). With real money, lots and cost basis come from the partner, and the 1099-B is
-  the record.
+- With real money, lots and cost basis come from the partner, and the 1099-B is the record.
+  `lotsFor` (`src/planning/investment-taxes.ts`) builds lots from a holding's transactions today.
 - The wash-sale check must look at **every account the person has**: Plaid investment
-  transactions, the 401(k), IRAs and dividend reinvestment, not only the practice ledger.
-  `washReplacements` in `src/planning/investment-taxes.ts` already takes buys from any account;
-  the scan has to be fed them.
-- A harvest only runs in a taxable account. The scan has to know the account type.
+  transactions, the 401(k), IRAs and dividend reinvestment. `washReplacements` in the same file
+  already takes buys from any account.
+- A harvest only runs in a taxable account, so whatever suggests one has to know the account
+  type.
 
 ## 6. What the person sees
 
 - The label changes from "Demo advice: sample data, not financial advice" to the partner's
   required disclosure. Cards and chat answers keep a percentage, a reason and the caps.
-- A card's button still opens only the details or the pause switch. Approving a real trade is
-  a separate, explicit flow, if counsel requires one.
+- Approving a real trade or a real transfer is its own explicit yes on that move: the
+  pipeline's (step 309), with its hold as the one undo window.
+- Every FDIC, insurance, sweep or rate sentence waits for Cameron and counsel, from Alpaca's own
+  terms. No rate and no coverage figure is in the code, Jane never calls itself a bank, and
+  Alpaca's sweep is always "Alpaca's FDIC Bank Sweep".
 - Pausing must stop orders not yet sent, and say plainly what was already placed.
 
-## 7. Tests the swap adds
+## 7. Tests
 
-- A contract test of `PartnerBroker` against recorded partner responses (place, fill, partial
-  fill, reject, cancel), as the Alpaca adapter has.
-- A test that no code path places a real order without an advice-mode and counsel-approved
-  flag, and that the paper broker stays the default.
-- A test that a real order breaking `AUTOPILOT_LIMITS` is never sent.
-- A test of the wash-sale check across a real account and the practice ledger.
-- Zero calls to the partner in the unit suite, enforced like the Anthropic guard
-  (`src/test-setup/no-anthropic.ts`).
+What step 302 has:
+
+- `src/test-setup/no-alpaca.ts`: any request from a test to an Alpaca host fails and is counted,
+  as the Anthropic guard does (`src/test-setup/no-anthropic.ts`).
+- Contract tests on fixtures in `src/lib/connectors/alpaca/__fixtures__/`, shaped from Alpaca's
+  documented examples (each file names its page and date), run in CI without the network. A
+  founder's run of `npm run connectors:contract` against the sandbox prints field names and yes
+  or no, never values, refuses under CI, and with `CONNECTOR_RECORD=1` writes cleaned responses in
+  their place.
+- Every refusal (crypto, a deposit sent as an order, a move over a cap, a missing grant, a trial
+  person) happens before any call to Alpaca, and with the core's switch off every person still
+  gets the simulated seams.
+
+What the swap adds:
+
+- A test that no code path places a real order or moves real money without the locks in
+  `src/config/real-money.ts`, and that the simulated seams stay the default.
+- A test that a real order breaking the hard limits is never sent.
+- A test of the wash-sale check across a real account and every other account.

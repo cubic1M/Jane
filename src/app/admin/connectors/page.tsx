@@ -10,12 +10,14 @@ import { momentLabel } from "@/lib/day-label";
 import { requireAdmin } from "@/lib/session";
 import { AdminNav } from "../admin-nav";
 import { AdminTable } from "../admin-table";
+import { AlpacaRail } from "./alpaca-rail";
 
 // The permission core on one page (spec step 309, src/lib/connectors/status.ts): each adapter, who
 // it's open to by the same locks the app uses, its key names set or missing (never a value), how
 // many people have it allowed, its last move and last failure (trial people in none of these); the
-// live AI grants by AI; and moves stuck in running, to mark once checked with the partner. Reverses
-// part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18.
+// live AI grants by AI; Alpaca's sandbox rail (step 302); and moves stuck in running, to mark once
+// checked with the partner. Reverses part of Lean cut 8 (#2473) by the founders' decision of
+// 2026-12-18.
 
 const MUTED = "text-sm text-zinc-600 dark:text-zinc-400";
 
@@ -97,7 +99,10 @@ function StuckRow(a: StuckAction) {
 
 async function Connectors() {
   const admin = await requireAdmin();
-  const [{ adapters, grants }, stuck] = await Promise.all([connectorStatus(), stuckActions()]);
+  const [{ adapters, grants, alpaca }, stuck] = await Promise.all([
+    connectorStatus(),
+    stuckActions(),
+  ]);
   await logAudit({ type: "admin", id: admin.id }, "admin_viewed_connectors", null, {});
   if (stuck.length > 0) {
     await logAudit({ type: "admin", id: admin.id }, "admin_viewed_stuck_actions", null, {
@@ -146,6 +151,7 @@ async function Connectors() {
           ))}
         </ul>
       )}
+      <AlpacaRail rail={alpaca} />
       <h2 className="text-xl font-semibold">Stuck in running</h2>
       <p className={MUTED}>
         Moves still running {CONNECTOR_STUCK_MINUTES} minutes after they started: the run stopped

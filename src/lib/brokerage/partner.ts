@@ -21,7 +21,9 @@ export type OrderRequest = {
 
 export type Confirmation = OrderRequest & {
   orderId: string;
-  status: "filled" | "rejected";
+  // pending: the partner took the order and fills it later (Alpaca's sandbox, spec step 302); the
+  // simulated partner fills or rejects at once.
+  status: "filled" | "rejected" | "pending";
   quantity: number;
   priceCents: number;
   confirmation: string | null;

@@ -40,7 +40,8 @@ export function killed(name: KillSwitch): boolean {
 export const isKillSwitch = (name: unknown): name is KillSwitch =>
   typeof name === "string" && Object.hasOwn(SWITCHES, name);
 
-// Adapters stopped one by one, by id, comma-separated: CONNECTORS_KILLED=alpaca_sandbox,practice.
+// Adapters stopped one by one, by exact id, comma-separated. Alpaca's sandbox is three adapters:
+// CONNECTORS_KILLED=alpaca_sandbox,alpaca_sandbox_funding,alpaca_sandbox_orders stops it all.
 // Like the switches above it only stops things: whatever else says, a listed adapter does nothing.
 export function adaptersKilled(
   env: Record<string, string | undefined> = process.env,

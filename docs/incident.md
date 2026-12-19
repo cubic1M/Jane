@@ -64,6 +64,7 @@ this on the real project yet, so time it the first time you practise.
 | Sign everyone out | In Neon's SQL editor, on the production branch: `DELETE FROM sessions;` Sign-in checks that table on every request | Real run |
 | Close sign-up | `BETA_INVITE_ONLY` is on unless set to `false`. Revoke codes at `/admin/invites` | `src/lib/invites.test.ts` |
 | Turn off Try Jane | Remove `TRY_JANE` and redeploy | `src/lib/trial.integration.test.ts` |
+| Stop Alpaca's sandbox | `CONNECTORS_KILLED=alpaca_sandbox,alpaca_sandbox_funding,alpaca_sandbox_orders` and redeploy. Each id stops only its own adapter (account and bank, money in and out and the sweep, buys), so list all three; any one also stops its events cron. `KILL_CONNECTORS` stops every adapter | `src/lib/connectors/registry.test.ts`, `src/app/api/cron/alpaca-events/route.test.ts` |
 | Stop the agent contacting a company | Production hands those actions to the team unless `SIMULATED_AGENT=1`, and real accounts are off in code (`CONCIERGE_ACTIONS.realAccounts`) | `src/lib/agent/agent-units.test.ts`, `src/lib/voice/provider.test.ts` |
 | Cap Claude's spend | `CHAT_MONTHLY_CAP_CENTS=1` and redeploy | `src/config/agent-chat.test.ts` |
 | Remove one person's data | They use "Delete all my data" in settings, or a founder does it with their consent | `docs/beta-checklist.md` |

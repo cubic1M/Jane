@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:access": "ACCESS_PROOF=1 vitest run src/security/access-proof/access.proof.test.ts --silent=passed-only",
+    "connectors:contract": "ACCESS_PROOF=1 CONNECTOR_CONTRACT=1 node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/vitest/vitest.mjs run src/lib/connectors/contract/contract.proof.test.ts",
     "test:e2e": "playwright test",
     "postinstall": "prisma generate",
     "check:launch": "node scripts/launch-check.ts",
