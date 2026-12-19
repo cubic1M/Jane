@@ -1,0 +1,15 @@
+{
+  "today": "2026-12-09",
+  "contentType": "application/pdf",
+  "status": "read",
+  "reason": null,
+  "checkLevel": "text_checked",
+  "pageCount": 2,
+  "billDate": "2026-11-05",
+  "accountLast4": "0604",
+  "newChargesCents": 29040,
+  "lineCount": 12,
+  "chargeLineCount": 10,
+  "serviceCount": 1,
+  "noteCount": 1
+}

@@ -35,6 +35,8 @@ const LIMITED_BY: Record<string, string> = {
   "src/lib/agent/read-reply.ts": "metered by its callers",
   "src/lib/check-in.ts": "metered by its callers",
   "src/lib/documents/extract.ts": "metered by its callers",
+  // The bill check reads a bill; its job hands it meteredClaude (src/lib/bills).
+  "src/lib/bills/read.ts": "metered by its callers",
   "src/lib/drafts.ts": "metered by its callers",
   "src/lib/explain.ts": "metered by its callers",
   "src/lib/read-fields.ts": "metered by its callers",
