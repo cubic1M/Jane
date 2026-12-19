@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ShownLink } from "@/components/shown-link";
 import { AccountList } from "@/components/account-list";
 import { AppHeader } from "@/components/app-header";
+import { JaneCashJoin } from "@/components/jane-cash-join";
 import { TryFeedbackBox } from "@/components/try-feedback-box";
 import { ViewTracker } from "@/components/view-tracker";
 import { isFirstDetectionComplete, moneyFoundParts, yearlyFoundCents } from "@/detection/engine";
@@ -9,6 +10,7 @@ import { listAccountSummaries } from "@/lib/accounts";
 import { CARD_SELECT } from "@/lib/cards";
 import { scopedDb } from "@/lib/db-scoped";
 import { explanationFor } from "@/lib/card-text";
+import { onJaneCashWaitlist } from "@/lib/jane-cash/waitlist";
 import { requireUser } from "@/lib/session";
 import { savingsLine } from "@/lib/savings-text";
 import { LoadingBar } from "@/components/loading-bar";
@@ -117,13 +119,19 @@ async function ReportContent({
     scanRunning,
   });
   // Every check's result, once Jane has read everything (never while it's still reading).
-  const checks =
-    state === "nothing" || state === "found"
-      ? await loadCheckup(
+  // Then too, for a real person, whether they're on the Jane Cash waitlist: the box below is
+  // offered until they are (spec step 298). Only read here: the join is the person's own tap.
+  const scanned = state === "nothing" || state === "found";
+  const janeCashBox = scanned && !isTrialUser(user.id);
+  const [checks, janeCashJoined] = await Promise.all([
+    scanned
+      ? loadCheckup(
           user.id,
           findings.map((f) => f.type),
         )
-      : [];
+      : [],
+    janeCashBox ? onJaneCashWaitlist(user.id) : false,
+  ]);
   // The time-sensitive first, then what each is likely to be worth (src/lib/report-state.ts).
   const ordered = reportOrder(findings);
   // The shareable result card (src/lib/share-card.ts); sample data never shares.
@@ -273,6 +281,10 @@ async function ReportContent({
           state={String((await searchParams).feedback ?? "") || undefined}
         />
       )}
+
+      {/* Where every new link lands after its first scan: the Jane Cash waitlist, for every real
+          person whose accounts Jane has read, idle cash or not, until they join (spec step 298). */}
+      {janeCashBox && <JaneCashJoin from="report" joined={janeCashJoined} />}
 
       {accounts.length > 0 && (
         <details className="border-t border-zinc-200 pt-3 dark:border-zinc-800">

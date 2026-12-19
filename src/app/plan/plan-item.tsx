@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import type { PlanOption } from "@/config/plan";
 import { answerItem, revertItem, type ItemState } from "./actions";
 import { CARD_ROOMY } from "@/components/card";
+import { JaneCashJoin } from "@/components/jane-cash-join";
 
 const PRIMARY =
   "inline-flex h-11 items-center justify-center rounded-full bg-emerald-700 px-5 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50";
@@ -27,6 +28,8 @@ export type PlanItemView = {
   savings: string;
   urgent: boolean;
   options: readonly PlanOption[];
+  // An idle-cash item's Jane Cash waitlist (spec step 298), with whether the person is on it.
+  janeCash?: { joined: boolean };
 };
 
 type Choice = "yes" | "no";
@@ -35,7 +38,9 @@ type Choice = "yes" | "no";
 // instant ... not just remove the options, just grey them out, and there should be a revert
 // button"): the choice is marked, the other greyed, and Revert offered, while the answer is saved
 // behind; only an error puts it back, with one line. Read-only mode (a real account): "Show me
-// how" opens the item's page, with Jane's steps, drafts and Mark done, and nothing else.
+// how" opens the item's page, with Jane's steps, drafts and Mark done; the item has no Yes or No.
+// An idle-cash item also offers the Jane Cash waitlist on its own line under its buttons, a tap
+// that answers nothing (spec step 298).
 export function PlanItem({ item, readOnly = false }: { item: PlanItemView; readOnly?: boolean }) {
   const [chosen, setChosen] = useState<{ choice: Choice; changed: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +226,9 @@ export function PlanItem({ item, readOnly = false }: { item: PlanItemView; readO
           )}
         </form>
       )}
+      {/* After the form, never in it: the join isn't one of the item's answers. Its name has no
+          item title, which carries the idle cash's dollar figure. */}
+      {item.janeCash && <JaneCashJoin from="plan" joined={item.janeCash.joined} />}
     </li>
   );
 }

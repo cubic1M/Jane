@@ -116,6 +116,10 @@ export type AuditEvent =
   | "admin_viewed_activity"
   | "action_status_changed"
   | "membership_paid"
+  // The Jane Cash waitlist (spec step 298): the person joined it, and from where (the card, the
+  // plan item or the box on /report); never an amount, a rate or a balance
+  // (src/lib/jane-cash/waitlist.ts).
+  | "jane_cash_waitlist_joined"
   | "item_removed"
   // The read-only Robinhood connection (src/lib/robinhood/): a code of ours, never its words.
   | "robinhood_connected"

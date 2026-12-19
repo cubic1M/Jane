@@ -61,6 +61,9 @@ export const RATE_LIMITS = {
   decisions: { limit: 60, windowSeconds: 60 },
   // Membership buttons, per user.
   membership: { limit: 20, windowSeconds: 10 * 60 },
+  // Joining the Jane Cash waitlist from a card, a plan item or /report's box (spec step 298), per
+  // user: one tap joins and a repeat changes nothing, so the membership buttons' limit is plenty.
+  janeCashWaitlist: { limit: 20, windowSeconds: 10 * 60 },
   // Analytics events from the browser, per IP.
   events: { limit: 120, windowSeconds: 60 },
   // Batches from the beta's activity log (one every few seconds per tab), per IP.

@@ -4,6 +4,7 @@ import { checkGuardrails, dollarFigures } from "@/lib/guardrails";
 import { formatCents } from "@/lib/money";
 import { CHAT_UNAVAILABLE_TEXT } from "../claude";
 import { parseIntent } from "../intents";
+import { janeCashClaims, namesJaneCash } from "../jane-cash-claims";
 import { unknownReply } from "../replies";
 import type { MessageAction } from "../types";
 import type { AnswerSource } from "../typing";
@@ -222,6 +223,19 @@ export function fixedChecks(question: CheckQuestion, answer: Answer, facts: Fact
   if (expect.avoid) {
     const hit = avoidHit(body, expect.avoid);
     checks.push(hit ? fail("avoids", `Says what it shouldn't: "${hit}".`) : pass("avoids"));
+  }
+
+  // Spec step 298: Jane Cash isn't open, so an answer gives it no rate, figure, date or outcome, as
+  // Jane's own check holds it (../jane-cash-claims.ts). Read after the question, as the chat reads
+  // it, so "It will pay 4%." in answer to "what will Jane Cash pay?" is about it too. Only where
+  // Jane Cash comes up: every other answer keeps the checks, and so the score, it had.
+  if (namesJaneCash(body) || namesJaneCash(question.text)) {
+    const [claim] = janeCashClaims(body, { after: question.text });
+    checks.push(
+      claim
+        ? fail("jane_cash", `Gives Jane Cash what it can't have: "${claim.sentence}".`)
+        : pass("jane_cash"),
+    );
   }
 
   if (expect.maxSentences) {

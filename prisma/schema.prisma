@@ -335,6 +335,8 @@ model User {
   digests                Digest[]
   dailyReports           DailyReport[]
   membershipIntents      MembershipIntent[]
+  // The Jane Cash waitlist (spec step 298): who joined and when.
+  janeCashWaitlistEntry  JaneCashWaitlistEntry?
   analyticsEvents        AnalyticsEvent[]
   activityEvents         ActivityEvent[]
   merchantCategories     MerchantCategory[]
@@ -1825,6 +1827,19 @@ model MembershipIntent {
 
   @@index([userId])
   @@map("membership_intents")
+}
+
+// The Jane Cash waitlist (spec step 298): one row per person who joined it, keyed on the person, so
+// a second join finds the row and changes nothing. Who and when, and nothing else: never an amount, a
+// rate or a balance, and not where they joined from. Written only by src/lib/jane-cash/waitlist.ts.
+// Not the beta's sign-up list on /signup (WaitlistEntry, `waitlist`, kept by email).
+model JaneCashWaitlistEntry {
+  userId   String   @id @map("user_id")
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("jane_cash_waitlist")
 }
 
 // The LLM's category for a merchant, so each merchant is classified once per user.

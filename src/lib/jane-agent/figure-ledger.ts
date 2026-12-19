@@ -2,6 +2,7 @@ import { CALENDAR_DATES } from "@/config/figure-ledger";
 import { CASH_RATES_AS_OF } from "@/config/cash";
 import { pageDate } from "./answer-dates";
 import { Calculations } from "./calculated-figures";
+import { janeCashClaims } from "./jane-cash-claims";
 import { promisedOutcomes, realAccountClaims } from "./real-account-claims";
 
 // What Claude's chat answer may state as a number, and about what. The guardrails' flat list asks
@@ -56,7 +57,9 @@ type FigureProblemKind =
   | "rate_no_date"
   | "return_claim"
   | "directive"
-  | "promised_outcome";
+  | "promised_outcome"
+  // Spec step 298: a rate, figure, date or claim given to Jane Cash, which isn't open.
+  | "jane_cash_claim";
 
 export type FigureProblem = { kind: FigureProblemKind; said: string; why: string };
 
@@ -231,7 +234,9 @@ export class FigureLedger {
   private readonly facts: Fact[] = [];
   private readonly calculations = new Calculations();
   // A real account (not the demo's advice mode): its answers also pass the real-account claims.
-  constructor(private readonly options: { realAccount?: boolean } = {}) {
+  // The person's question, when there is one: an answer is read after it for Jane Cash (spec step
+  // 298), so "It will pay 4%." in answer to "what will Jane Cash pay?" is about Jane Cash.
+  constructor(private readonly options: { realAccount?: boolean; question?: string } = {}) {
     // The day the savings rates were set (src/config/cash.ts) is a date an answer may say.
     const [, , month, day] = ISO_DATE.exec(CASH_RATES_AS_OF) as RegExpExecArray;
     this.facts.push({
@@ -748,6 +753,16 @@ export class FigureLedger {
       problems.push({ kind: "estimate_not_labelled", ...p });
     }
     problems.push(...this.rateProblems(answer));
+    // Spec step 298: Jane Cash isn't open, so nothing gives it a rate, figure, date or outcome, on a
+    // real account and under the demo label alike. A rate on file said with its date passes the
+    // rate checks above; it never passes this (./jane-cash-claims.ts).
+    for (const claim of janeCashClaims(answer, { after: this.options.question })) {
+      problems.push({
+        kind: "jane_cash_claim",
+        said: claim.sentence,
+        why: `"${claim.sentence}" ${claim.why}`,
+      });
+    }
     if (this.options.realAccount) {
       for (const claim of realAccountClaims(answer)) {
         problems.push({
