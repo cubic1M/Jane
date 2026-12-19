@@ -211,6 +211,7 @@ async function claimStep(
     agentNextAt: Date;
     agentFollowUps?: { increment: number };
     agentState?: "waiting_reply";
+    status?: "in_progress";
   },
   client: PrismaClient,
 ): Promise<Claim | null> {
@@ -237,21 +238,41 @@ type Held = Pick<LoadedAction, "agentState" | "agentNextAt" | "agentFollowUps">;
 type Claim = { held: Held; giveBack: () => Promise<unknown> };
 
 // Hands the request to a person only while `held` still describes it: a reply that closed it, or a
-// team member who took it, meanwhile isn't undone. Otherwise the reason only goes on the timeline.
+// team member who took it, meanwhile isn't undone, and only `movedOn` goes on the timeline. A run
+// that meets a hand-off another run already made for the same reason writes nothing.
 async function handOffIfHeld(
   userId: string,
   action: LoadedAction,
   held: Held,
   reason: string,
+  movedOn: string,
   options: Required<Pick<Options, "client" | "now" | "notify">>,
 ): Promise<StepResult> {
-  const { count } = await scopedFor(userId, options.client).actions.updateMany({
+  const db = scopedFor(userId, options.client);
+  const { count } = await db.actions.updateMany({
     where: { id: action.id, ...held },
     data: { agentState: "handed_off", handoffReason: reason, agentNextAt: null, status: "queued" },
   });
-  if (count > 0) await handOff(userId, action, reason, options);
-  else await note(userId, action.id, reason, options.client);
-  return "handed_off";
+  if (count > 0) {
+    try {
+      await handOff(userId, action, reason, options);
+    } catch (error) {
+      // It's already with the team (the write above); the timeline still says why.
+      log.error("Agent hand-off records failed", { actionId: action.id, error: String(error) });
+      await note(userId, action.id, `Passed to our team: ${reason}`, options.client).catch(
+        () => undefined,
+      );
+    }
+    return "handed_off";
+  }
+  const current = await db.actions.findFirst({
+    where: { id: action.id },
+    select: { agentState: true, handoffReason: true },
+  });
+  if (!(current?.agentState === "handed_off" && current.handoffReason === reason)) {
+    await note(userId, action.id, movedOn, options.client);
+  }
+  return "skipped";
 }
 
 // Runs a claimed send. Until the email went or may have gone, a failure gives the claim back, so a
@@ -279,18 +300,24 @@ async function sendClaimed(
       error: String(error),
     });
     const company = merchantOf(action);
-    return handOffIfHeld(
-      userId,
-      action,
-      held,
-      handedOver === "email" ? MAY_HAVE_GONE(company) : SAMPLE_FAILED(company),
-      options,
-    );
+    return handedOver === "email"
+      ? handOffIfHeld(userId, action, held, MAY_HAVE_GONE(company), MOVED_ON(company), options)
+      : handOffIfHeld(
+          userId,
+          action,
+          held,
+          SAMPLE_FAILED(company),
+          SAMPLE_FAILED(company),
+          options,
+        );
   }
 }
 
 const MAY_HAVE_GONE = (company: string) =>
   `Jane may already have emailed ${company}. Our team will check, so nothing is sent twice.`;
+// The request had moved on (a reply closed it, or the team took it), so nobody is asked to check.
+const MOVED_ON = (company: string) =>
+  `Jane's last email to ${company} may or may not have gone. The request had already moved on, so nothing more is sent.`;
 // Sample mode: the message went to the simulated company, never a real one.
 const SAMPLE_FAILED = (company: string) =>
   `Jane wrote to the sample ${company}, then hit a problem saving it.`;
@@ -327,16 +354,19 @@ export async function agentStep(
       agentNextAt: action.agentNextAt,
       agentFollowUps: action.agentFollowUps,
     };
+    // Judged by the mail mode now: a demo-bank claim whose person linked a real bank since goes to a
+    // person too, which never sends twice.
     if ((await mailModeFor(userId, client)) === "simulated") {
-      const { count } = await scopedFor(userId, client).actions.updateMany({
+      // Queued first, so a claim given back always has a job to come back to.
+      await enqueueJob("agent_step", { userId, actionId: action.id }, { client, now });
+      await scopedFor(userId, client).actions.updateMany({
         where: { id: action.id, ...held },
         data: { agentState: "working", agentNextAt: now },
       });
-      return count > 0
-        ? agentStep(userId, actionId, { client, now, send: deliver, notify })
-        : "waiting";
+      return "waiting";
     }
-    return handOffIfHeld(userId, action, held, MAY_HAVE_GONE(merchantOf(action)), options);
+    const company = merchantOf(action);
+    return handOffIfHeld(userId, action, held, MAY_HAVE_GONE(company), MOVED_ON(company), options);
   }
   // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
   if (!(await conciergeMode(userId, { client }))) {
@@ -464,10 +494,16 @@ export async function agentStep(
     );
     return "handed_off";
   }
+  // A first email whose run ended before its own update is still "queued": the follow-up puts it
+  // where the sweep and the follow-up limit see it (a give-back leaves that, as it's true).
   const claim = await claimStep(
     userId,
     action,
-    { agentNextAt: next, agentFollowUps: { increment: 1 } },
+    {
+      agentNextAt: next,
+      agentFollowUps: { increment: 1 },
+      ...(action.status === "queued" ? { status: "in_progress" as const } : {}),
+    },
     client,
   );
   if (!claim) return "waiting";
@@ -548,16 +584,25 @@ async function firstEmail(
   // Only while the claim still holds: a reply acted on meanwhile, or the team, moved it on.
   const { count } = await scopedFor(userId, client).actions.updateMany({
     where: { id: action.id, agentState: "waiting_reply", agentNextAt: lease },
-    data: { agentNextAt: nextAt, status: "in_progress" },
+    data: { agentNextAt: nextAt, status: "in_progress", startedAt: action.startedAt ?? now },
   });
   if (count > 0) {
-    await setStatus(
-      userId,
-      action,
-      "in_progress",
-      { agentState: "waiting_reply", agentNextAt: nextAt, userTodo: null },
-      options,
-    );
+    // The email went and is saved, and the action says so: what's left (the finding's status, the
+    // person's email) failing is logged, never a reason to pass the request on.
+    try {
+      await setStatus(
+        userId,
+        action,
+        "in_progress",
+        { agentState: "waiting_reply", agentNextAt: nextAt, userTodo: null },
+        options,
+      );
+    } catch (error) {
+      log.error("Agent status update after a sent email failed", {
+        actionId: action.id,
+        error: String(error),
+      });
+    }
   }
   // The email is on the timeline: a failed analytics row mustn't count as a failed send.
   try {
