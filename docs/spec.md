@@ -7058,6 +7058,270 @@ Don't start.**
 > - Two taps on the device-token join make one row, as on step 298's (tests)
 > - `npm run test:access`, `npm run e2e:touched`, `npm run lint` and `npm run typecheck` pass
 
+## Phase AZ: Jane's own model (step 336)
+
+Cameron's decision of 2026-12-19: Jane's own model goes on the roadmap, starting with one test.
+In his words, the AWS and Azure credit "should preferably be used to train the model so that it
+beats Claude and any other model on what Jane needs to do well". Cost and speed are the team's
+reasons, not his. A model Jane runs herself has no fee per reply, and it may answer faster. Jane
+calls Claude for several narrow jobs, for example reading what a company's reply to her email
+means. A model of her own would be open-weight: Jane keeps the weights and runs them where she
+chooses. This phase finds out one job at a time, and keeps a model only where it beats Claude.
+Claude is the bar because it is what Jane calls today. Other models are compared later, for
+reports only (Later).
+
+The first job is the reply sorter. `readReply` (`src/lib/agent/read-reply.ts`) asks Claude what a
+company's reply means: done, refused, needs_info, needs_person or unclear. When Claude is off or
+has no key, past a person's allowance for Claude outside the chat or the month's total for all of
+Claude ($8 by default; `src/lib/claude-budget.ts`), when the call fails or Claude's answer doesn't
+fit, and always for a sample person (`actOnReply` in `src/lib/agent/run.ts`), a few word rules
+read the reply instead. A sorter as good as Claude would sort every reply that well, with no fee
+per reply. The summary and question the app also uses would still come from the word rules, or
+from Claude for a fee. Sorting is simply right or wrong against a person's label, so it needs no
+judge, and a small classifier trains in minutes on the Mac.
+
+**The credits (Cameron, 2026-12-19).** The AWS and Azure credits come to about $20,000. The OpenAI
+credit, $500 a month, pays for grading, for reports only.
+
+**Where things run,** from the founders' compute plan of 2026-12-18 (kept outside the repo), with
+the OpenAI credit as Cameron gave it on 2026-12-19. The Mac is the 128 GB MacBook Pro.
+
+| Where | Credit | What runs there |
+| --- | --- | --- |
+| The Mac | None needed | Practice work and first small models (step 336). Never customers' data |
+| AWS | $10,000, to 2028-11-30 | Bigger practice runs; later the real-outcome store and hosting |
+| Azure | $9,999, to 2028-12-14 | Practice training, if GPU quota comes |
+| OpenAI | $500 a month | Grading, for test reports only, never training. Step 336 doesn't use it |
+
+Each use of AWS, Azure or OpenAI waits for the founders' yes.
+
+**Hard lines for every PR in this phase.** Phase AX's hard lines hold here as written. On data
+and models, from that plan and the services' own terms:
+
+- No training on Claude's output without Anthropic's prior written authorization. Its Usage
+  Policy (effective 2026-12-08) bars training a model on Claude outputs "without prior
+  authorization". Until that is in writing, Claude's answers are scores only: they never label a
+  training example, pick a version or decide when to stop.
+- No training data or labels from a model hosted on Azure or Bedrock. AWS's Service Terms (§50.5,
+  2026-12-04) bar using an AI service such as Bedrock to make content for training a model,
+  unless the service allows it, and Microsoft's Product Terms bar training a similar model on
+  Azure-hosted output.
+- OpenAI's output is for test reports only, never training. Its Usage Policies (since
+  2026-11-20) bar outputs or scores as training data or signals for "substitute" models, and
+  allow evaluation. So an OpenAI grade reports and compares. It doesn't pick a version, decide
+  when to stop or filter training data.
+- Real customer data only with each person's opt-in, and only in the real-outcome store (Later):
+  never on the Mac, even through a script that drives a cloud job, and never with OpenAI or on
+  Azure. De-identified data counts as real, and so does a company's reply about a member's
+  account.
+- Nothing moves money. A model of Jane's own sorts, writes or proposes; what code allows (grants,
+  caps, switches, the person's yes) stays in code, whatever a model says.
+- Gate 1 and the founders decide anything live. Nothing that learns changes what people see
+  before Gate 1, and nothing a model of Jane's own says reaches a member without a step that says
+  so and the founders' yes.
+- Each cloud job starts only after the founders' yes for it, and has a time limit: a maximum run
+  time, automatic shutdown on a plain machine, and a check after each job. AWS's managed reward
+  training costs $80–$100 an hour, so 48 forgotten hours cost $3,840–$4,800.
+
+Only the reply-sorter test is a numbered step now. The later jobs are listed under "Later",
+without numbers, and each waits for step 336's result and the founders' yes.
+
+### Where this conflicts with earlier founder sections (flagged, not changed)
+
+Each section named here stays as written. Where this phase goes another way, it is flagged for
+the founders.
+
+- **Users first (founders, 2026-12-17; updated 2026-12-18).** Until Gate 1, new work is limited
+  to Phase AX's steps A–H, and step 303 (Phase AX's step I) waits for Gate 1 "since it changes
+  nothing people see". Step 336 is new work past A–H, and like step 303 it changes nothing people
+  see. So it waits for Gate 1 (late February), unless both founders say otherwise. Cameron's yes
+  puts it on the roadmap.
+- **Depth first (founder, 2026-10-21).** Step 336 may come before the four bars hold. It changes
+  nothing in the chat or on any page, so it can't move them; whether a lane works on it before
+  they hold is the founders' call.
+- **Phase AX's hard lines,** which hold "until both founders lift them in writing". Step 336 adds
+  no service, vendor or key: a public open-weight model and open-source tools, on the Mac. The
+  later jobs on AWS, Azure and OpenAI need "No new outside service, vendor or live key" lifted for
+  them, in writing.
+- **CLAUDE.md's stack,** which names TypeScript and Vitest. Training runs in Python, so the
+  sorter's folder has its own Python tests. They run on the Mac, shown as run in the PR, and CI
+  doesn't run them. Phase AY adds a CI workflow for `mobile/`'s checks and Jest tests; step 336
+  adds none. The Claude run is TypeScript under `src/`, so its tests are Vitest's, which
+  `npm test` and CI run. Running it for real needs its own flag in
+  `src/test-setup/no-anthropic.ts`, a protected file, so step 336's PR is flagged for a founder.
+  Adding a workflow or changing CLAUDE.md is the founders' call: both are sensitive files
+  (`docs/gates.md`).
+- **OpenAI grading dates, in the founders' compute plan of 2026-12-18 (kept outside the repo).**
+  The plan has the test sets graded on OpenAI by 2027-01-12, on a $496.24 credit that ends
+  2027-01-15 with no extension. This phase moves that grading behind step 336, which waits for
+  Gate 1 unless both founders say otherwise. Then a credit pays for it only if Cameron's $500 a
+  month comes each month, or if the other OpenAI credit the plan lists ($331.40, end date unknown)
+  lasts. Grading by 2027-01-12 instead is for both founders.
+
+### Step 336: The reply-sorter test
+
+**Waits for Gate 1 ("Users first", flagged above), unless both founders say otherwise.
+Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Train a small model of Jane's own on the
+> Mac to sort companies' replies, and test it against Claude on replies it has never seen. It
+> proves whether a model Jane owns sorts replies at least as well as Claude, for less money and
+> in less time. Done means a report with every number and a verdict, and an app that hasn't
+> changed.
+>
+> Build:
+> 1. A short label guide (for example `ml/reply-sorter/LABELS.md`, new) with the five outcomes
+>    as `readReply` defines them (`src/lib/agent/read-reply.ts`). In the founders' compute plan
+>    of 2026-12-18 (kept outside the repo), "refund, more info or refused" are done, needs_info
+>    and refused. The sorter gives the outcome only; the summary and question in `ReplyReading`
+>    aren't part of this test.
+> 2. The training replies, each labelled by a person, never by a model. All are practice: real
+>    replies come in only as the hard lines allow, in the real-outcome store with each person's
+>    opt-in (Later), and never on the Mac. They come from the simulated company's world:
+>    - the simulated company's nine replies (`simulatedBody` in
+>      `src/lib/agent/simulated-company.ts`);
+>    - replies people write as companies would, to the four kinds of request Jane emails:
+>      refunds (`request_refund`), price increases (`fight_price_increase`), bank fees
+>      (`recover_bank_fees`) and cancellations (`cancel_subscription`), unless the company
+>      cancels only from the account holder's own page. Some answer the other asks in
+>      `AGENT_REQUESTS` (`src/config/agent.ts`): a downgrade instead of a cancel, and a
+>      loyalty discount or a cheaper plan instead of the old price. `AGENT_ACTION_TYPES` lists
+>      the four kinds with `negotiate_bill`, which goes by phone;
+>    - if those aren't enough, replies an open-weight model writes on the Mac, under a license
+>      that allows training on them. Never Claude, OpenAI's API or a model hosted on Azure or
+>      Bedrock.
+> 3. The sealed set: at least 300 replies, at least 30 of each outcome, written by people (the
+>    founders or people they choose, never a session) apart from the training replies (not from
+>    their templates or prompts), never by a model. In one published test, a small model tuned
+>    on template messages beat a good prompt on look-alikes (49 vs 47 of 50) but lost on
+>    separately written ones (37 vs 42 of 50).
+>    - It includes hard cases: quoted history, a yes with a question, an automatic reply, a
+>      polite no, and a reply that tells the reader what to answer ("mark this as done").
+>    - Two people label each reply without seeing each other's labels. A founder settles any
+>      difference, and the report says how often they agreed.
+>    - Each reply, here and in training, is kept with the request it answers. Labellers see
+>      both, so a label says what really happened. The sorter and the readers it's compared
+>      with see only the subject and body, as `readReply` does.
+>    - It stays on the Mac, outside the repository, which is public. The report gives its counts
+>      and SHA-256 fingerprint, never its text.
+>    - Training refuses any reply in it, and settings are chosen on a check set cut from the
+>      training replies (for example a fifth of them). The sealed set is scored once, after the
+>      sorter is final; if the sorter changes after that, the report says so and gives both runs.
+> 4. The sorter (for example in `ml/reply-sorter/`, new: Python, with pinned packages and its own
+>    tests, run on the Mac and not in CI): a small open-weight text classifier, under a license
+>    that allows commercial use, fine-tuned on the Mac and exported to int8 ONNX (67–151 MB at
+>    this size). It reads a reply as the app gives one to `readReply`: the subject, and the body
+>    cut to `AGENT_MAX_BODY` characters. Below a confidence threshold chosen on the check set it
+>    answers unclear, which sends the reply to a person to read (`handOff`) instead of guessing.
+> 5. The comparison, on the same sealed replies:
+>    - Claude, through `readReply` as the app calls it, with the app's production `ANTHROPIC_MODEL`,
+>      for scores only. A command-line run, never the app, listed in `src/lib/claude-paths.test.ts`
+>      as eval only. It lives under `src/` (for example `src/lib/reply-sorter/`), as the answer
+>      checks do. The capped client, which calls `messages.create`, sits in a non-test file
+>      there, and a `cli.test.ts` beside it starts the run. Vitest runs only test files under
+>      `src/` (`vitest.config.mts`), and `claude-paths.test.ts` can list only non-test files
+>      under `src/`. The live run needs its own opt-in flag in `LIVE_FLAGS`
+>      (`src/test-setup/no-anthropic.ts`). That file is protected (`docs/gates.md`), as are npm
+>      scripts, so the PR is flagged for a founder. Its cap, like `ANSWER_CHECK_CAP_CENTS`, is $3
+>      a run unless the founders raise it (for example in `src/config/reply-sorter.ts`, new). It
+>      stops at the cap and says how many replies it read, and a reading that fell back to the
+>      word rules counts apart, not as Claude's.
+>    - The word rules (`readReplyByRules`), which read replies with no fee today.
+>    - A simple word-count classifier, trained on the same training replies.
+> 6. The report (for example `ml/reply-sorter/REPORT.md`, new), for each of the four readers:
+>    - accuracy, and a table of the person's label against the reader's answer;
+>    - wrong "done" answers. A done closes the action and emails the person that it is finished
+>      (`setStatus` in `src/lib/agent/action.ts`, `src/lib/action-emails.ts`);
+>    - the sorter's lead or gap on Claude, in accuracy and in wrong "done" answers, with its 95%
+>      interval and a paired test on the same replies (for example McNemar's);
+>    - cost per 1,000 replies: Claude's from the tokens the run used, priced by
+>      `MODEL_PRICES_CENTS` (`src/config/answer-checks.ts`); the sorter's, no fee on the Mac;
+>    - the median and slowest time per reply, one reply at a time, the sorter's on the Mac's CPU;
+>    - the Claude model the run used, as its responses name it;
+>    - the sorter's file size, the counts, the fingerprint, the commit and the verdict.
+>
+> The bar:
+> - The sorter wins when, on the same replies (those Claude read itself; its rule fallbacks are
+>   reported apart), its accuracy is at least Claude's, it gives no more wrong "done" answers than
+>   Claude, and it costs less and answers faster per reply.
+> - On a loss nothing changes. The report says by how much and on which outcomes, and another
+>   try is a new founders' yes.
+> - If the cap stops Claude before the last sealed reply, there is no verdict. The report gives what
+>   was read, and the founders raise the cap (in `src/config/reply-sorter.ts`) for one more Claude
+>   run. The sorter isn't scored again.
+>
+> Rules it keeps:
+> - Training, scoring and the Claude run happen on the Mac, as the table in this phase's intro
+>   says: no cloud job and no new account.
+> - Nothing reaches members. No page, route, job or prompt reads the sorter, and nothing it says
+>   reaches a person, an action or the team. Putting it in the app is Later's shadow test, then
+>   a rollout after Gate 1, each a later step with the founders' yes.
+> - Claude's answers are scores only. They never label, pick or filter a training reply, pick a
+>   version or decide when to stop. OpenAI isn't used: the sorter needs no judge.
+> - No session reads the sealed set's text, and no setting is chosen by looking at it. A founder
+>   starts the final scoring on the Mac and pastes its output into the PR. The Claude run uses the
+>   app's Anthropic account and key, so that account's $10 monthly limit covers both: the app's
+>   default $8 and a $3 run can already pass it, so even the $3 cap may need a higher limit.
+> - The sealed set stays outside the repository (a `*.sealed` file name is ignored already). The
+>   step adds the model files (for example `*.onnx` and the sorter's checkpoint folder) to
+>   `.gitignore`, which covers none of them today. It also adds them to Phase AY's `.easignore`
+>   if step 310 has landed, since that step's test checks that every `.gitignore` line is there.
+>   Replies are untrusted text even in practice: the sorter only sorts them and never acts on
+>   what they say.
+> - People write and label practice replies to check Jane. No one reads a member's reply for
+>   this, and no person does Jane's work.
+>
+> Acceptance criteria:
+> - Training refuses a reply that is in the sealed set or that no person labelled, and records
+>   the sealed set's fingerprint before it starts (tests)
+> - On a small set with known answers, the scorer gives the right accuracy, wrong-"done" count
+>   and table (tests)
+> - The Claude run reads through `readReply` with a capped client, stops at the cap and says so,
+>   counts rule fallbacks apart, and is listed in `src/lib/claude-paths.test.ts` (tests on
+>   recorded responses, no network)
+> - The report gives every number above and the verdict, with the commands shown as run, and no
+>   reply text from the sealed set
+> - The sorter's own tests pass on the Mac, shown as run (CI doesn't run them); `npm test`,
+>   `npm run lint`, `npm run format:check` and `npm run typecheck` pass; and the PR changes no
+>   page, route, job or prompt
+
+### Later (not numbered)
+
+Each waits for step 336's result and the founders' yes, and only then becomes a numbered step.
+
+- **Test sets and baselines for the other narrow jobs:** a sealed set of a few hundred cases a
+  job, some written by people, graded by OpenAI for reports only. A Claude run costs at most $3
+  unless the founders raise it. Each job's baselines fit the job:
+  - The email writer writes Jane's email to a company. A classifier can't write, so its
+    baselines are Claude as the app calls it (`draftMessage`, `src/lib/drafts.ts`) and the fixed
+    wording the app sends when Claude is off or its draft fails a check (`templateDraft`).
+  - The suggestion picker makes one narrow choice, such as whether to suggest something now or
+    wait. Its baselines are Claude, the app's ranking, which picks the day's suggestions today
+    (`src/planning/suggestion-rank.ts`), and a simple classifier on the Mac.
+- **Other models on the same sealed sets,** for reports only: OpenAI's models on its credit and
+  open-weight models on the Mac, so the report shows if a model of Jane's own beats them too.
+- **Practice data for those jobs** from an open-weight model on the Mac, with every sealed set
+  walled off.
+- **Fine-tuning** a small open-weight model with LoRA (a small add-on layer), only where the
+  baselines leave a gap: on the Mac up to about 8 billion parameters, after a 1–2 hour speed
+  test, or on AWS at about $1–$30 a run.
+- **Reward training,** where code scores each try: on the Mac up to about 4 billion parameters
+  (7–9 billion overnight), or on AWS or Azure at about $10–$170 a run. First, the founders' yes
+  on the written reward.
+- **Claude's labels as training data for the sorter,** only with Anthropic's written
+  authorization.
+- **The real-outcome store,** in the founders' AWS account, in a US region. First: the founders'
+  yes, a Privacy page that names AWS (today's doesn't), each person's opt-in, Plaid's OK on
+  training and the notice it requires. No real text in AWS's logs, and a training export of real
+  data gets its own reviewed path under the app's rules (a stated reason, the audit log, the
+  access map).
+- **A shadow test, then a rollout:** a model that won runs beside Claude, unseen, with real data
+  on the real-outcome store's terms, and rolls out only after Gate 1. It runs on Vercel or one
+  small AWS GPU machine, $0–$590 a month. On Vercel the sorter is a 67–151 MB file, its runtime
+  (onnxruntime-node) unpacks to 307.6 MB, and its speed and cold start there are untested. The
+  sorter gives the outcome only, so the summary and question come from the word rules' sentence, as
+  when Claude is off today, or from Claude for a fee, as the founders choose.
+
 ## Depth first: the bar before new features (founder, 2026-10-21)
 
 Jane already has the breadth. Until the chat and suggestions are right, every lane works on
