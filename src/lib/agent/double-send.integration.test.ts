@@ -2,9 +2,15 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
-// What a test turns on: an audit row that fails once the email has gone, or a draft that fails
-// before it goes.
-const fail = vi.hoisted(() => ({ audit: false, draft: false }));
+// What a test turns on: an audit row that fails once the email has gone, a draft that fails before
+// it goes (after `beforeDraftFails` has run), a hand-off that fails once, or sample data only.
+const fail = vi.hoisted(() => ({
+  audit: false,
+  draft: false,
+  beforeDraftFails: null as null | (() => Promise<unknown>),
+  handOff: false,
+  sampleData: false,
+}));
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -19,7 +25,7 @@ vi.mock("@/lib/audit", () => ({
 }));
 vi.mock("@/lib/concierge-mode", () => ({
   conciergeMode: vi.fn(async () => true),
-  onSampleDataOnly: vi.fn(async () => false),
+  onSampleDataOnly: vi.fn(async () => fail.sampleData),
 }));
 vi.mock("@/lib/drafts", async (original) => {
   const real = await original<typeof import("@/lib/drafts")>();
@@ -28,21 +34,42 @@ vi.mock("@/lib/drafts", async (original) => {
     draftMessage: vi.fn(async (...args: Parameters<typeof real.draftMessage>) => {
       if (fail.draft) {
         fail.draft = false;
+        await fail.beforeDraftFails?.();
         throw new Error("drafting failed");
       }
       return real.draftMessage(...args);
     }),
   };
 });
+vi.mock("./action", async (original) => {
+  const real = await original<typeof import("./action")>();
+  return {
+    ...real,
+    handOff: vi.fn(async (...args: Parameters<typeof real.handOff>) => {
+      if (fail.handOff) {
+        fail.handOff = false;
+        throw new Error("database blip");
+      }
+      return real.handOff(...args);
+    }),
+  };
+});
 
+import { JOB_STUCK_MINUTES } from "@/config/jobs";
 import { DAY_MS } from "@/lib/dates";
 import { CARD_SELECT, buildCard, cardHash } from "@/lib/cards";
+import { listQueue } from "@/lib/concierge";
 import { recordDecision } from "@/lib/decisions";
-import { agentStep } from "./run";
+import { EmailSendError } from "@/lib/email";
+import { runDueJobs, runJob, type Handlers } from "@/lib/jobs";
+import { agentStep, runAgentFollowUps } from "./run";
 
 // Two runs of one request's agent step, against a real Postgres: each email to the company goes at
 // most once, and one that may have gone is passed to a person rather than sent again.
 const url = process.env.TEST_DATABASE_URL;
+const ADMIN = { id: "admin_1", email: "team@example.com" };
+const LEASE_MS = JOB_STUCK_MINUTES * 60_000;
+const MAY_HAVE_GONE = "may already have emailed";
 
 describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
   let client: PrismaClient;
@@ -61,8 +88,13 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
   beforeEach(() => {
     deliver.mockReset();
     deliver.mockImplementation(async () => {});
-    fail.audit = false;
-    fail.draft = false;
+    Object.assign(fail, {
+      audit: false,
+      draft: false,
+      beforeDraftFails: null,
+      handOff: false,
+      sampleData: false,
+    });
   });
   afterAll(async () => {
     vi.unstubAllEnvs();
@@ -108,15 +140,24 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
   const reload = (id: string) => client.action.findUniqueOrThrow({ where: { id } });
   const sentRows = (actionId: string) =>
     client.agentMessage.count({ where: { actionId, direction: "outbound" } });
+  const inTeamQueue = async (actionId: string) =>
+    (await listQueue(ADMIN, { type: null, status: null }, { client })).some(
+      (a) => a.id === actionId,
+    );
 
   it("sends the first email once when a second run starts while the first is sending", async () => {
     const { userId, actionId } = await approved();
+    let entered!: () => void;
+    const delivering = new Promise<void>((resolve) => (entered = resolve));
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    deliver.mockImplementationOnce(async () => gate);
+    deliver.mockImplementationOnce(async () => {
+      entered();
+      await gate;
+    });
 
     const first = step(userId, actionId);
-    await vi.waitFor(() => expect(deliver).toHaveBeenCalledTimes(1));
+    await delivering;
     const second = await step(userId, actionId);
     release();
 
@@ -140,21 +181,41 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
     // The job's retry, or a second job: nothing more goes.
     expect(await step(userId, actionId)).toBe("skipped");
     expect(deliver).toHaveBeenCalledTimes(1);
-    expect(await reload(actionId)).toMatchObject({
-      agentState: "handed_off",
-      status: "queued",
-      handoffReason: expect.stringContaining("may or may not have gone"),
-    });
+    const action = await reload(actionId);
+    expect(action).toMatchObject({ agentState: "handed_off", status: "queued" });
+    expect(action.handoffReason).toContain(MAY_HAVE_GONE);
+    expect(await inTeamQueue(actionId)).toBe(true);
   });
 
-  it("passes the request to a person when the mail provider fails, since it may have sent", async () => {
+  it("passes the request to a person when the mail provider may have sent it (a timeout)", async () => {
     const { userId, actionId } = await approved();
     deliver.mockImplementationOnce(async () => {
-      throw new Error("timed out");
+      throw new EmailSendError("Resend did not answer: timed out", true);
     });
     expect(await step(userId, actionId)).toBe("handed_off");
     expect(await step(userId, actionId)).toBe("skipped");
     expect(deliver).toHaveBeenCalledTimes(1);
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+  });
+
+  it.each([
+    ["Resend refused it (a 4xx)", new EmailSendError("Resend rejected the email (422)", false)],
+    ["email is paused", new Error("Email is paused (KILL_EMAIL)")],
+  ])("gives the claim back when the email certainly didn't go: %s", async (_why, error) => {
+    const { userId, actionId } = await approved();
+    const before = await reload(actionId);
+    deliver.mockImplementationOnce(async () => {
+      throw error;
+    });
+    await expect(step(userId, actionId)).rejects.toBe(error);
+    expect(await reload(actionId)).toMatchObject({
+      agentState: "working",
+      agentNextAt: before.agentNextAt,
+      handoffReason: null,
+    });
+    expect(await step(userId, actionId)).toBe("sent");
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(await sentRows(actionId)).toBe(1);
   });
 
   it("gives the claim back when it fails before the email goes, so a retry sends it once", async () => {
@@ -171,17 +232,121 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
     expect(deliver).toHaveBeenCalledTimes(1);
   });
 
+  it("gives back only its own claim: a team takeover in between stays", async () => {
+    const { userId, actionId } = await approved();
+    fail.draft = true;
+    fail.beforeDraftFails = () =>
+      client.action.update({
+        where: { id: actionId },
+        data: { agentState: "handed_off", agentNextAt: null, status: "queued" },
+      });
+    await expect(step(userId, actionId)).rejects.toThrow("drafting failed");
+    expect(await reload(actionId)).toMatchObject({ agentState: "handed_off", agentNextAt: null });
+    expect(await step(userId, actionId)).toBe("skipped");
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it("doesn't undo a takeover that lands while the first email is sending", async () => {
+    const { userId, actionId } = await approved();
+    deliver.mockImplementationOnce(async () => {
+      await client.action.update({
+        where: { id: actionId },
+        data: { agentState: "handed_off", agentNextAt: null, status: "queued" },
+      });
+    });
+    expect(await step(userId, actionId)).toBe("sent");
+    expect(await reload(actionId)).toMatchObject({ agentState: "handed_off", status: "queued" });
+  });
+
   it("passes on a first email whose run ended mid-send, once the lease is over", async () => {
     const { userId, actionId } = await approved();
     const now = new Date();
-    // What a run killed after its claim leaves: waiting for a reply, with nothing recorded.
+    // What a run killed after its claim leaves: waiting for a reply, nothing recorded.
     await client.action.update({
       where: { id: actionId },
-      data: { agentState: "waiting_reply", agentNextAt: new Date(now.getTime() + 60_000) },
+      data: { agentState: "waiting_reply", agentNextAt: new Date(now.getTime() + LEASE_MS) },
     });
-    expect(await step(userId, actionId, now)).toBe("waiting");
-    expect(await step(userId, actionId, new Date(now.getTime() + 60 * 60_000))).toBe("handed_off");
+    expect(await step(userId, actionId, new Date(now.getTime() + LEASE_MS - 60_000))).toBe(
+      "waiting",
+    );
+    expect(await inTeamQueue(actionId)).toBe(false);
+    expect(await step(userId, actionId, new Date(now.getTime() + LEASE_MS + 60_000))).toBe(
+      "handed_off",
+    );
     expect(deliver).not.toHaveBeenCalled();
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+    expect(await inTeamQueue(actionId)).toBe(true);
+  });
+
+  it("never strands a claim: a timeout, then a failed hand-off, still ends with a person", async () => {
+    const { userId, actionId } = await approved();
+    const t0 = new Date();
+    const handlers: Handlers = {
+      agent_step: (payload) =>
+        agentStep(payload.userId!, payload.actionId as string, {
+          client,
+          now: clock,
+          send: deliver,
+          notify,
+        }),
+    };
+    let clock = t0;
+    deliver.mockImplementationOnce(async () => {
+      throw new EmailSendError("Resend did not answer: timed out", true);
+    });
+    fail.handOff = true;
+    const job = await client.job.findFirstOrThrow({
+      where: { kind: "agent_step", payload: { path: ["actionId"], equals: actionId } },
+    });
+    expect(await runJob(job.id, { client, now: clock, handlers })).toBe("retried");
+
+    // The retry meets the claim's lease and ends its job.
+    clock = new Date(t0.getTime() + 5 * 60_000);
+    expect(await runDueJobs({ client, now: clock, handlers, userIds: [userId] })).toMatchObject({
+      done: 1,
+    });
+    expect(
+      await client.job.count({
+        where: {
+          kind: "agent_step",
+          status: "queued",
+          payload: { path: ["actionId"], equals: actionId },
+        },
+      }),
+    ).toBe(0);
+
+    // The daily sweep finds it once the lease is over.
+    await runAgentFollowUps({
+      client,
+      now: new Date(t0.getTime() + LEASE_MS + 60_000),
+      userIds: [userId],
+    });
+    const action = await reload(actionId);
+    expect(action).toMatchObject({ agentState: "handed_off", status: "queued" });
+    expect(action.handoffReason).toContain(MAY_HAVE_GONE);
+    expect(await inTeamQueue(actionId)).toBe(true);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it("on sample data, a failure after writing says so plainly, never that a company may have mail", async () => {
+    const { userId, actionId } = await approved();
+    fail.sampleData = true;
+    fail.audit = true;
+    expect(await step(userId, actionId)).toBe("handed_off");
+    const action = await reload(actionId);
+    expect(action.handoffReason).toContain("sample");
+    expect(action.handoffReason).not.toContain(MAY_HAVE_GONE);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it("on sample data, a failure before writing gives the claim back and the retry writes", async () => {
+    const { userId, actionId } = await approved();
+    fail.sampleData = true;
+    fail.draft = true;
+    await expect(step(userId, actionId)).rejects.toThrow("drafting failed");
+    expect((await reload(actionId)).agentState).toBe("working");
+    expect(await step(userId, actionId)).toBe("sent");
+    expect(await sentRows(actionId)).toBe(1);
   });
 
   it("sends a follow-up once, and passes it on when something fails after delivery", async () => {
