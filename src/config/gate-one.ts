@@ -41,8 +41,10 @@ export type GateOneConfig = {
 };
 
 export const GATE_ONE: GateOneConfig = {
-  startDay: null,
-  gateDay: null,
+  // Cameron's answer (2026-12-19): counting starts on Jan 1, 2027. The gate day is eight weeks on,
+  // in the spec's late February; moving it is this one line.
+  startDay: "2027-01-01",
+  gateDay: "2027-02-26",
   linkedTarget: 100,
   shareTargets: { approved: 40, active: 30, waitlist: 20, members: 5, ownAi: 25 },
   approveWithinDays: 14,
