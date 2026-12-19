@@ -10,6 +10,7 @@ import {
 import {
   AlpacaError,
   accountBody,
+  alpacaAuth,
   alpacaSandbox,
   orderBody,
   relationshipBody,
@@ -39,7 +40,7 @@ import {
 // prints names and yes or no, never a value. Each stream it reads, it opens again where the events
 // cron would start a later read, and from the same moment as a time. With the record option it
 // writes each answer, cleaned to the fields Jane reads, as the fixtures in ../alpaca/__fixtures__
-// (never one holding a key).
+// (never one holding a key, and never the token host's answer).
 
 type Env = Record<string, string | undefined>;
 type Json = Record<string, unknown>;
@@ -182,19 +183,33 @@ export async function alpacaContract(
   if (missing.length > 0) {
     return { ...result, note: `${missing.join(" and ")} not set: nothing was sent` };
   }
+  if (!alpacaAuth(env)) {
+    return { ...result, note: `${ALPACA.authEnv} is neither empty nor "legacy": nothing was sent` };
+  }
 
   const now = options.now ?? (() => new Date());
   const wait = options.waitSeconds ?? { bank: 120, stream: 10, ready: 45 * 60 };
-  // The first answer's HTTP status, and the last JSON answer: in memory for this run's shape checks
-  // and recording, never printed.
-  const seen: { first: number | null; last: unknown; parsed: boolean } = {
+  // The first answer's HTTP status, whether the auth host refused a token, and the last JSON
+  // answer: in memory for this run's shape checks and recording, never printed.
+  const seen: { first: number | null; noToken: boolean; last: unknown; parsed: boolean } = {
     first: null,
+    noToken: false,
     last: null,
     parsed: true,
   };
   const send = options.send ?? fetch;
   const recorder = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const response = await send(input, init);
+    // The token host (client credentials): a refusal there is the run's first answer, and nothing
+    // more gets through without a token. Its token is never read, kept or recorded here.
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    if (url.origin === ALPACA.authSandbox) {
+      if (!response.ok) {
+        seen.first ??= response.status;
+        seen.noToken = true;
+      }
+      return response;
+    }
     seen.first ??= response.status;
     seen.last = (response.headers.get("content-type") ?? "").includes("json")
       ? await response
@@ -325,11 +340,19 @@ export async function alpacaContract(
     }
   }
 
-  // 1. The sweep's tiers, by name: a read, so no grant.
+  // 1. The sweep's tiers, by name: a read, so no grant. A read that worked goes on, even after a
+  // 401 the client got past with a new token. One that failed stops the run here on no answer, on
+  // a 401 or 403 from either host, or on any other refusal of a token: nothing gets through then.
   const tiers = await step("tiers read", () => funding.aprTiers());
-  result.reachable = seen.first !== null && seen.first !== 401 && seen.first !== 403;
+  const keysRefused = seen.first === 401 || seen.first === 403;
+  result.reachable = tiers !== null || (seen.first !== null && !keysRefused && !seen.noToken);
   if (!result.reachable) {
-    result.note = seen.first === null ? "no answer" : `HTTP ${seen.first}: check the two keys`;
+    result.note =
+      seen.first === null
+        ? "no answer"
+        : keysRefused
+          ? `HTTP ${seen.first}: check the two keys`
+          : `HTTP ${seen.first} from the auth host: no token`;
     return result;
   }
   if (tiers) {

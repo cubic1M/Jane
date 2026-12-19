@@ -108,6 +108,49 @@ by a cancel. A named read runs with no grant, so who it is for is the caller's t
 - **`pipeline.ts`**: the only way anything moves (below).
 - **`stuck.ts`** and **`status.ts`**: `/admin/connectors`.
 
+## Alpaca's sandbox credentials (step 302)
+
+Alpaca's broker dashboard (API/Devs > Credentials) gives one of two kinds of credentials. Both go
+in the same two variables. A third one, which holds no secret, says which kind they are:
+
+| Variable | Client credentials (what the dashboard gives now) | Legacy keys |
+| --- | --- | --- |
+| `ALPACA_BROKER_KEY_ID` | The Client ID | The key ID |
+| `ALPACA_BROKER_SECRET_KEY` | The client secret | The secret key |
+| `ALPACA_BROKER_AUTH` | Empty | `legacy` |
+
+The values can't say which kind they are: a client ID is 20 to 32 of A-Z and 0-9, and so is a key
+ID. So the setting says it. Empty means client credentials, the kind Alpaca recommends. Any other
+value sends nothing (`NOT_CONFIGURED`), and the events cron, which reads the setting the same way,
+does nothing. The client reads all three where it is handed its environment
+(`src/lib/connectors/alpaca/api.ts`, "Signing in"; Alpaca's Authentication page, read 2026-12-19).
+
+- **Client credentials.** The client trades the Client ID and secret for a token at Alpaca's
+  sandbox auth host, then sends the token to the Broker API. The secret goes only in that
+  request's form body, never in a header or a URL. A token lasts 15 minutes. The client keeps it
+  in memory, one per pair of values, and uses it until a minute before it runs out. Calls made at
+  once while there is none share one token request. A token request that fails is forgotten, so
+  the next call asks again. When the Broker API answers 401, the client gets one new token and
+  sends the call once more. A second 401 is the answer. So is a 401 for a token got that way: the
+  client keeps that token until it runs out. So credentials the Broker API keeps refusing cost at
+  most two token requests per token, never one per call.
+- **Legacy keys** go to the Broker API as HTTP Basic auth, as before. A 401 is the answer.
+- **What never leaves.** The secret and the token are never logged, returned, stored, or put in an
+  error or a URL. An error carries an HTTP status and a code of ours, never Alpaca's words:
+  `NO_TOKEN` when the auth host gave no token. Then the Broker API never got the call, or refused
+  it with a 401, so a buy that ends in `NO_TOKEN` was not placed, and is never looked up as one
+  that may have been.
+- **Sandbox hosts only.** `guardedFetch` (`src/lib/connectors/contract/guard.ts`) is the only
+  fetch. It lets through the Broker API's sandbox host and the sandbox auth host, and nothing else.
+
+**The contract check.** A founder runs `npm run connectors:contract` on their own machine, never in
+CI. It reads the three variables from `.env.local` on that machine. A value there wins over one in
+`.env`, where a copy of `.env.example` holds empty ones, and a value set in the shell wins over
+both. When its first read fails with a 401 or 403 from either host, the run stops at once, with
+"check the two keys". Any other refusal from the auth host stops it too, with its HTTP status:
+nothing gets through without a token. A read that worked goes on, even after a 401 the client got
+past with a new token. A setting it doesn't know stops it before anything is sent.
+
 ## The consent record
 
 One table holds every permission on the account: `connector_consents`, told apart by `kind`

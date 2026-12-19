@@ -21,7 +21,7 @@ import type { ConnectorStatus } from "../pipeline";
 import { coreOn } from "../registry";
 import { refOf } from "../sandbox/shared";
 import type { PartnerEvent } from "../types";
-import { AlpacaError, alpacaSandbox, type StreamStart } from "./api";
+import { AlpacaError, alpacaAuth, alpacaSandbox, type StreamStart } from "./api";
 import { changeVault, sweepRef, vaultOwner, type Vault } from "./vault";
 
 // Alpaca's event streams, read by the events cron (src/app/api/cron/alpaca-events): the account
@@ -625,11 +625,14 @@ export async function readStream(
   return summary;
 }
 
+// Both keys, and a setting the client takes (alpacaAuth): what the client needs to send anything.
 export const alpacaKeysSet = (env: Env) =>
-  Boolean(env[ALPACA.keyEnv]?.trim()) && Boolean(env[ALPACA.secretEnv]?.trim());
+  Boolean(env[ALPACA.keyEnv]?.trim()) &&
+  Boolean(env[ALPACA.secretEnv]?.trim()) &&
+  alpacaAuth(env) !== null;
 
-// Why the events cron does nothing now, or null: the core's switch is off or a key is missing
-// (checked before anything is read), or Alpaca is stopped (KILL_CONNECTORS, or any of its three
+// Why the events cron does nothing now, or null: the core's switch is off, or a key is missing or
+// its setting isn't one the client takes (checked before anything is read), or Alpaca is stopped (KILL_CONNECTORS, or any of its three
 // adapters' ids in CONNECTORS_KILLED: a kill switch only ever stops more; the ops store is read
 // first, once the first two pass).
 export async function eventsBlocked(

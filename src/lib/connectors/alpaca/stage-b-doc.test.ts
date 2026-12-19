@@ -76,7 +76,8 @@ describe("docs/stage-b.md", () => {
       expect(readFileSync(".env.example", "utf8")).toMatch(new RegExp(`^${name}=`, "m"));
     }
     expect(flat).toContain(
-      "Alpaca's sandbox host is the only host; no production host is in the code.",
+      "Alpaca's sandbox hosts are the only hosts (the Broker API's, and the auth host's for a " +
+        "token); no production host is in the code.",
     );
     expect(flat).toContain("never a key, a tax id or a date of birth");
     expect(flat).toContain(

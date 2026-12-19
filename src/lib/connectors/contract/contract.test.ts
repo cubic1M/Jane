@@ -197,7 +197,8 @@ describe("the contract run's guard", () => {
       await expect(guarded(url), url).rejects.toBeInstanceOf(HostRefused);
     }
     expect(sent).toBe(1);
-    expect(CONTRACT_HOSTS).toEqual([ALPACA.sandbox]);
+    // The Broker API's sandbox host and its sandbox auth host (client-credentials.test.ts).
+    expect(CONTRACT_HOSTS).toEqual([ALPACA.sandbox, ALPACA.authSandbox]);
   });
 
   it("is local only: refused under CI before anything is sent", async () => {

@@ -60,8 +60,9 @@ counsel's call (step 304). Until then the Stage A rule stands for every real per
   moves money in and out by ACH and enrolls the account in Alpaca's FDIC Bank Sweep, and
   `alpaca_sandbox_orders` places buys by dollar amount. The sweep reads Alpaca's tiers when it
   runs, inside the grant, and enrolls with an explicit tier; with none, the enrollment stays
-  simulated and nothing more is sent. Alpaca's sandbox host is the only host; no production host
-  is in the code. None is registered: tests and a founder's sandbox run hand them in.
+  simulated and nothing more is sent. Alpaca's sandbox hosts are the only hosts (the Broker API's,
+  and the auth host's for a token); no production host is in the code. None is registered: tests
+  and a founder's sandbox run hand them in.
   `brokeragePartner()` still returns `simulatedBrokerage`, and `moneyPartnerFor` never returns
   Alpaca's rail, so no page reaches Alpaca.
 
@@ -86,17 +87,19 @@ What the swap still needs here:
   encrypted as above, and never a key, a tax id or a date of birth. A move's own reference is a
   digest of Alpaca's id (of Jane's key, for an enrollment left simulated), or Jane's own id for a
   buy, never Alpaca's id.
-- No new env var. Alpaca's broker sandbox keys, `ALPACA_BROKER_KEY_ID` and
-  `ALPACA_BROKER_SECRET_KEY`, are already in `.env.example`, sent as HTTP Basic auth. The host is
-  always the sandbox's, with no setting to change it. Alpaca's event streams are authenticated
+- One new env var, with no secret in it. Alpaca's broker sandbox credentials go in
+  `ALPACA_BROKER_KEY_ID` and `ALPACA_BROKER_SECRET_KEY`, already in `.env.example`, and
+  `ALPACA_BROKER_AUTH` says how they are sent: empty for client credentials, traded for a token,
+  or `legacy` for keys sent as HTTP Basic auth (`docs/connectors.md`). The hosts are always the
+  sandbox's, with no setting to change them. Alpaca's event streams are authenticated
   reads, not signed webhooks, so there is no webhook secret: a cron reads them from a stored
   cursor (`/api/cron/alpaca-events`), after queueing any approved move whose job was never queued
-  (`src/lib/connectors/requeue.ts`). It does nothing unless the core's switch is on and both keys
-  are set, nothing while `KILL_CONNECTORS` or any of the three adapters' ids in
-  `CONNECTORS_KILLED` stops it, and it isn't in `vercel.json`'s schedule until the founders turn
-  the core on. The queueing covers every adapter's approved moves, not only Alpaca's: until another
-  job does it too, a deployment without Alpaca's keys, or with one of its ids stopped, queues no
-  stranded move of any adapter (`docs/connectors.md`).
+  (`src/lib/connectors/requeue.ts`). It does nothing unless the core's switch is on, both keys
+  are set and `ALPACA_BROKER_AUTH` is empty or `legacy`, nothing while `KILL_CONNECTORS` or any
+  of the three adapters' ids in `CONNECTORS_KILLED` stops it, and it isn't in `vercel.json`'s
+  schedule until the founders turn the core on. The queueing covers every adapter's approved
+  moves, not only Alpaca's: until another job does it too, a deployment without Alpaca's keys, or
+  with one of its ids stopped, queues no stranded move of any adapter (`docs/connectors.md`).
 - A suitability record (the person's answers and the level they gave, with the date and the
   version of `TARGET_MIXES`) is built with the swap: Stage A's questionnaire went with the
   practice portfolio.

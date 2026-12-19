@@ -94,16 +94,22 @@ export const CONNECTOR_STUCK_MINUTES = 30;
 
 // --- Alpaca's Broker API sandbox (spec step 302, src/lib/connectors/alpaca/) ---------------------
 
-// Alpaca's Broker API (docs.alpaca.markets, read 2026-12-18), the sandbox only: its host is the
-// only one the adapter has, and no production host is anywhere in the code. HTTP Basic auth with
-// the correspondent's key and secret (Getting Started with Broker API), under the two names the
-// example environment file already lists. Reverses part of Lean cut 8 (#2473) by the founders'
-// decision of 2026-12-18.
+// Alpaca's Broker API (docs.alpaca.markets, read 2026-12-18), the sandbox only: its host and its
+// sandbox auth host are the only two the adapter has, and no production host is anywhere in the
+// code. The two values sit under the names the example environment file already lists, and are
+// sent one of the two ways Alpaca's Authentication page gives (read 2026-12-19). authEnv, which
+// holds no secret, says which: empty for client credentials (a client ID and client secret, traded
+// at the auth host for a token that lasts 15 minutes), "legacy" for a key ID and secret key sent
+// as HTTP Basic auth. Reverses part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18.
 export const ALPACA = {
   sandbox: "https://broker-api.sandbox.alpaca.markets",
+  authSandbox: "https://authx.sandbox.alpaca.markets",
   keyEnv: "ALPACA_BROKER_KEY_ID",
   secretEnv: "ALPACA_BROKER_SECRET_KEY",
+  authEnv: "ALPACA_BROKER_AUTH",
 } as const;
+// A token is used until this long before it runs out, then a new one is asked for.
+export const ALPACA_TOKEN_MARGIN_SECONDS = 60;
 
 // One adapter per kind of move, each with its own client behind the lock, since the lock matches
 // an adapter's id exactly: opening the test account and linking its bank; ACH in and out and

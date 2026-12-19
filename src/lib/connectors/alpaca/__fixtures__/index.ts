@@ -25,10 +25,13 @@ export const answer = <T = Record<string, unknown>>(name: FixtureName): T =>
 export const eventsOf = (name: FixtureName): Record<string, unknown>[] =>
   structuredClone(fixtureFile(name).events ?? []);
 
-// Dummy keys: never Alpaca's, and never sent anywhere but the stand-in.
+// Dummy keys: never Alpaca's, and never sent anywhere but the stand-in. Sent as legacy keys (HTTP
+// Basic auth), since the stand-in plays the Broker API's host alone; client credentials and their
+// token have a stand-in of their own (./token-host.ts).
 export const TEST_KEYS = {
   [ALPACA.keyEnv]: "test-key-id-not-alpacas",
   [ALPACA.secretEnv]: "test-secret-not-alpacas",
+  [ALPACA.authEnv]: "legacy",
 };
 
 // --- The stand-in -----------------------------------------------------------------------------

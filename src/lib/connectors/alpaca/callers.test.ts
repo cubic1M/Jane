@@ -104,12 +104,14 @@ describe("who reaches Alpaca's sandbox adapter", () => {
       }
       return [...hosts].sort();
     };
-    // Outside tests: the sandbox's host, the docs' (comments and the fixtures' notes), the market
-    // data feed the paper account reads (src/lib/market/alpaca.ts), and the domain the test guard
-    // refuses whole (src/test-setup/no-alpaca.ts). No Trading API, paper or production host.
+    // Outside tests: the sandbox's two hosts (the Broker API's, and the auth host where client
+    // credentials get a token), the docs' (comments and the fixtures' notes), the market data feed
+    // the paper account reads (src/lib/market/alpaca.ts), and the domain the test guard refuses
+    // whole (src/test-setup/no-alpaca.ts). No Trading API, paper or production host.
     expect(hostsIn(ALL.filter((path) => !/\.test\.tsx?$/.test(path)))).toEqual([
       ".alpaca.markets",
       "alpaca.markets",
+      "authx.sandbox.alpaca.markets",
       "broker-api.sandbox.alpaca.markets",
       "data.alpaca.markets",
       "docs.alpaca.markets",
@@ -117,6 +119,7 @@ describe("who reaches Alpaca's sandbox adapter", () => {
     // Tests too: no Broker API or auth host but the sandbox's (a test that needs the production
     // one makes it from the sandbox's, as api.test.ts does).
     expect(hostsIn(ALL).filter((host) => /^(?:broker-api|authx)\./.test(host))).toEqual([
+      "authx.sandbox.alpaca.markets",
       "broker-api.sandbox.alpaca.markets",
     ]);
   });

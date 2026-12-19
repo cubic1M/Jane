@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { isIPv4 } from "node:net";
 import {
   ALPACA,
   ALPACA_ADAPTERS,
   ALPACA_STREAMS,
+  ALPACA_TOKEN_MARGIN_SECONDS,
   ALPACA_TRANSFER_PAGES,
   type AlpacaStream,
 } from "@/config/connectors";
@@ -15,17 +17,18 @@ import type { TestIdentity } from "./identity";
 // Alpaca's Broker API sandbox, the calls step 302 makes (docs.alpaca.markets, read 2026-12-18:
 // Create an Account, Get an Account, Update an Account, Create an ACH Relationship, Request a New
 // Transfer, Request to Close a Transfer, List Transfers, Create an Order for an Account, Get an
-// Order by Client Order ID, Cancel an Order, List APR Tiers and the event streams). HTTP Basic auth
-// with the correspondent's key and secret, read from the environment it is handed at each call.
-// guardedFetch is its only fetch, so the sandbox host is its only host. Restored from b4adeb942
-// (Lean cut 8, #2473) by the founders' decision of 2026-12-18, and grown from a buy and a cancel to
-// every call the sandbox adapter makes.
+// Order by Client Order ID, Cancel an Order, List APR Tiers and the event streams). It signs in
+// with the correspondent's two values, read from the environment it is handed at each call: client
+// credentials traded for a token, or legacy keys sent as HTTP Basic auth ("Signing in", below).
+// guardedFetch is its only fetch, so Alpaca's two sandbox hosts are its only hosts. Restored from
+// b4adeb942 (Lean cut 8, #2473) by the founders' decision of 2026-12-18, and grown from a buy and a
+// cancel to every call the sandbox adapter makes.
 //
 // The client is made and wrapped in one expression (alpacaSandbox, below), so no code holds it
 // unwrapped: every call but the two reads it names works only inside the pipeline's grant for that
 // adapter, and never for a trial person (gatedPartner in ../gate.ts). What comes back is Alpaca's
 // ids and statuses only; an error carries an HTTP status and a code of ours, never Alpaca's words,
-// a key or what was sent.
+// a key, a token or what was sent.
 
 type Env = Record<string, string | undefined>;
 
@@ -48,9 +51,11 @@ export const IDEMPOTENCY_KEY_MAX = 36;
 // what Alpaca documents. What was sent may have been done all the same: Alpaca says a transfer is
 // safely sent again under the same Idempotency-Key "on timeouts, network errors, or 5xx responses"
 // (Request a New Transfer), and an order is never sent again or taken as cancelled until Alpaca
-// says so (Broker API Trading FAQ).
+// says so (Broker API Trading FAQ). NO_TOKEN is never unanswered: without a token, nothing reached
+// the Broker API, or it had already refused the call with a 401.
 export function unanswered(error: unknown): boolean {
   if (error instanceof AlpacaError) {
+    if (error.code === "NO_TOKEN") return false;
     return error.code === "BAD_RESPONSE" || (error.status !== null && error.status >= 500);
   }
   return (
@@ -297,6 +302,106 @@ export const sweepBody = (tierName: string) => ({
   cash_interest: { USD: { apr_tier_name: tierName } },
 });
 
+// --- Signing in ----------------------------------------------------------------------------------
+
+// How the two values are sent (ALPACA.authEnv, Authentication, read 2026-12-19). Empty: they are a
+// client ID and a client secret, traded for a token (client credentials, the way Alpaca recommends
+// and the one its dashboard gives now). "legacy": they are a key ID and a secret key, sent as HTTP
+// Basic auth. The values can't say which by themselves (a client ID is 20 to 32 of A-Z and 0-9,
+// and so is a key ID), so the setting says it. Anything else is null, and nothing is sent.
+export type AlpacaAuth = "client_credentials" | "legacy";
+export function alpacaAuth(env: Env): AlpacaAuth | null {
+  const value = env[ALPACA.authEnv]?.trim().toLowerCase() ?? "";
+  if (value === "") return "client_credentials";
+  return value === "legacy" ? "legacy" : null;
+}
+
+type Keys = { key: string; secret: string; auth: AlpacaAuth };
+// after401: the token was asked for because the Broker API refused the one before it with a 401.
+type Token = { value: string; until: number; after401: boolean };
+
+// Tokens in memory, one per pair of values, and the token request a pair has in flight, which calls
+// made at once share. Each is found by a digest of the pair, so no map holds the secret.
+const tokens = new Map<string, Token>();
+const asking = new Map<string, Promise<Token>>();
+const pairOf = ({ key, secret }: Keys) =>
+  createHash("sha256")
+    .update(JSON.stringify([key, secret]))
+    .digest("hex");
+
+// A bearer token as RFC 6750 writes one: nothing else is put in a header.
+const BEARER = /^[A-Za-z0-9\-._~+/]+=*$/;
+
+// The pair's token: the one in memory while it has time left, else a new one. Never a token per
+// call: while a token request is in flight, every call that needs one waits for it. A request that
+// fails is forgotten, so the next call asks again.
+function tokenFor(keys: Keys, send: typeof fetch, after401 = false): Promise<Token> {
+  const pair = pairOf(keys);
+  const kept = tokens.get(pair);
+  if (kept && Date.now() < kept.until) return Promise.resolve(kept);
+  let ask = asking.get(pair);
+  if (!ask) {
+    ask = newToken(keys, send, after401)
+      .then((token) => {
+        tokens.set(pair, token);
+        return token;
+      })
+      .finally(() => asking.delete(pair));
+    asking.set(pair, ask);
+  }
+  return ask;
+}
+
+// A token the Broker API refused leaves memory, unless a newer one has already taken its place.
+function dropToken(keys: Keys, value: string) {
+  const pair = pairOf(keys);
+  if (tokens.get(pair)?.value === value) tokens.delete(pair);
+}
+
+// Alpaca's token request (Authentication, and its Issue tokens reference): the client ID and secret
+// in the form body, the only place Alpaca takes the secret (client_secret_post), never a header or
+// the URL. Anything but a 2xx with a Bearer token is NO_TOKEN, with the HTTP status if there was
+// one, and nothing of what Alpaca said.
+async function newToken(
+  { key, secret }: Keys,
+  send: typeof fetch,
+  after401: boolean,
+): Promise<Token> {
+  const asked = Date.now();
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: key,
+    client_secret: secret,
+  });
+  const response = await send(`${ALPACA.authSandbox}/v1/oauth2/token`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: body.toString(),
+    redirect: "error",
+    signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
+  }).catch((error: unknown) => {
+    // No answer at all (a dropped connection, a timeout) is NO_TOKEN; the guard's refusal stays its
+    // own.
+    throw unanswered(error) ? new AlpacaError(null, "NO_TOKEN") : error;
+  });
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new AlpacaError(response.status, "NO_TOKEN");
+  }
+  const json = record(await response.json().catch(() => null));
+  const value = text(json.access_token);
+  const expires = json.expires_in;
+  const seconds = typeof expires === "number" ? expires : 0;
+  const bearer = text(json.token_type)?.toLowerCase() === "bearer";
+  if (!value || !BEARER.test(value) || !bearer || !(seconds > 0)) {
+    throw new AlpacaError(null, "NO_TOKEN");
+  }
+  // Used until shortly before it runs out (ALPACA_TOKEN_MARGIN_SECONDS early, or halfway for a
+  // token that lasts less than twice that), counted from when it was asked for, so never late.
+  const life = Math.max(seconds - ALPACA_TOKEN_MARGIN_SECONDS, seconds / 2);
+  return { value, until: asked + life * 1000, after401 };
+}
+
 // --- The client ----------------------------------------------------------------------------------
 
 type Request = { body?: unknown; idempotencyKey?: string; signal?: AbortSignal };
@@ -310,12 +415,39 @@ class AlpacaClient {
     this.#send = guardedFetch(send);
   }
 
-  async #request(method: string, path: string, request: Request = {}): Promise<Response> {
+  // The two values and how they are sent, or NOT_CONFIGURED before anything is sent.
+  #keys(): Keys {
     const key = this.#env[ALPACA.keyEnv]?.trim();
     const secret = this.#env[ALPACA.secretEnv]?.trim();
-    if (!key || !secret) throw new AlpacaError(null, "NOT_CONFIGURED");
+    const auth = alpacaAuth(this.#env);
+    if (!key || !secret || !auth) throw new AlpacaError(null, "NOT_CONFIGURED");
+    return { key, secret, auth };
+  }
+
+  // A call to the Broker API, signed in. With a token, a 401 gets one new token and one retry: the
+  // token may have been revoked or run out early, and a 401 means Alpaca didn't act, so the call
+  // can't be done twice. A second 401 is the answer. So is a 401 for a token asked for after a 401:
+  // that token is kept until it runs out. So a pair the Broker API keeps refusing costs at most two
+  // token requests per token's life, never one per call. Legacy keys get no retry.
+  async #request(method: string, path: string, request: Request = {}): Promise<Response> {
+    const keys = this.#keys();
+    if (keys.auth === "legacy") {
+      const basic = Buffer.from(`${keys.key}:${keys.secret}`).toString("base64");
+      return this.#call(method, path, request, `Basic ${basic}`);
+    }
+    const token = await tokenFor(keys, this.#send);
+    const response = await this.#call(method, path, request, `Bearer ${token.value}`);
+    if (response.status !== 401 || token.after401) return response;
+    await response.body?.cancel().catch(() => undefined);
+    dropToken(keys, token.value);
+    const again = await tokenFor(keys, this.#send, true);
+    return this.#call(method, path, request, `Bearer ${again.value}`);
+  }
+
+  // One request to the Broker API, with the authorization header #request gives it.
+  #call(method: string, path: string, request: Request, authorization: string): Promise<Response> {
     const headers: Record<string, string> = {
-      authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`,
+      authorization,
       accept:
         path.startsWith("/v1/events/") || path.startsWith("/v2/events/")
           ? "text/event-stream"
