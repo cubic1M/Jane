@@ -1,5 +1,11 @@
 import { Client } from "pg";
+import {
+  ASSUMED_CURRENT_RATE_BPS,
+  IDLE_CASH_MONTHS_OF_SPENDING,
+  REFERENCE_HIGH_YIELD_RATE_BPS,
+} from "../src/config/detection";
 import { TERMS_VERSION } from "../src/config/legal";
+import { formatCents } from "../src/lib/money";
 
 // Signed-in end-to-end tests write to a database, so they only run when
 // E2E_DATABASE_URL points at a scratch one. Never the live database.
@@ -367,6 +373,60 @@ export async function addFoundMoney(userId: string): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+// Idle cash on a real account (a CSV one, so read-only): a checking account holding more than three
+// months of spending, and the finding the detector makes of it (src/detection/rules/idle-cash.ts),
+// its figures adding up as the rule's do, with detection already done. No fixture makes one (the
+// messy bank is under its cushion), and the Jane Cash waitlist shows on an idle-cash card and its
+// plan item (spec step 298). Returns the finding's id.
+export async function addIdleCash(userId: string): Promise<string> {
+  const id = crypto.randomUUID().replaceAll("-", "");
+  const account = `a${id}`;
+  const finding = `f${id}`;
+  const balanceCents = 2_500_000;
+  const monthlyCents = 300_000;
+  const cushionCents = monthlyCents * IDLE_CASH_MONTHS_OF_SPENDING;
+  const setAsideCents = 0;
+  const excessCents = balanceCents - cushionCents - setAsideCents;
+  // No card charging interest, so it could earn the gap between the two rates (idleCashOf).
+  const earnsCents = Math.round(
+    (excessCents * (REFERENCE_HIGH_YIELD_RATE_BPS - ASSUMED_CURRENT_RATE_BPS)) / 10_000,
+  );
+  const client = new Client({ connectionString: E2E_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO accounts (id, user_id, source, name, mask, type, subtype, current_balance_cents, updated_at)
+       VALUES ($1, $2, 'csv', 'Everyday Checking', '6021', 'depository', 'checking', $3, now())`,
+      [account, userId, balanceCents],
+    );
+    await client.query(
+      `INSERT INTO findings (id, user_id, type, key, title, confidence, annual_savings_cents, amount_cents, evidence, updated_at)
+       VALUES ($1, $2, 'idle_cash', 'depository', $3, 'high', $4, $5, $6, now())`,
+      [
+        finding,
+        userId,
+        `${formatCents(excessCents)} more cash than ${IDLE_CASH_MONTHS_OF_SPENDING} months of spending`,
+        earnsCents,
+        excessCents,
+        JSON.stringify({
+          accounts: [{ id: account, name: "Everyday Checking", balanceCents }],
+          totalBalanceCents: balanceCents,
+          averageMonthlySpendingCents: monthlyCents,
+          cushionCents,
+          setAsideCents,
+          excessCents,
+          referenceRateBps: REFERENCE_HIGH_YIELD_RATE_BPS,
+          assumedCurrentRateBps: ASSUMED_CURRENT_RATE_BPS,
+        }),
+      ],
+    );
+    await client.query(`UPDATE users SET first_detection_at = now() WHERE id = $1`, [userId]);
+  } finally {
+    await client.end();
+  }
+  return finding;
 }
 
 // The person's share code, and the funnel events counted for it so far.

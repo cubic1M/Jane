@@ -39,6 +39,8 @@ import { findingSureFacts } from "@/lib/finding-sures";
 import { findingSure } from "@/lib/report-state";
 import { OfferedCard } from "@/components/offered-card";
 import { offeredCard } from "@/lib/offered-card";
+import { JaneCashJoin } from "@/components/jane-cash-join";
+import { onJaneCashWaitlist } from "@/lib/jane-cash/waitlist";
 
 async function Card({
   params,
@@ -67,10 +69,14 @@ async function Card({
   const fromCash =
     finding.type === "card_interest" ? await offeredCard(user.id, "debt:card_from_cash") : null;
   const open = finding.status === "new" || finding.status === "shown";
-  // How sure Jane is, as /report and the chat's card say it (gate D: this page said nothing).
-  const [sureFacts, sameType] = await Promise.all([
+  // Spec step 298: an idle-cash card offers the Jane Cash waitlist, in every state of the card.
+  const janeCash = finding.type === "idle_cash";
+  // How sure Jane is, as /report and the chat's card say it (gate D: this page said nothing), and
+  // whether the person is on the Jane Cash waitlist: only read here, the join is its own tap.
+  const [sureFacts, sameType, janeCashJoined] = await Promise.all([
     findingSureFacts(db, new Date()),
     db.findings.count({ where: { type: finding.type, status: { in: ["new", "shown"] } } }),
+    janeCash ? onJaneCashWaitlist(user.id) : false,
   ]);
   const sure = findingSure(finding, sureFacts.sures, sureFacts.months, Math.max(1, sameType));
   // A do-it-yourself answer shows the kit instead of the buttons.
@@ -320,6 +326,10 @@ async function Card({
             </ShownLink>
           </p>
         )}
+
+        {/* At the foot, after the answer whatever it is, away from the best option's rates. Shown
+            beside the card, not in it, so the card and its hash stay the same. */}
+        {janeCash && <JaneCashJoin from="card" joined={janeCashJoined} />}
       </article>
     </>
   );

@@ -54,6 +54,7 @@ import {
   typedAmountsCents,
   type FigureProblem,
 } from "./figure-ledger";
+import { janeCashKept } from "./jane-cash-claims";
 import { BLOCK_KINDS, buildBlock, type BlockKind } from "./block-data";
 import { blockCents, drawBlock, type AnswerBlock } from "./blocks";
 import { GuardedText } from "./guarded-text";
@@ -397,10 +398,17 @@ export function factsOnly(
   profile: GuardrailProfile,
   // A sentence with a number the figure ledger says is wrong goes too.
   figuresPass: (sentence: string) => boolean = () => true,
+  // What the person asked: the final check reads the answer after it, so the cut does too.
+  question = "",
 ): string | null {
   const split = splitByGuardrails(text, allowedCents, profile);
   const { dropped } = split;
-  const kept = split.kept.filter(figuresPass);
+  // Spec step 298: a sentence alone can pass where, read after the one before it, it doesn't: "It
+  // will pay ..." under a sentence that names Jane Cash, or a list's item under "Here's what it
+  // pays:" in answer to a question about it (./jane-cash-claims.ts). So each is read in the whole
+  // answer after the question, as the final check read it, and after what is kept before it, so a
+  // cut can't leave one there either: each once, carried on from the last one kept.
+  const kept = janeCashKept(text, split.kept.filter(figuresPass), { after: question });
   const lostAFigure = kept.length < split.kept.length;
   const body = kept.join(" ");
   // Two whole sentences are an answer even without a figure ("Pay off the card first. It costs
@@ -778,8 +786,9 @@ async function upFront(
     dollarFigures(text).map((f) => f.cents),
   );
   allowedCents.push(...primer.cents);
-  // What each figure is about, where allowedCents only says it was given (./figure-ledger.ts).
-  const ledger = new FigureLedger({ realAccount: !advice });
+  // What each figure is about, where allowedCents only says it was given (./figure-ledger.ts). The
+  // question goes with it, so an answer's "it" is read as what was asked about (spec step 298).
+  const ledger = new FigureLedger({ realAccount: !advice, question });
   ledger.addRulesOfThumb(advice ? SYSTEM_DEMO_ADVICE : SYSTEM);
   ledger.addNames(await personalNames(userId, client));
   theirWords.forEach((text) => ledger.addTheirWords(text));
@@ -863,6 +872,7 @@ async function upFront(
 // an answer at all. With neither, a safe fallback with no buttons.
 function blockedAnswer({
   spoken,
+  question,
   issues,
   wrongFigures,
   allowedCents,
@@ -873,6 +883,7 @@ function blockedAnswer({
   timing,
 }: {
   spoken: string;
+  question: string;
   issues: GuardrailIssue[];
   wrongFigures: { kind: string }[];
   allowedCents: number[];
@@ -887,7 +898,7 @@ function blockedAnswer({
     issues,
     ...(wrongFigures.length > 0 ? { figures: wrongFigures.map((p) => p.kind) } : {}),
   });
-  const facts = factsOnly(spoken, allowedCents, profile, figuresPass);
+  const facts = factsOnly(spoken, allowedCents, profile, figuresPass, question);
   const read = plainText(withoutButtonTalk(shownText).trim());
   const kept =
     facts && plainText(facts).startsWith(read) ? facts : read.length >= 20 ? read : facts;
@@ -1626,6 +1637,7 @@ async function askClaude(
     if (!passed) {
       return blockedAnswer({
         spoken,
+        question,
         issues,
         wrongFigures,
         allowedCents,

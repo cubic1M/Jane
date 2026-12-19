@@ -113,6 +113,8 @@ const FUNNEL_WORDS: Record<string, string> = {
   decision_undone: "undid an answer on a card",
   plan_yes_to_all: "said yes to the whole plan",
   digest_clicked: "came from the weekly email",
+  // Spec step 298.
+  jane_cash_waitlist_joined: "joined the Jane Cash waitlist",
 };
 const SAFE_DETAILS = ["finding_type", "format", "rows", "row_count", "reason"];
 
