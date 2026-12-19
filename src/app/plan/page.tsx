@@ -11,6 +11,7 @@ import { savingsLine } from "@/lib/savings-text";
 import { requireUser } from "@/lib/session";
 import { conciergeMode } from "@/lib/concierge-mode";
 import { selfServe } from "@/lib/diy";
+import { onJaneCashWaitlist } from "@/lib/jane-cash/waitlist";
 import { recentRuleApprovals } from "@/lib/standing-rules";
 import { openProposals, recentAutoCategories, refreshProposals } from "@/lib/proposals";
 import { categoryOptions } from "@/lib/categories";
@@ -51,7 +52,14 @@ async function Plan({ searchParams }: { searchParams: PageProps<"/plan">["search
   // Read-only mode: for a real account nobody acts for them, so each item is theirs to do,
   // with Jane's steps on its page; no "Yes to all" and no autopilot.
   const readOnly = !concierge;
-  const year = await loadYearPlan(user.id).catch(() => null);
+  // Spec step 298: an idle-cash item offers the Jane Cash waitlist. Whether the person is on it is
+  // read once for the page, only when such an item shows, and never written here. Read beside the
+  // year plan, which doesn't wait for it.
+  const isIdleCash = (i: (typeof items)[number]) => i.card.findingType === "idle_cash";
+  const [janeCashJoined, year] = await Promise.all([
+    items.some(isIdleCash) ? onJaneCashWaitlist(user.id) : false,
+    loadYearPlan(user.id).catch(() => null),
+  ]);
   const setupMoney = setup.filter((p) => p.kind !== "category").length;
   const total = planTotalCents(items);
   const onceCents = planOnceCents(items);
@@ -78,6 +86,7 @@ async function Plan({ searchParams }: { searchParams: PageProps<"/plan">["search
         savings: savingsLine(i.card.findingType, i.card.annualSavingsCents),
         urgent: i.urgent,
         options: i.options,
+        ...(isIdleCash(i) ? { janeCash: { joined: janeCashJoined } } : {}),
       }}
       readOnly={readOnly}
     />

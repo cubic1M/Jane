@@ -4,6 +4,7 @@ import type { ActionId } from "../types";
 import { charge, lastMonth, spentOn, thisMonth, type Facts } from "./facts";
 import { MORE_ROWS } from "./bank-more";
 import { TAX_QUESTIONS } from "./bank-taxes";
+import { JANE_CASH_QUESTIONS } from "./bank-jane-cash";
 
 // Jane's answer checks (spec step 87): about 100 things people really type, over the demo
 // bank, each with what a good answer has. "rules" questions must be answered without
@@ -2976,6 +2977,8 @@ export const QUESTIONS: readonly CheckQuestion[] = [
   ...MORE_QUESTIONS,
   ...DECISION_QUESTIONS,
   ...TAX_QUESTIONS,
+  // Spec step 298: last, so every question before keeps its place in the slices.
+  ...JANE_CASH_QUESTIONS,
 ];
 
 // Spec step 189: the sector a question belongs to: its own, or for the older ones the start

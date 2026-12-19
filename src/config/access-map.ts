@@ -76,6 +76,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/api/import/status/route.ts": public_(
     "On every page, signed out too: {run: null} without a session, a person's own run with one.",
   ),
+  "src/app/api/jane-cash/waitlist/route.ts": "signed-in",
   "src/app/api/membership/checkout/route.ts": "signed-in",
   "src/app/api/membership/dismiss/route.ts": "signed-in",
   "src/app/api/membership/reserve/route.ts": "signed-in",

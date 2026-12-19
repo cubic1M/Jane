@@ -137,6 +137,8 @@ export const LINEAGE: Readonly<Record<string, Lineage>> = {
   FamilyCreditHelp: "entered",
   BalanceTransfer: "entered",
   MembershipIntent: "entered",
+  // The Jane Cash waitlist (spec step 298): the person's own tap, who and when.
+  JaneCashWaitlistEntry: "entered",
   HouseholdMember: "entered",
   HouseholdInvite: "entered",
   Budget: "entered",
