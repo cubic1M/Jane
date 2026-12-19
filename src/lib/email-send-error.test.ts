@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EmailSendError, sendEmail } from "./email";
+import { emailFailureCode } from "./sign-in-email";
+
+// sign-in-email's own imports, for its error codes only (as in sign-in-email.test.ts).
+vi.mock("@/lib/rate-limit", () => ({ hit: vi.fn() }));
+vi.mock("@/lib/ops-alerts", () => ({ recordOpsEvent: vi.fn() }));
+vi.mock("next-auth", () => ({ AuthError: class AuthError extends Error {} }));
 
 // Whether a failed send may still have gone, for each sender: callers that must never send twice
 // (the agent's company email) hand off on `maybeSent`, and retry only what certainly didn't go.
@@ -38,6 +44,15 @@ describe("EmailSendError.maybeSent", () => {
       const error = await failure();
       expect(error.maybeSent).toBe(true);
       expect(error.message).toContain("AgentMail did not answer");
+      expect(emailFailureCode(error)).toBe("EMAIL_TIMEOUT");
+    });
+
+    it("may have sent when the request fails part way, and says it failed, not that it timed out", async () => {
+      fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+      const error = await failure();
+      expect(error.maybeSent).toBe(true);
+      expect(error.message).toContain("AgentMail request failed");
+      expect(emailFailureCode(error)).toBe("EMAIL_FAILED");
     });
 
     it("may have sent on a 5xx", async () => {

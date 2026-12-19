@@ -201,9 +201,9 @@ type HandOver = "email" | "simulated";
 export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "skipped";
 
 // Takes the next email for this job, or reports that another took it: two agent_step jobs for one
-// action (a double-click on /admin/merchants, a job run again) both read it before either wrote,
-// and both sent. Returns how to give it back if the email doesn't go. The give-back only undoes
-// this claim: once another run has moved the action on, it changes nothing.
+// action (a job run again, or run while another is out) both read it before either wrote, and both
+// sent. Returns what the claim set (`held`) and how to give it back if the email doesn't go. The
+// give-back only undoes this claim: once another run has moved the action on, it changes nothing.
 async function claimStep(
   userId: string,
   action: LoadedAction,
@@ -213,7 +213,7 @@ async function claimStep(
     agentState?: "waiting_reply";
   },
   client: PrismaClient,
-): Promise<(() => Promise<unknown>) | null> {
+): Promise<Claim | null> {
   const db = scopedFor(userId, client);
   const before = {
     agentState: action.agentState,
@@ -222,16 +222,36 @@ async function claimStep(
   };
   const { count } = await db.actions.updateMany({ where: { id: action.id, ...before }, data });
   if (count === 0) return null;
-  return () =>
-    db.actions.updateMany({
-      where: {
-        id: action.id,
-        agentState: data.agentState ?? action.agentState,
-        agentNextAt: data.agentNextAt,
-        agentFollowUps: action.agentFollowUps + (data.agentFollowUps?.increment ?? 0),
-      },
-      data: before,
-    });
+  const held: Held = {
+    agentState: data.agentState ?? action.agentState,
+    agentNextAt: data.agentNextAt,
+    agentFollowUps: action.agentFollowUps + (data.agentFollowUps?.increment ?? 0),
+  };
+  return {
+    held,
+    giveBack: () => db.actions.updateMany({ where: { id: action.id, ...held }, data: before }),
+  };
+}
+
+type Held = Pick<LoadedAction, "agentState" | "agentNextAt" | "agentFollowUps">;
+type Claim = { held: Held; giveBack: () => Promise<unknown> };
+
+// Hands the request to a person only while `held` still describes it: a reply that closed it, or a
+// team member who took it, meanwhile isn't undone. Otherwise the reason only goes on the timeline.
+async function handOffIfHeld(
+  userId: string,
+  action: LoadedAction,
+  held: Held,
+  reason: string,
+  options: Required<Pick<Options, "client" | "now" | "notify">>,
+): Promise<StepResult> {
+  const { count } = await scopedFor(userId, options.client).actions.updateMany({
+    where: { id: action.id, ...held },
+    data: { agentState: "handed_off", handoffReason: reason, agentNextAt: null, status: "queued" },
+  });
+  if (count > 0) await handOff(userId, action, reason, options);
+  else await note(userId, action.id, reason, options.client);
+  return "handed_off";
 }
 
 // Runs a claimed send. Until the email went or may have gone, a failure gives the claim back, so a
@@ -240,7 +260,7 @@ async function claimStep(
 async function sendClaimed(
   userId: string,
   action: LoadedAction,
-  giveBack: () => Promise<unknown>,
+  { held, giveBack }: Claim,
   options: Required<Pick<Options, "client" | "now" | "notify">>,
   work: (onHandOver: (how: HandOver) => void) => Promise<StepResult>,
 ): Promise<StepResult> {
@@ -259,13 +279,13 @@ async function sendClaimed(
       error: String(error),
     });
     const company = merchantOf(action);
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      held,
       handedOver === "email" ? MAY_HAVE_GONE(company) : SAMPLE_FAILED(company),
       options,
     );
-    return "handed_off";
   }
 }
 
@@ -289,6 +309,35 @@ export async function agentStep(
   const action = await loadAction(userId, actionId, client);
   if (!action || !canAgentWork(action)) return "skipped";
   const options = { client, now, notify };
+  // A first email's claim (see below), before anything else can hand the request off or wait: a run
+  // still in the lease is sending; past it, the run ended without saying whether the email went, so
+  // a person checks (the simulated company reaches no one, so there it's simply tried again). The
+  // lease is the job runner's stuck time: it never runs a job again before the run it gave up on has
+  // ended. If no job is left to come back, runAgentFollowUps finds the claim once the lease is over.
+  // A call records its outbound row before waiting_reply, with no agentNextAt, so it never matches.
+  if (
+    action.agentMessages.length === 0 &&
+    action.agentState === "waiting_reply" &&
+    action.agentNextAt &&
+    !isCallAction(action.type)
+  ) {
+    if (action.agentNextAt > now) return "waiting";
+    const held = {
+      agentState: action.agentState,
+      agentNextAt: action.agentNextAt,
+      agentFollowUps: action.agentFollowUps,
+    };
+    if ((await mailModeFor(userId, client)) === "simulated") {
+      const { count } = await scopedFor(userId, client).actions.updateMany({
+        where: { id: action.id, ...held },
+        data: { agentState: "working", agentNextAt: now },
+      });
+      return count > 0
+        ? agentStep(userId, actionId, { client, now, send: deliver, notify })
+        : "waiting";
+    }
+    return handOffIfHeld(userId, action, held, MAY_HAVE_GONE(merchantOf(action)), options);
+  }
   // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
   if (!(await conciergeMode(userId, { client }))) {
     await handOff(
@@ -382,24 +431,16 @@ export async function agentStep(
   const next = new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS);
   if (!first) {
     // The claim moves the action to waiting_reply before the email goes, with a short lease, so a
-    // second run meeting it doesn't write too. A run still in the lease is sending; past it, the run
-    // ended without saying whether the email went, so a person checks. The lease is the job
-    // runner's stuck time: it never runs a job again before the run it gave up on has ended.
-    // If no job is left to come back, runAgentFollowUps finds the claim once the lease is over.
-    if (action.agentState === "waiting_reply") {
-      if (action.agentNextAt && action.agentNextAt > now) return "waiting";
-      await handOff(userId, action, MAY_HAVE_GONE(merchantOf(action)), options);
-      return "handed_off";
-    }
+    // second run meeting it doesn't write too (checked at the top of this step).
     const lease = new Date(now.getTime() + JOB_STUCK_MINUTES * 60_000);
-    const giveBack = await claimStep(
+    const claim = await claimStep(
       userId,
       action,
       { agentState: "waiting_reply", agentNextAt: lease },
       client,
     );
-    if (!giveBack) return "waiting";
-    return sendClaimed(userId, action, giveBack, options, (onHandOver) =>
+    if (!claim) return "waiting";
+    return sendClaimed(userId, action, claim, options, (onHandOver) =>
       firstEmail(userId, action, to, chosen, {
         client,
         now,
@@ -423,18 +464,18 @@ export async function agentStep(
     );
     return "handed_off";
   }
-  const giveBack = await claimStep(
+  const claim = await claimStep(
     userId,
     action,
     { agentNextAt: next, agentFollowUps: { increment: 1 } },
     client,
   );
-  if (!giveBack) return "waiting";
+  if (!claim) return "waiting";
   const quoted = first.body
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  return sendClaimed(userId, action, giveBack, options, async (onHandOver) => {
+  return sendClaimed(userId, action, claim, options, async (onHandOver) => {
     await send(
       userId,
       action,
@@ -507,7 +548,7 @@ async function firstEmail(
   // Only while the claim still holds: a reply acted on meanwhile, or the team, moved it on.
   const { count } = await scopedFor(userId, client).actions.updateMany({
     where: { id: action.id, agentState: "waiting_reply", agentNextAt: lease },
-    data: { agentNextAt: nextAt },
+    data: { agentNextAt: nextAt, status: "in_progress" },
   });
   if (count > 0) {
     await setStatus(
@@ -518,7 +559,12 @@ async function firstEmail(
       options,
     );
   }
-  await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
+  // The email is on the timeline: a failed analytics row mustn't count as a failed send.
+  try {
+    await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
+  } catch (error) {
+    log.error("Agent analytics failed", { actionId: action.id, error: String(error) });
+  }
   return "sent";
 }
 

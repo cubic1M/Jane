@@ -89,7 +89,13 @@ async function sendViaAgentMail({ to, subject, html, text, headers, replyTo }: E
       }),
     });
   } catch (error) {
-    throw new EmailSendError(`AgentMail did not answer: ${safeDetail(String(error))}`, true);
+    // Worded as before, so emailFailureCode still tells a timeout from any other failure.
+    const timedOut =
+      error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw new EmailSendError(
+      `AgentMail ${timedOut ? "did not answer" : "request failed"}: ${safeDetail(String(error))}`,
+      true,
+    );
   }
   if (!response.ok) {
     const detail = safeDetail(

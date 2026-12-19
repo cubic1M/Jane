@@ -3,13 +3,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
 // What a test turns on: an audit row that fails once the email has gone, a draft that fails before
-// it goes (after `beforeDraftFails` has run), a hand-off that fails once, or sample data only.
+// it goes (after `beforeDraftFails` has run), a hand-off that fails once, sample data only, and
+// the rest below.
 const fail = vi.hoisted(() => ({
   audit: false,
   draft: false,
   beforeDraftFails: null as null | (() => Promise<unknown>),
   handOff: false,
   sampleData: false,
+  // The outbound row's save fails once (after the email was handed over).
+  record: false,
+  // Real data now: the step stops working the demo bank's request.
+  realData: false,
+  // Runs that wait for each other after loading the action, so both load before either claims.
+  together: null as null | { runs: number; waiting: (() => void)[] },
 }));
 
 vi.mock("@/lib/session", () => ({ requireUser: vi.fn() }));
@@ -24,7 +31,7 @@ vi.mock("@/lib/audit", () => ({
   SYSTEM_ACTOR: { type: "system", id: null },
 }));
 vi.mock("@/lib/concierge-mode", () => ({
-  conciergeMode: vi.fn(async () => true),
+  conciergeMode: vi.fn(async () => !fail.realData),
   onSampleDataOnly: vi.fn(async () => fail.sampleData),
 }));
 vi.mock("@/lib/drafts", async (original) => {
@@ -45,6 +52,24 @@ vi.mock("./action", async (original) => {
   const real = await original<typeof import("./action")>();
   return {
     ...real,
+    loadAction: vi.fn(async (...args: Parameters<typeof real.loadAction>) => {
+      const action = await real.loadAction(...args);
+      const together = fail.together;
+      if (together) {
+        await new Promise<void>((resolve) => {
+          together.waiting.push(resolve);
+          if (together.waiting.length === together.runs) together.waiting.forEach((go) => go());
+        });
+      }
+      return action;
+    }),
+    record: vi.fn(async (...args: Parameters<typeof real.record>) => {
+      if (fail.record && args[2].direction === "outbound") {
+        fail.record = false;
+        throw new Error("agent_messages insert failed");
+      }
+      return real.record(...args);
+    }),
     handOff: vi.fn(async (...args: Parameters<typeof real.handOff>) => {
       if (fail.handOff) {
         fail.handOff = false;
@@ -63,7 +88,7 @@ import { recordDecision } from "@/lib/decisions";
 import { EmailSendError } from "@/lib/email";
 import { runDueJobs, runJob, type Handlers } from "@/lib/jobs";
 import { sendAgentMail, type OutgoingMail } from "./mail";
-import { agentStep, runAgentFollowUps } from "./run";
+import { agentStep, resumeForMerchant, runAgentFollowUps } from "./run";
 
 // Two runs of one request's agent step, against a real Postgres: each email to the company goes at
 // most once, and one that may have gone is passed to a person rather than sent again.
@@ -95,9 +120,20 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
       beforeDraftFails: null,
       handOff: false,
       sampleData: false,
+      record: false,
+      realData: false,
+      together: null,
     });
+    // Real email settings are stubbed, so no path here may reach a real mail provider.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("No network in this test");
+      }),
+    );
   });
   afterAll(async () => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     await client.user.deleteMany({ where: { id: { in: users } } });
     await client.merchant.deleteMany({ where: { key: { in: merchants } } });
@@ -133,7 +169,7 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
       { findingId: finding.id, choice: "yes", cardHash: cardHash(buildCard(finding)) },
       { client },
     );
-    return { userId: user.id, actionId: actionId! };
+    return { userId: user.id, actionId: actionId!, name };
   }
 
   const step = (userId: string, actionId: string, now = new Date()) =>
@@ -170,6 +206,8 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
 
   it("sends the first email once when the two runs start together", async () => {
     const { userId, actionId } = await approved();
+    // Both load the action before either claims it.
+    fail.together = { runs: 2, waiting: [] };
     const results = await Promise.all([step(userId, actionId), step(userId, actionId)]);
     expect(results.sort()).toEqual(["sent", "waiting"]);
     expect(deliver).toHaveBeenCalledTimes(1);
@@ -246,7 +284,6 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
       deliver.mockImplementation((m) => sendAgentMail(m as OutgoingMail));
     });
     afterEach(() => {
-      vi.unstubAllGlobals();
       vi.stubEnv("EMAIL_PROVIDER", "");
     });
 
@@ -255,6 +292,7 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
         "a timeout",
         () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
       ],
+      ["a failed request", () => Promise.reject(new TypeError("fetch failed"))],
       ["a 503", () => Promise.resolve(new Response("upstream down", { status: 503 }))],
     ])(
       "passes the request to a person on %s, since AgentMail may have sent it",
@@ -421,6 +459,153 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
     expect((await reload(actionId)).agentState).toBe("working");
     expect(await step(userId, actionId)).toBe("sent");
     expect(await sentRows(actionId)).toBe(1);
+  });
+
+  // What a run killed after its first-email claim leaves: waiting for a reply, nothing recorded.
+  async function killedMidSend(actionId: string, now: Date) {
+    await client.action.update({
+      where: { id: actionId },
+      data: { agentState: "waiting_reply", agentNextAt: new Date(now.getTime() + LEASE_MS) },
+    });
+  }
+  const afterLease = (now: Date) => new Date(now.getTime() + LEASE_MS + 60_000);
+
+  it("a stranded claim stays 'may have gone' when the support email is then cleared, so re-adding it sends nothing", async () => {
+    const { userId, actionId, name } = await approved();
+    const now = new Date();
+    await killedMidSend(actionId, now);
+    await client.merchant.update({
+      where: { key: name.toLowerCase() },
+      data: { supportEmail: null },
+    });
+    expect(await step(userId, actionId, afterLease(now))).toBe("handed_off");
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+
+    // The team adds the address back: the request isn't picked up again, so no second email.
+    await client.merchant.update({
+      where: { key: name.toLowerCase() },
+      data: { supportEmail: `support@${name.toLowerCase()}.test` },
+    });
+    await resumeForMerchant(name, { client });
+    expect(await reload(actionId)).toMatchObject({ agentState: "handed_off" });
+    expect(await step(userId, actionId, afterLease(now))).toBe("skipped");
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it("a second run inside the lease waits, even with the support email cleared", async () => {
+    const { userId, actionId, name } = await approved();
+    const now = new Date();
+    await killedMidSend(actionId, now);
+    await client.merchant.update({
+      where: { key: name.toLowerCase() },
+      data: { supportEmail: null },
+    });
+    expect(await step(userId, actionId, new Date(now.getTime() + 60_000))).toBe("waiting");
+    expect(await reload(actionId)).toMatchObject({
+      agentState: "waiting_reply",
+      handoffReason: null,
+    });
+  });
+
+  it("a stranded claim keeps 'may have gone' when the account now has real data", async () => {
+    const { userId, actionId } = await approved();
+    const now = new Date();
+    await killedMidSend(actionId, now);
+    fail.realData = true;
+    expect(await step(userId, actionId, afterLease(now))).toBe("handed_off");
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+  });
+
+  it("a stranded claim keeps 'may have gone' when the company only cancels from its own page", async () => {
+    const { userId, actionId, name } = await approved();
+    const now = new Date();
+    await client.action.update({ where: { id: actionId }, data: { type: "cancel_subscription" } });
+    await client.merchant.update({
+      where: { key: name.toLowerCase() },
+      data: { supportEmail: null, cancelUrl: `https://${name.toLowerCase()}.test/cancel` },
+    });
+    await killedMidSend(actionId, now);
+    expect(await step(userId, actionId, afterLease(now))).toBe("handed_off");
+    const action = await reload(actionId);
+    expect(action.handoffReason).toContain(MAY_HAVE_GONE);
+    expect(action.selfServiceUrl).toBeNull();
+  });
+
+  it("on sample data, a stranded claim is simply tried again: nothing real can have gone", async () => {
+    const { userId, actionId } = await approved();
+    const now = new Date();
+    await killedMidSend(actionId, now);
+    fail.sampleData = true;
+    expect(await step(userId, actionId, afterLease(now))).toBe("sent");
+    expect(await reload(actionId)).toMatchObject({
+      agentState: "waiting_reply",
+      handoffReason: null,
+    });
+    expect(await sentRows(actionId)).toBe(1);
+  });
+
+  it("passes the first email to a person when saving it fails after delivery", async () => {
+    const { userId, actionId } = await approved();
+    fail.record = true;
+    expect(await step(userId, actionId)).toBe("handed_off");
+    expect(await step(userId, actionId)).toBe("skipped");
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+  });
+
+  it("passes a follow-up to a person when saving it fails after delivery", async () => {
+    const { userId, actionId } = await approved();
+    expect(await step(userId, actionId)).toBe("sent");
+    const later = new Date(Date.now() + 30 * DAY_MS);
+    fail.record = true;
+    expect(await step(userId, actionId, later)).toBe("handed_off");
+    expect(await step(userId, actionId, later)).toBe("skipped");
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+  });
+
+  it("on sample data, a failed save gives the claim back and the retry writes once", async () => {
+    const { userId, actionId } = await approved();
+    fail.sampleData = true;
+    fail.record = true;
+    await expect(step(userId, actionId)).rejects.toThrow("agent_messages insert failed");
+    expect((await reload(actionId)).agentState).toBe("working");
+    expect(await step(userId, actionId)).toBe("sent");
+    expect(await sentRows(actionId)).toBe(1);
+  });
+
+  it("a failure after delivery doesn't undo a team member who took the request meanwhile", async () => {
+    const { userId, actionId } = await approved();
+    deliver.mockImplementationOnce(async () => {
+      await client.action.update({
+        where: { id: actionId },
+        data: { agentState: "handed_off", agentNextAt: null, status: "in_progress" },
+      });
+    });
+    fail.audit = true;
+    expect(await step(userId, actionId)).toBe("handed_off");
+    expect(await reload(actionId)).toMatchObject({
+      agentState: "handed_off",
+      status: "in_progress",
+    });
+  });
+
+  it("a failure after delivery doesn't reopen a request a reply closed meanwhile", async () => {
+    const { userId, actionId } = await approved();
+    deliver.mockImplementationOnce(async () => {
+      await client.action.update({
+        where: { id: actionId },
+        data: {
+          agentState: "finished",
+          agentNextAt: null,
+          status: "done",
+          completedAt: new Date(),
+        },
+      });
+    });
+    fail.audit = true;
+    expect(await step(userId, actionId)).toBe("handed_off");
+    expect(await reload(actionId)).toMatchObject({ agentState: "finished", status: "done" });
   });
 
   it("sends a follow-up once, and passes it on when something fails after delivery", async () => {
