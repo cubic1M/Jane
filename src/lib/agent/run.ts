@@ -162,12 +162,13 @@ async function send(
   const replyTo = replyAddress(action.replyToken ?? "");
   const simulated = (await mailModeFor(userId, client)) !== "email";
   if (!simulated) {
-    // `onHandOver`: from here the email went, or may have (no answer, a timeout, a 5xx), so it must
-    // not be sent again. A refusal, the kill switch or missing settings mean it didn't go.
+    // `onHandOver`: from here the email went, or may have, so it must not be sent again. Only an
+    // EmailSendError that says it certainly didn't go (a refusal, the kill switch, missing settings)
+    // gives the claim back; any other error, unclassified ones included, counts as maybe sent.
     try {
       await deliver({ to: mail.to, subject: mail.subject, text: mail.body, replyTo });
     } catch (error) {
-      if (error instanceof EmailSendError && error.maybeSent) onHandOver("email");
+      if (!(error instanceof EmailSendError) || error.maybeSent) onHandOver("email");
       throw error;
     }
     onHandOver("email");

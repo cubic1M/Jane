@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 
 // What a test turns on: an audit row that fails once the email has gone, a draft that fails before
@@ -62,6 +62,7 @@ import { listQueue } from "@/lib/concierge";
 import { recordDecision } from "@/lib/decisions";
 import { EmailSendError } from "@/lib/email";
 import { runDueJobs, runJob, type Handlers } from "@/lib/jobs";
+import { sendAgentMail, type OutgoingMail } from "./mail";
 import { agentStep, runAgentFollowUps } from "./run";
 
 // Two runs of one request's agent step, against a real Postgres: each email to the company goes at
@@ -200,7 +201,12 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
 
   it.each([
     ["Resend refused it (a 4xx)", new EmailSendError("Resend rejected the email (422)", false)],
-    ["email is paused", new Error("Email is paused (KILL_EMAIL)")],
+    ["email is paused", new EmailSendError("Email is paused (KILL_EMAIL)", false)],
+    [
+      "the sender isn't set up",
+      new EmailSendError("RESEND_API_KEY and EMAIL_FROM must be set", false),
+    ],
+    ["agent email isn't set up", new EmailSendError("Agent email isn't set up", false)],
   ])("gives the claim back when the email certainly didn't go: %s", async (_why, error) => {
     const { userId, actionId } = await approved();
     const before = await reload(actionId);
@@ -216,6 +222,74 @@ describe.runIf(url)("the agent's step, run twice", { timeout: 60_000 }, () => {
     expect(await step(userId, actionId)).toBe("sent");
     expect(deliver).toHaveBeenCalledTimes(2);
     expect(await sentRows(actionId)).toBe(1);
+  });
+
+  it("passes the request to a person when the send fails with an error nobody classified", async () => {
+    const { userId, actionId } = await approved();
+    deliver.mockImplementationOnce(async () => {
+      throw new Error("something unexpected");
+    });
+    expect(await step(userId, actionId)).toBe("handed_off");
+    expect(await step(userId, actionId)).toBe("skipped");
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+  });
+
+  describe("through AgentMail (EMAIL_PROVIDER=agentmail, fetch stubbed)", () => {
+    const fetchMock = vi.fn();
+    beforeEach(() => {
+      fetchMock.mockReset();
+      vi.stubGlobal("fetch", fetchMock);
+      vi.stubEnv("EMAIL_PROVIDER", "agentmail");
+      vi.stubEnv("AGENTMAIL_API_KEY", "am_test_key");
+      vi.stubEnv("AGENTMAIL_INBOX_ID", "jane-agent@agentmail.to");
+      deliver.mockImplementation((m) => sendAgentMail(m as OutgoingMail));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.stubEnv("EMAIL_PROVIDER", "");
+    });
+
+    it.each([
+      [
+        "a timeout",
+        () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+      ],
+      ["a 503", () => Promise.resolve(new Response("upstream down", { status: 503 }))],
+    ])(
+      "passes the request to a person on %s, since AgentMail may have sent it",
+      async (_w, answer) => {
+        const { userId, actionId } = await approved();
+        fetchMock.mockImplementationOnce(answer);
+        expect(await step(userId, actionId)).toBe("handed_off");
+        expect(await step(userId, actionId)).toBe("skipped");
+        expect(deliver).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect((await reload(actionId)).handoffReason).toContain(MAY_HAVE_GONE);
+      },
+    );
+
+    it("gives the claim back on a 422, and the retry sends once", async () => {
+      const { userId, actionId } = await approved();
+      fetchMock.mockResolvedValueOnce(new Response("bad address", { status: 422 }));
+      await expect(step(userId, actionId)).rejects.toThrow("AgentMail rejected the email (422)");
+      expect((await reload(actionId)).agentState).toBe("working");
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ message_id: "msg_1" }), { status: 200 }),
+      );
+      expect(await step(userId, actionId)).toBe("sent");
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(await sentRows(actionId)).toBe(1);
+    });
+
+    it("gives the claim back when email is paused, and nothing is requested", async () => {
+      const { userId, actionId } = await approved();
+      vi.stubEnv("KILL_EMAIL", "1");
+      await expect(step(userId, actionId)).rejects.toThrow("KILL_EMAIL");
+      vi.stubEnv("KILL_EMAIL", "");
+      expect((await reload(actionId)).agentState).toBe("working");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   it("gives the claim back when it fails before the email goes, so a retry sends it once", async () => {

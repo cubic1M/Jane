@@ -69,24 +69,35 @@ const AGENTMAIL_ENDPOINT = "https://api.agentmail.to/v0/inboxes";
 async function sendViaAgentMail({ to, subject, html, text, headers, replyTo }: Email) {
   const apiKey = process.env.AGENTMAIL_API_KEY;
   const inbox = process.env.AGENTMAIL_INBOX_ID;
-  if (!apiKey || !inbox) throw new Error("AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID must be set");
-  const response = await fetch(`${AGENTMAIL_ENDPOINT}/${encodeURIComponent(inbox)}/messages/send`, {
-    method: "POST",
-    signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
-    redirect: "error",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      to,
-      subject,
-      html,
-      text,
-      ...(headers ? { headers } : {}),
-      ...(replyTo ? { reply_to: replyTo } : {}),
-    }),
-  });
+  if (!apiKey || !inbox) {
+    throw new EmailSendError("AGENTMAIL_API_KEY and AGENTMAIL_INBOX_ID must be set", false);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${AGENTMAIL_ENDPOINT}/${encodeURIComponent(inbox)}/messages/send`, {
+      method: "POST",
+      signal: AbortSignal.timeout(OUTSIDE_CALL_TIMEOUT_MS),
+      redirect: "error",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        to,
+        subject,
+        html,
+        text,
+        ...(headers ? { headers } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+  } catch (error) {
+    throw new EmailSendError(`AgentMail did not answer: ${safeDetail(String(error))}`, true);
+  }
   if (!response.ok) {
-    throw new Error(
-      `AgentMail rejected the email (${response.status}): ${safeDetail(await response.text())}`,
+    const detail = safeDetail(
+      await response.text().catch((error: unknown) => `response body unreadable: ${String(error)}`),
+    );
+    throw new EmailSendError(
+      `AgentMail rejected the email (${response.status}): ${detail}`,
+      response.status >= 500,
     );
   }
   const body = (await response.json().catch(() => null)) as { message_id?: unknown } | null;
@@ -106,13 +117,14 @@ export async function sendEmail({
   if (isTrialEmail(to)) return;
   // The emergency stop (docs/incident.md): it fails, so whatever was sending knows it didn't go.
   await freshSwitches();
-  if (killed("email")) throw new Error("Email is paused (KILL_EMAIL)");
+  if (killed("email")) throw new EmailSendError("Email is paused (KILL_EMAIL)", false);
   if (process.env.EMAIL_PROVIDER === "agentmail") {
     return sendViaAgentMail({ to, subject, html, text, headers, replyTo });
   }
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
-  if (!apiKey || !from) throw new Error("RESEND_API_KEY and EMAIL_FROM must be set");
+  if (!apiKey || !from)
+    throw new EmailSendError("RESEND_API_KEY and EMAIL_FROM must be set", false);
 
   let response: Response;
   try {
