@@ -6,7 +6,9 @@ import { runRetention } from "./retention";
 
 // Runs against a real, migrated Postgres (see src/detection/engine.integration.test.ts).
 // Everything here is dated far in the past (1990) relative to a "now" in 1991, so other
-// tests' rows are never near a boundary.
+// tests' rows are never near a boundary. Every run here is on that "now": on the real clock the
+// run reached other test files' fixed-date trial people and expired sessions, and deleted the
+// trial test's person in the middle of its first sync.
 const url = process.env.TEST_DATABASE_URL;
 const NOW = new Date("1991-01-01T00:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
@@ -150,7 +152,7 @@ describe.runIf(url)("data retention against a real database", () => {
         entry(userId, "medical_request_sent"),
       ],
     });
-    await runRetention({ client });
+    await runRetention({ client, now: NOW });
     const left = await client.auditLog.findMany({
       where: { targetId: `audit-${tag}` },
       select: { actorId: true, event: true },
