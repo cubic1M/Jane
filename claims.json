@@ -1,10 +1,5 @@
 [
  {
-  "task": "step-302",
-  "lane": "lane:general",
-  "expires": "2026-12-19T11:22:21.249Z"
- },
- {
   "task": "step-307",
   "lane": "lane:general",
   "expires": "2026-12-19T11:22:23.428Z"
