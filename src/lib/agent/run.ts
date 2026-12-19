@@ -16,9 +16,11 @@ import {
   AGENT_SIGNATURE,
 } from "@/config/agent";
 import { CHARGES_PER_YEAR } from "@/config/detection";
+import { JOB_STUCK_MINUTES } from "@/config/jobs";
 import { normalizeMerchant } from "@/data-sources/merchant";
 import type { ActionType, DecisionSource, PrismaClient } from "@/generated/prisma/client";
 import { sendStatusEmail } from "@/lib/action-emails";
+import { EmailSendError } from "@/lib/email";
 import { track } from "@/lib/analytics";
 import { logAudit, SYSTEM_ACTOR } from "@/lib/audit";
 import { db as defaultClient } from "@/lib/db";
@@ -57,6 +59,7 @@ import {
   canAgentWork,
   fill,
   handOff,
+  handOffNote,
   loadAction,
   merchantOf,
   note,
@@ -151,11 +154,25 @@ async function send(
   userId: string,
   action: LoadedAction,
   mail: { to: string; subject: string; body: string },
-  { client, send: deliver }: { client: PrismaClient; send: typeof sendAgentMail },
+  {
+    client,
+    send: deliver,
+    onHandOver = () => {},
+  }: { client: PrismaClient; send: typeof sendAgentMail; onHandOver?: (how: HandOver) => void },
 ) {
   const replyTo = replyAddress(action.replyToken ?? "");
-  if ((await mailModeFor(userId, client)) === "email") {
-    await deliver({ to: mail.to, subject: mail.subject, text: mail.body, replyTo });
+  const simulated = (await mailModeFor(userId, client)) !== "email";
+  if (!simulated) {
+    // `onHandOver`: from here the email went, or may have, so it must not be sent again. Only an
+    // EmailSendError that says it certainly didn't go (a refusal, the kill switch, missing settings)
+    // gives the claim back; any other error, unclassified ones included, counts as maybe sent.
+    try {
+      await deliver({ to: mail.to, subject: mail.subject, text: mail.body, replyTo });
+    } catch (error) {
+      if (!(error instanceof EmailSendError) || error.maybeSent) onHandOver("email");
+      throw error;
+    }
+    onHandOver("email");
   } else {
     // The simulated company answers through the same path a real reply takes.
     await enqueueJob("agent_simulated_reply", { userId, actionId: action.id }, { client });
@@ -167,6 +184,8 @@ async function send(
     null,
     client,
   );
+  // The simulated company reaches no one, so only a message already on the timeline is kept.
+  if (simulated) onHandOver("simulated");
   await logAudit(
     SYSTEM_ACTOR,
     "agent_message_sent",
@@ -178,33 +197,136 @@ async function send(
   );
 }
 
+type HandOver = "email" | "simulated";
+
 export type StepResult = "sent" | "followed_up" | "handed_off" | "waiting" | "skipped";
 
 // Takes the next email for this job, or reports that another took it: two agent_step jobs for one
-// action (a double-click on /admin/merchants, a job run again) both read it before either wrote,
-// and both sent. Returns how to give it back if the email doesn't go.
+// action (a job run again, or run while another is out) both read it before either wrote, and both
+// sent. Returns what the claim set (`held`) and how to give it back if the email doesn't go. The
+// give-back only undoes this claim: once another run has moved the action on, it changes nothing.
 async function claimStep(
   userId: string,
   action: LoadedAction,
-  data: { agentNextAt: Date; agentFollowUps?: { increment: number } },
+  data: {
+    agentNextAt: Date;
+    agentFollowUps?: { increment: number };
+    agentState?: "waiting_reply";
+    status?: "in_progress";
+    startedAt?: Date;
+  },
   client: PrismaClient,
-): Promise<(() => Promise<unknown>) | null> {
+): Promise<Claim | null> {
   const db = scopedFor(userId, client);
-  const { count } = await db.actions.updateMany({
-    where: {
-      id: action.id,
-      agentNextAt: action.agentNextAt,
-      agentFollowUps: action.agentFollowUps,
-    },
-    data,
-  });
+  const before = {
+    agentState: action.agentState,
+    agentNextAt: action.agentNextAt,
+    agentFollowUps: action.agentFollowUps,
+  };
+  const { count } = await db.actions.updateMany({ where: { id: action.id, ...before }, data });
   if (count === 0) return null;
-  return () =>
-    db.actions.updateMany({
-      where: { id: action.id },
-      data: { agentNextAt: action.agentNextAt, agentFollowUps: action.agentFollowUps },
-    });
+  const held: Held = {
+    agentState: data.agentState ?? action.agentState,
+    agentNextAt: data.agentNextAt,
+    agentFollowUps: action.agentFollowUps + (data.agentFollowUps?.increment ?? 0),
+  };
+  return {
+    held,
+    giveBack: () => db.actions.updateMany({ where: { id: action.id, ...held }, data: before }),
+  };
 }
+
+type Held = Pick<LoadedAction, "agentState" | "agentNextAt" | "agentFollowUps">;
+type Claim = { held: Held; giveBack: () => Promise<unknown> };
+
+// Hands the request to a person only while `held` still describes it: a reply that closed it, a
+// team member who took it, or another run's claim meanwhile isn't undone, and only `movedOn` (if
+// any) goes on the timeline. A run that meets a hand-off another run already made for the same
+// reason writes nothing.
+async function handOffIfHeld(
+  userId: string,
+  action: LoadedAction,
+  held: Held,
+  reason: string,
+  movedOn: string | null,
+  options: Required<Pick<Options, "client" | "now" | "notify">>,
+): Promise<StepResult> {
+  const db = scopedFor(userId, options.client);
+  const { count } = await db.actions.updateMany({
+    where: { id: action.id, ...held },
+    data: { agentState: "handed_off", handoffReason: reason, agentNextAt: null, status: "queued" },
+  });
+  if (count > 0) {
+    try {
+      await handOff(userId, action, reason, options);
+    } catch (error) {
+      // It's already with the team (the write above); the timeline still says why, once.
+      log.error("Agent hand-off records failed", { actionId: action.id, error: String(error) });
+      const words = handOffNote(userId, reason);
+      const written = await db.agentMessages
+        .count({ where: { actionId: action.id, direction: "note", body: words } })
+        .catch(() => 0);
+      if (written === 0)
+        await note(userId, action.id, words, options.client).catch(() => undefined);
+    }
+    return "handed_off";
+  }
+  const current = await db.actions.findFirst({
+    where: { id: action.id },
+    select: { agentState: true, handoffReason: true },
+  });
+  if (movedOn && !(current?.agentState === "handed_off" && current.handoffReason === reason)) {
+    await note(userId, action.id, movedOn, options.client);
+  }
+  return "skipped";
+}
+
+// Runs a claimed send. Until the email went or may have gone, a failure gives the claim back, so a
+// retry sends it (the simulated company reaches no one, so it always retries). After, a failure
+// passes the request to a person instead, because sending twice is worse than a person checking.
+async function sendClaimed(
+  userId: string,
+  action: LoadedAction,
+  { held, giveBack }: Claim,
+  options: Required<Pick<Options, "client" | "now" | "notify">>,
+  work: (onHandOver: (how: HandOver) => void) => Promise<StepResult>,
+): Promise<StepResult> {
+  let handedOver = null as HandOver | null;
+  try {
+    return await work((how) => {
+      handedOver = how;
+    });
+  } catch (error) {
+    if (!handedOver) {
+      await giveBack();
+      throw error;
+    }
+    log.error("Agent step failed after its email, passed to the team", {
+      actionId: action.id,
+      error: String(error),
+    });
+    const company = merchantOf(action);
+    return handedOver === "email"
+      ? handOffIfHeld(userId, action, held, MAY_HAVE_GONE(company), MOVED_ON(company), options)
+      : handOffIfHeld(
+          userId,
+          action,
+          held,
+          SAMPLE_FAILED(company),
+          SAMPLE_FAILED(company),
+          options,
+        );
+  }
+}
+
+const MAY_HAVE_GONE = (company: string) =>
+  `Jane may already have emailed ${company}. Our team will check, so nothing is sent twice.`;
+// The request had moved on (a reply closed it, or the team took it), so nobody is asked to check.
+const MOVED_ON = (company: string) =>
+  `Jane's last email to ${company} may or may not have gone. The request had already moved on, so nothing more is sent.`;
+// Sample mode: the message went to the simulated company, never a real one.
+const SAMPLE_FAILED = (company: string) =>
+  `Jane wrote to the sample ${company}, then hit a problem saving it.`;
 
 // One step: the first email, a follow-up when one is due, or a hand-off.
 export async function agentStep(
@@ -220,15 +342,57 @@ export async function agentStep(
   const action = await loadAction(userId, actionId, client);
   if (!action || !canAgentWork(action)) return "skipped";
   const options = { client, now, notify };
-  // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
-  if (!(await conciergeMode(userId, { client }))) {
-    await handOff(
+  // What this run read: every hand-off below lands only while it's still so, so a run on an older
+  // read never overwrites another run's claim.
+  const loaded: Held = {
+    agentState: action.agentState,
+    agentNextAt: action.agentNextAt,
+    agentFollowUps: action.agentFollowUps,
+  };
+  // A first email's claim (see below), before anything else can hand the request off or wait: a run
+  // still in the lease is sending; past it, the run ended without saying whether the email went, so
+  // a person checks (the simulated company reaches no one, so there it's simply tried again). The
+  // lease is the job runner's stuck time: it never runs a job again before the run it gave up on has
+  // ended. If no job is left to come back, runAgentFollowUps finds the claim once the lease is over.
+  // A call records its outbound row before waiting_reply, with no agentNextAt, so it never matches.
+  if (
+    action.agentMessages.length === 0 &&
+    action.agentState === "waiting_reply" &&
+    action.agentNextAt &&
+    !isCallAction(action.type)
+  ) {
+    if (action.agentNextAt > now) return "waiting";
+    // Judged by the mail mode now, and retried in this same run, so the decision and the send see
+    // one mode: a demo-bank claim whose person linked a real bank since goes to a person.
+    if ((await mailModeFor(userId, client)) === "simulated") {
+      const { count } = await scopedFor(userId, client).actions.updateMany({
+        where: { id: action.id, ...loaded },
+        data: { agentState: "working", agentNextAt: now },
+      });
+      return count > 0
+        ? agentStep(userId, actionId, { client, now, send: deliver, notify })
+        : "waiting";
+    }
+    const company = merchantOf(action);
+    return handOffIfHeld(
       userId,
       action,
-      "This account has real data now, and the agent doesn't act on it.",
+      loaded,
+      MAY_HAVE_GONE(company),
+      MOVED_ON(company),
       options,
     );
-    return "handed_off";
+  }
+  // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
+  if (!(await conciergeMode(userId, { client }))) {
+    return handOffIfHeld(
+      userId,
+      action,
+      loaded,
+      "This account has real data now, and the agent doesn't act on it.",
+      null,
+      options,
+    );
   }
 
   // A switch to an option the person picked (spec steps 76–77) replaces the usual request.
@@ -244,29 +408,37 @@ export async function agentStep(
     return (await startCall(userId, action, options)) === "called" ? "sent" : "handed_off";
   }
   if ((await mailModeFor(userId, client)) === "off") {
-    await handOff(userId, action, "Email for the agent isn't set up yet.", options);
-    return "handed_off";
-  }
-  if (!action.company) {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
+      "Email for the agent isn't set up yet.",
+      null,
+      options,
+    );
+  }
+  if (!action.company) {
+    return handOffIfHeld(
+      userId,
+      action,
+      loaded,
       action.type === "recover_bank_fees"
         ? "We don't know which bank holds this account (it was imported from a file). Contact the bank by hand, or link the account so Jane knows."
         : "This request covers more than one company; a person needs to pick which one.",
+      null,
       options,
     );
-    return "handed_off";
   }
   const chosen = (action.decision.options ?? {}) as Record<string, unknown>;
   if (action.type === "request_refund" && chosen.method === "dispute") {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
       "The person chose to dispute this with their card; that goes to the card company, not the merchant.",
+      null,
       options,
     );
-    return "handed_off";
   }
   // Some companies only cancel from the account holder's own page: the person gets the
   // link, and Jane confirms by watching for the next charge.
@@ -277,6 +449,12 @@ export async function agentStep(
   ) {
     const { merchant: row } = await companyFacts(action.company, { client });
     if (row?.cancelUrl && cancelsFromOwnAccountOnly(row)) {
+      // Only while this run's read still holds (as for the hand-offs).
+      const { count } = await scopedFor(userId, client).actions.updateMany({
+        where: { id: action.id, ...loaded },
+        data: { agentState: "confirming", agentNextAt: null },
+      });
+      if (count === 0) return "skipped";
       await setStatus(
         userId,
         action,
@@ -298,54 +476,79 @@ export async function agentStep(
   }
   const to = await recipientFor(userId, action, client);
   if (!to) {
-    await handOff(
+    const result = await handOffIfHeld(
       userId,
       action,
+      loaded,
       `${NO_SUPPORT_EMAIL} ${merchantOf(action)}. Add or confirm one on /admin/merchants and the agent takes it from there, or contact them by hand.`,
+      null,
       options,
     );
     // Jane looks for one on the company's own site, for the team to confirm (step 64).
-    await enqueueJob("find_support_contact", { userId, actionId: action.id }, { client, now });
-    return "handed_off";
+    if (result === "handed_off") {
+      await enqueueJob("find_support_contact", { userId, actionId: action.id }, { client, now });
+    }
+    return result;
   }
 
   const first = action.agentMessages[0];
   const next = new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS);
   if (!first) {
-    const giveBack = await claimStep(userId, action, { agentNextAt: next }, client);
-    if (!giveBack) return "waiting";
-    try {
-      return await firstEmail(userId, action, to, chosen, { client, now, deliver, options });
-    } catch (error) {
-      await giveBack();
-      throw error;
-    }
+    // The claim moves the action to waiting_reply before the email goes, with a short lease, so a
+    // second run meeting it doesn't write too (checked at the top of this step).
+    const lease = new Date(now.getTime() + JOB_STUCK_MINUTES * 60_000);
+    const claim = await claimStep(
+      userId,
+      action,
+      { agentState: "waiting_reply", agentNextAt: lease },
+      client,
+    );
+    if (!claim) return "waiting";
+    return sendClaimed(userId, action, claim, options, (onHandOver) =>
+      firstEmail(userId, action, to, chosen, {
+        client,
+        now,
+        deliver,
+        options,
+        onHandOver,
+        lease,
+      }),
+    );
   }
 
   // Already written: follow up if nothing came back in time, then pass it on.
   if (action.agentState !== "waiting_reply") return "waiting";
   if (action.agentNextAt && action.agentNextAt > now) return "waiting";
   if (action.agentFollowUps >= AGENT_MAX_FOLLOW_UPS) {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
       `No reply from ${merchantOf(action)} after ${AGENT_MAX_FOLLOW_UPS} follow-ups.`,
+      null,
       options,
     );
-    return "handed_off";
   }
-  const giveBack = await claimStep(
+  // A first email whose run ended before its own update is still "queued": the follow-up puts it
+  // where the sweep and the follow-up limit see it (a give-back leaves that, as it's true).
+  const claim = await claimStep(
     userId,
     action,
-    { agentNextAt: next, agentFollowUps: { increment: 1 } },
+    {
+      agentNextAt: next,
+      agentFollowUps: { increment: 1 },
+      ...(action.status === "queued"
+        ? { status: "in_progress" as const, startedAt: action.startedAt ?? now }
+        : {}),
+    },
     client,
   );
-  if (!giveBack) return "waiting";
+  if (!claim) return "waiting";
   const quoted = first.body
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  try {
+  return sendClaimed(userId, action, claim, options, async (onHandOver) => {
     await send(
       userId,
       action,
@@ -354,13 +557,10 @@ export async function agentStep(
         subject: first.subject.startsWith("Re: ") ? first.subject : `Re: ${first.subject}`,
         body: `Hello again,\n\nFollowing up on my message below. Could you let us know where this stands?\n\nThank you.\n${AGENT_SIGNATURE}\n\n${quoted}`,
       },
-      { client, send: deliver },
+      { client, send: deliver, onHandOver },
     );
-  } catch (error) {
-    await giveBack();
-    throw error;
-  }
-  return "followed_up";
+    return "followed_up";
+  });
 }
 
 // The first email to the company, drafted from the finding and checked before it goes.
@@ -374,11 +574,15 @@ async function firstEmail(
     now,
     deliver,
     options,
+    onHandOver,
+    lease,
   }: {
     client: PrismaClient;
     now: Date;
     deliver: typeof sendAgentMail;
     options: Required<Pick<Options, "client" | "now" | "notify">>;
+    onHandOver: (how: HandOver) => void;
+    lease: Date;
   },
 ): Promise<StepResult> {
   const finding = action.decision.finding;
@@ -412,19 +616,37 @@ async function firstEmail(
     );
     return "handed_off";
   }
-  await send(userId, action, { to, subject, body }, { client, send: deliver });
-  await setStatus(
-    userId,
-    action,
-    "in_progress",
-    {
-      agentState: "waiting_reply",
-      agentNextAt: new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS),
-      userTodo: null,
-    },
-    options,
-  );
-  await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
+  await send(userId, action, { to, subject, body }, { client, send: deliver, onHandOver });
+  const nextAt = new Date(now.getTime() + AGENT_FOLLOW_UP_DAYS * DAY_MS);
+  // Only while the claim still holds: a reply acted on meanwhile, or the team, moved it on.
+  const { count } = await scopedFor(userId, client).actions.updateMany({
+    where: { id: action.id, agentState: "waiting_reply", agentNextAt: lease },
+    data: { agentNextAt: nextAt, status: "in_progress", startedAt: action.startedAt ?? now },
+  });
+  if (count > 0) {
+    // The email went and is saved, and the action says so: what's left (the finding's status, the
+    // person's email) failing is logged, never a reason to pass the request on.
+    try {
+      await setStatus(
+        userId,
+        action,
+        "in_progress",
+        { agentState: "waiting_reply", agentNextAt: nextAt, userTodo: null },
+        options,
+      );
+    } catch (error) {
+      log.error("Agent status update after a sent email failed", {
+        actionId: action.id,
+        error: String(error),
+      });
+    }
+  }
+  // The email is on the timeline: a failed analytics row mustn't count as a failed send.
+  try {
+    await track(userId, "agent_message_sent", { action_type: action.type, source: draft.kind });
+  } catch (error) {
+    log.error("Agent analytics failed", { actionId: action.id, error: String(error) });
+  }
   return "sent";
 }
 
@@ -835,8 +1057,9 @@ export async function runAgentFollowUps({
   const due = await systemDb(WHY, client).action.findMany({
     where: {
       agentState: "waiting_reply",
-      status: "in_progress",
       agentNextAt: { lte: now },
+      // Due a follow-up, or a first email whose run ended mid-send (its step hands it off).
+      OR: [{ status: "in_progress" }, { agentMessages: { none: { direction: "outbound" } } }],
       ...ownedBy(userIds),
     },
     select: { id: true, userId: true },

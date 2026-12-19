@@ -1,5 +1,5 @@
 import { SHARED_MAIL_DOMAINS, SHARED_SUFFIXES } from "@/config/agent";
-import { sendEmail } from "@/lib/email";
+import { EmailSendError, sendEmail } from "@/lib/email";
 import { isSampleTrialUser, isStatementTrialUser } from "@/lib/trial-ids";
 
 // How the action agent's email leaves. With email set up (RESEND_API_KEY, EMAIL_FROM and
@@ -76,7 +76,7 @@ export function agentFromAddress(): string {
 export type OutgoingMail = { to: string; subject: string; text: string; replyTo: string };
 
 export async function sendAgentMail(mail: OutgoingMail): Promise<void> {
-  if (mailMode() !== "email") throw new Error("Agent email isn't set up");
+  if (mailMode() !== "email") throw new EmailSendError("Agent email isn't set up", false);
   await sendEmail({
     to: mail.to,
     subject: mail.subject,
