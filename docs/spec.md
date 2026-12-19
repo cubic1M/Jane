@@ -4474,6 +4474,1214 @@ spend nothing on the Anthropic API.
 > Acceptance criteria:
 > - The review is written to `docs/detectors/review-fit.md` with a verdict per person
 
+## Phase AX: the money account your AI can actually use (steps 298–309)
+
+Agreed by both founders on 2026-12-17 and reshaped by their decision of 2026-12-18. **The
+position: "The money account your AI can actually use."** Two products, one company. Jane is the
+AI agent: always on, running a person's cash and investments across all their accounts, and
+working only for them. The Jane account is money held at a licensed partner in the person's
+name, with permission controls that let any AI act on it safely: Jane, Claude or ChatGPT. The
+account and its permission controls are the core. There are no new chat features (fixes to the
+chat are fine), no business product and no texting channel. The partner is Alpaca first, with
+Atomic as the fallback. Nothing is signed, so everything here runs in a sandbox or on simulated
+money. Steps A–H go ahead of the depth bar, as Phase AW did.
+
+This reshape is the founders' decision of 2026-12-18. It brings back money plumbing that the lean
+cuts of Nov 30–Dec 1 removed (mainly Lean cut 8, #2473), rebuilt for this vision. It isn't a
+revert of the cuts: each step restores only what the account needs, adapted to it, and says which
+cut it reverses part of ("What the founders' decision reverses", below).
+
+The company plan, numbered so it doesn't mix with this spec's lettered phases: 0 set up (weeks
+0–3); 1 prove demand without holding money (weeks 2–10, to Gate 1), while the account and its
+permission controls are built on simulated money; 2 Jane accounts with real money at a signed
+partner, Alpaca first and Atomic as the fallback (months 2–6); 3 Jane acts: cash, then debt,
+then investing (months 6–12); 4 other AIs act on the account within their grants, past the
+read-and-propose access step 307 builds (months 9–15); 5 scale (year 2 on). For money Jane moves,
+that order replaces Phase P's "card and bill payments first" (Phase P now says so), and steps 304
+and 305 say where Phase P's "every payment needs an explicit yes" would give way to rules.
+
+**Gate 1 (late February) decides whether a partner is signed.** This is the company's gate, not
+a CI gate in `docs/gates.md`, the findings gates in `src/traps` or "gate B" in
+`docs/one-number.md`. Its six numbers, which step 299 defines and shows on `/admin/metrics`:
+
+| # | Number | Who counts | Target |
+| --- | --- | --- | --- |
+| 1 | Linked users | Real people with a bank linked (no team, trial or demo-bank-only people); once Plaid's 10 trial links are used, a statement upload counts too (founders, 2026-12-18) | 100 or more |
+| 2 | Approved a move | Linked users who say yes to a move Jane makes, in the mode their account is in, within 14 days of linking (founders, 2026-12-18; step 299) | 40% or more |
+| 3 | Active in days 23–30 | Linked users who open the app or click through a digest in days 23–30 after linking | 30% or more |
+| 4 | Jane Cash waitlist | Linked users who join it (step 298) | 20% or more |
+| 5 | Founding members | Linked users who pay the $49 founding-member offer (step 10) | 5% or more |
+| 6 | Their own AI | Linked users who say they'd let their own AI act on a Jane account, asked by the founders in conversation (a soft signal; step 299) | 25% or more |
+
+**Gate 1 passes when #2 is met and at least three of the other five are.** If #2 misses, the
+product is fixed before a partner is signed, whatever the other numbers say (founders,
+2026-12-18).
+
+As the steps stand, #5 can't move: the founding-member offer's page went in Lean cut 7 (#2474),
+and none of steps A–H brings it back (the founders leave it for now, 2026-12-18). So a pass
+needs #2 with three of #1, #3, #4 and #6, and the waitlist is offered to every linked person
+(step 298). #2 counts a yes only where Jane makes the move. On a real account in read-only mode
+Jane doesn't, and its yes is recorded as "Show me how" ("diy"), which doesn't count. So a real
+person counts toward #2 only once step G's opt-in is on (its words with Cameron and counsel),
+or, if the founders count simulated moves, by approving a practice sweep move (step H). A person
+counts toward #2 only 14 days after linking and toward #3 only 30 days after, so on a
+late-February gate day those numbers count people who linked by about mid-February and late
+January.
+
+**Hard lines for every PR in this phase, until both founders lift them in writing (founders,
+2026-12-18):**
+
+- Nothing moves real money, places a real order or opens a real account. Sandbox and simulated
+  money only.
+- `REAL_MONEY_MOVEMENT`, `REAL_TRADING` (which step 308 brings back), `REAL_ACCOUNT_ADVICE` and
+  `CONCIERGE_ACTIONS.realAccounts` stay off, and so do step 301's switch and any new real-money
+  switch. New switches default to off.
+- No new outside service, vendor or live key. Use only sandbox keys already in `.env.example`,
+  and only where a step says so (Alpaca's broker sandbox keys in steps 302 and 303; Method's
+  test keys in step 305, which waits).
+- No merges or deploys, and no closing or changing other PRs. PRs open as drafts with auto-merge
+  off, and Cameron or the cofounder who built Jane merges them, not a session, whatever
+  CLAUDE.md's "merge within about an hour" says.
+- Keep PRs small, one step each, and follow CLAUDE.md's habits: claim the task under its step
+  number (for example `node scripts/claim.mjs take step-308 lane:<name>`), write tests for every
+  rule and route, name the command that proves it and show its output, run
+  `npm run e2e:touched` before pushing a page change, and rebase just before pushing.
+- No scratch, backup or notes files in the repo: add only the files the PR needs.
+- No AI co-author trailers in commits. The PR-body line CLAUDE.md requires is the only
+  attribution.
+- Stop and ask Cameron before legal wording (what the Terms or Privacy pages mean, a partner's
+  agreement, a consent or authorization text, anything a lawyer should see), a migration that
+  drops data, or a gate that can't be passed honestly.
+
+CLAUDE.md's "No money movement, no investing, no investment advice in this MVP" and
+`REAL_MONEY_MOVEMENT = false` stand. No step in A–H changes them; steps 304 and 306, which would,
+wait for Gate 1, a signed partner, counsel and both founders.
+
+| Step | Letter | What | When |
+| --- | --- | --- | --- |
+| 308 | A | Lock the money switches | Now |
+| 298 | B | The Jane Cash waitlist | Now |
+| 309 | C | The permission core | Now |
+| 302 | D | Alpaca in sandbox: the adapter, test accounts, ACH funding and the cash sweep | Now, after step 309 |
+| 307 | E | Any AI on the account: its own grant, an activity log and a read-and-propose MCP server | Now, after step 309 (balances from step 302 once it lands) |
+| 299 | F | The Gate 1 scoreboard | Now, after step 298 (it counts the waitlist) |
+| 301 | G | Agent actions on real accounts, opt-in and off | Now; Cameron and counsel read the words before it is switched on |
+| 300 | H | Cash autopilot in practice mode | After steps A–G, before Gate 1 |
+| 303 | I | The sweep on Alpaca's sandbox rail | After Gate 1, and after steps 300 and 302 |
+| 304 | J | Cash autopilot, live | Waits for Gate 1, a signed partner and counsel's and both founders' sign-off |
+| 305 | K | Debt payments through Method's test environment | Waits for Gate 1 and counsel; after the account (Phase P) |
+| 306 | L | Investing: the Stage B swap | Waits for Gate 1, a signed partner and counsel; who acts as the adviser stays open |
+
+### The consent record
+
+One record holds every permission on the account: `connector_consents`, already on main
+(`ConnectorConsent` in `prisma/schema.prisma`), extended by one additive migration in step 309.
+It keeps the partner's agreements (a row per document), each AI's grant (a row per person and
+AI) and step 301's opt-in, told apart by a new `kind` column. Not #2528's `join_consents`, and
+not a new grants table. Why:
+
+- It is on main with every data rule wired and tested: `user_id` with a cascade, `scopedFor`
+  (also inside a person's transaction), RLS, `LINEAGE` "entered", the Semgrep model list,
+  Download my data, Delete all my data, and two audit events (`connector_consent_granted`,
+  `connector_consent_revoked`) with their `TEAM_ACCESS_RULES` decisions. No product code writes
+  it today, and it should be empty: `CONNECTORS` was never turned on (#2473).
+- The permission core at b4adeb942 was built on it: `consent.ts`, the pipeline's checks at plan,
+  yes and run, and `connector_actions.consent_id`. So the safety tests come back nearly as they
+  were, and every move keeps the id of the grant it was approved under, which the activity log
+  needs.
+- It already keeps what an authorization needs: the exact words shown, their version, when, the
+  IP address and the browser, which match the `signed_at`, `ip_address` and `revision` Alpaca
+  asks for with each agreement. A new grant is a new row and the old one is stamped revoked, so
+  one-tap revoke keeps the history.
+- `join_consents` (#2528, open) was built for the texting sign-up the 12-18 decision rules out.
+  It has no scopes, grantee, limits or expiry, and it sits in sign-up, which the founder's rule
+  of 2026-11-19 keeps to one step plus one bank link. A new grants table would be one more
+  consent store needing every registration again, the restored consent code and its tests would
+  be rewritten, and the partner's agreements would still need `connector_consents`: two records,
+  not one.
+
+### What the founders' decision reverses
+
+The 2026-12-18 decision reverses part of the lean cuts, and only these parts. Each restored file
+comes from the cut's parent (Lean cut 8's is b4adeb942), and its PR says what it reverses.
+
+- `REAL_TRADING`, `REAL_CONNECTORS` and `HUMAN_REVIEW_READY`, code constants that stay off
+  (b4adeb942's `src/config/connectors.ts`): Lean cut 8 (#2473); step 308, in its locked file.
+- The grant lock (`src/lib/connectors/gate.ts`): Lean cut 8 (#2473); step 309.
+- The action pipeline (`src/lib/connectors/pipeline.ts`) and its job, under a new kind: Lean cut
+  8 (#2473); step 309.
+- The consent code (`src/lib/connectors/consent.ts`) and `/settings/connections`: Lean cut 8
+  (#2473); step 309.
+- The registry (`src/lib/connectors/registry.ts`), cut to the account's adapters: Lean cut 8
+  (#2473); step 309.
+- The caps and scopes (`src/config/connectors.ts`), and the `KILL_CONNECTORS` and
+  `CONNECTORS_KILLED` switches: Lean cut 8 (#2473); step 309.
+- The stuck-move check (`stuck.ts`), the admin status view (`status.ts`) and `/admin/connectors`:
+  Lean cut 8 (#2473); step 309, with Alpaca's part in step 302.
+- The safety tests (`src/lib/connectors/safety.integration.test.ts`) and their siblings, with
+  their fixtures: Lean cut 8 (#2473); step 309.
+- The founder's sign-up test of 2026-11-19 (`src/app/onboarding-no-connectors.test.ts`): Lean
+  cut 8 (#2473); step 309.
+- Parts of `docs/connectors.md` (the locks, the pieces, the pipeline and the safety rails),
+  rewritten for the account: Lean cut 8 (#2473); step 309.
+- The Alpaca adapter (`src/lib/connectors/alpaca/`), the host guard and contract checks
+  (`src/lib/connectors/contract/`, Alpaca only), `src/lib/connectors/sandbox/shared.ts`,
+  `ALPACA` and the `connectors:contract` script: Lean cut 8 (#2473); step 302.
+- Event de-duplication and routing from `src/lib/connectors/webhooks.ts`, without the signature
+  checks: Lean cut 8 (#2473); step 302.
+
+Not restored: the vault, the read and connect flows, the Home-card hook (`for-card.ts`) and every
+other partner from Lean cut 8, Method included (step 305 waits); the Dwolla sandbox twin from
+Lean cut 9 (#2466), read as a pattern only; Robinhood (Lean cut K3, #2478); the paper and
+practice code (Lean cuts 0, 1, 3 and 4, and 5: #2457, #2458, #2461, #2469); and the founding
+offer's page (Lean cut 7, #2474), unless the founders bring the offer back.
+
+### Where this conflicts with earlier founder sections (flagged, not changed)
+
+Where the 12-18 decision goes another way from an earlier founder section or rule, it is flagged
+here for the founders, and the section stays as written. The two exceptions are this phase's own
+text of 2026-12-17, which the decision replaces, and Phase P, which it changes on purpose.
+
+- **Depth first (founder, 2026-10-21).** It keeps every lane on depth until four bars hold for
+  three days, and has each new capability ship with its detector, chat answers and bank
+  questions. Steps A–H build the account, its permission controls and any-AI access before the
+  bars hold, with no chat answers or bank questions. Depth first still governs the chat and the
+  suggestions. Its text stays as the founder wrote it; Users first (below) is what keeps the
+  deferred rounds and Phase AT paused until Gate 1.
+- **"In the chat" (How every step from 87 on is built, and the Status note "built into Jane's
+  chat in the same step").** This phase's steps ship without chat parts. The rule still holds
+  everywhere else.
+- **Users first and the step order of 2026-12-17.** The 12-17 text limited new work to steps
+  298–301, made steps 302–307 wait for Gate 1 and the partner pick, and had nothing move real
+  money "until step 304". The 12-18 decision builds steps 308, 309, 302, 307 and 300 before Gate
+  1 on simulated money, puts Alpaca first, gives Gate 1 a sixth number and a pass rule, and makes it
+  decide whether a partner is signed. Anything live still waits for Gate 1, a signed partner and
+  counsel.
+- **Step 300's example interest (the plan of 2026-12-17).** The 12-17 step showed interest on the
+  practice balance at another savings product's rate from `switch_options`, labelled as an
+  example. Beside an account whose rate would be Alpaca's sweep tier, unknown until the partner
+  call, that reads as Jane Cash's rate, so step 300 now shows none. An example figure is the
+  founders' call, and never named as Jane Cash's rate.
+- **CLAUDE.md's "What this is" and money rule** ("an action is queued for our concierge team,
+  who complete it by hand. No money movement, no investing, no investment advice in this MVP").
+  They stand: steps A–H build only sandbox and simulated money under them. CLAUDE.md's list of
+  access kinds (public, signed-in, admin, cron or webhook) gains a sixth in step 307, in that PR
+  (a sensitive file), and its "merge within about an hour" doesn't apply to this phase's drafts.
+- **The Summary's scope table and the Security and compliance checklist.** "Partner API
+  integrations (rails)", "Robinhood or brokerage deals" and "Moving money or holding funds" are
+  out of the MVP's scope, and the checklist says the MVP "avoids adviser registration by giving
+  no investment advice and moving no money". They stay as the MVP's record. This phase starts a
+  brokerage partner's sandbox, ACH rails and an account that holds simulated money only, so
+  "moving no money" stays true, as does "Read-only until counsel says otherwise".
+- **Phase AW (founder-approved 2026-10-21) and `docs/stage-b.md`.** Stage A was removed in the
+  lean cuts (#2457, #2458, #2461, #2469), and Stage B (step 306) isn't in the 12-18 order. Phase
+  AW says Alpaca "needs an account the founder creates, Jane never creates one", and
+  `docs/stage-b.md` says "Jane never creates an account (Stage A rule)". With Alpaca's Broker
+  API it is Jane that sends a person's identity to open the account, a Social Security number
+  included ("`tax_id` (`identity.tax_id`) is required for securities accounts",
+  https://docs.alpaca.markets/us/docs/data-validations, updated 2026-11-24). Step 302 sends test
+  identities only; no real person's identity goes to a partner until the founders and counsel
+  decide and the Privacy page says so.
+- **The founding-member offer (step 10; Gate 1's #5).** Its page went in Lean cut 7 (#2474), and
+  the 12-18 order doesn't bring it back. Bringing it back needs a page that exists, a new moment
+  to offer it (the old one, a finished team action, can't happen on a real account, whose yes is
+  "diy"), new words (the old ones promise ongoing work real accounts don't get: Cameron's, with
+  counsel's question 12 in `docs/legal/README.md`) and a live Stripe key that only a founder
+  adds. Until then #5 stays at zero.
+- **Success metrics.** "Set each target before the beta opens, so results can't be reinterpreted
+  afterwards": Gate 1's targets came after the closed beta opened, so the founders set the day
+  counting starts before the scoreboard shows numbers. Gate 1's #5 (paid, of linked users) isn't
+  Success metrics' willingness to pay (reserve or pay after a first completed action), and the
+  page's 30-day retention row counts rows the system writes, which #3 doesn't; the scoreboard
+  names which it shows.
+- **Chat architecture (founder, 2026-10-21).** Claude still answers every typed question but
+  gets no data from Jane about Jane Cash or the account, and "Since everything is demo" no longer
+  holds once Gate 1 needs 100 real people (real accounts keep the no-advice profile, its point
+  3). Step 298's safety check stops Claude giving Jane Cash a rate or date; it changes how
+  answers are checked, so the Depth first bars and `npm run checks:answers` apply to it.
+- **Floating cards (founder, 2026-10-21).** Without its chat part, the waitlist choice isn't on
+  the idle-cash suggestion's floating card, and the chat leaves the finding's message out while
+  that card waits. So the waitlist is offered on the card's page, its plan item and the small box
+  on `/report` that every linked person sees (founders, 2026-12-18: to everyone).
+- **The founder's direction of 2026-10-20 (Phase AR).** "Features are only worth building if
+  Jane can tell who they're for." The account and any-AI access are built without a detector
+  saying who they're for, and the waitlist is offered to every linked person, not only those
+  with an idle-cash finding (founders, 2026-12-18).
+- **A money move needs the person's own tap** (How every step from 87 on is built; Phases Q and
+  U; `NEVER_BY_RULE`; Phase P's "Every payment needs an explicit yes"; the restored safety test's
+  "only after their yes on that exact action and amount"). It holds for real money. On simulated
+  and sandbox money, step 300's sweep moves within its limits on the person's own sweep rule
+  (step 309) and asks for a yes only above them, and no outside AI carries out a move: step
+  307's server only proposes. Changing the rule for real money is steps 304 and 305, with both
+  founders and counsel.
+- **Phase P (from the roadmap of 2026-10-18).** Changed on purpose by the 12-18 decision: the
+  account comes before card and bill payments, and who acts as the adviser stays open. Phase P
+  keeps its earlier order and "Recommendations come from the partner's adviser, never from Jane"
+  as the record. Its money-movement list still names Dwolla, whose sandbox twin went in Lean cut
+  9 (#2466).
+- **`CONNECTORS` stays off (the founders' rule, recorded in #2473).** The restored core turns on
+  by a code constant, not that env var, and only where sandbox work needs it.
+- **Sign-up is one step plus one bank link (founder, 2026-11-19).** The rule's test went with
+  Lean cut 8, and step 309 brings it back: opening an account or granting an AI happens only from
+  the card or settings page that needs it. #2528's `join_consents` takes consents in a one-page
+  sign-up; whether that fits the rule is the founders' reading, and its texting purpose is out by
+  the 12-18 decision.
+- **No approvals (`docs/gates.md`, founder, 2026-11-06).** Protected files flag rather than
+  block, and step 308's check is a flag too. Step 308's own PR edits protected files
+  (`.claude/hooks/deny.mjs`, `.github/scripts/**`), so its run is flagged for a founder to read.
+  CLAUDE.md's "Only a founder approves a PR past a gate" reads otherwise; making a switch flip
+  block CI would reverse 11-06 for that gate, and is Cameron's call.
+- **Read-only mode: no concierge team (#734, 2026-10-25; `src/config/concierge.ts`).** Settled
+  on 2026-12-18: no team does Jane's work, the founders included. Jane does the work and keeps the
+  person told: what she can't finish goes back to the person with what happened and their next
+  step (step 301), never to a team's queue. The agent's code hands those cases to `/admin/queue`
+  today ("Passed to our team"), which step 301 changes for real accounts.
+- **"Linking feels scary" (founder, `src/config/import.ts`) and Plaid's Trial plan
+  (`docs/setup/plaid-trial.md`).** Only 10 people can ever link a bank through Plaid on the
+  Trial plan, and statement upload is the beta's main way in, so #1 can't reach 100 on Plaid
+  links alone: step 299 shows Plaid links and uploads apart, and once the 10 Plaid links are
+  used, uploads count too (founders, 2026-12-18).
+- **Trial people never contact a company (CLAUDE.md), and "sandbox adapters call nobody"
+  (b4adeb942's `docs/connectors.md`).** Alpaca's sandbox is a real outside host. Only the team's
+  tests and sample people reach it, with test identities: never a Try Jane visitor and never a
+  real person's data.
+- **The legal drafts** (`docs/legal/README.md`'s claims 3 and 4 and open questions 4, 9 and 12,
+  and the Terms and Privacy pages). Sandbox ACH uses typed test bank numbers, never Plaid Auth,
+  so "read-only" and "Jane never moves money" stay true. A person's own AI reading their data is
+  a recipient the Privacy draft doesn't list (step 307), step 301 needs the agency wording claim
+  4 names, and the offer needs question 12's answer: all Cameron's and counsel's.
+- **Keeping debit authorizations after revoking.** b4adeb942's `docs/connectors.md` left
+  "Nacha's two-year retention after revoking" open. Consent rows leave with the person today, as
+  the Privacy page's "You can delete everything, in one step, at any time" says; any exception is
+  Cameron's and counsel's.
+
+### Users first: until Gate 1 (founders, 2026-12-17; updated 2026-12-18)
+
+Until Gate 1, new work is limited to steps A–H (308, 298, 309, 302, 307, 299, 301, then 300):
+step I waits for Gate 1, since it changes nothing people see, and the deferred rounds and Phase
+AT stay paused even once the depth bars hold. Fixes to what is already built aren't new work. By
+the 12-18 decision the business product (the bill check, the practice case and the permission
+letters) and the texting channel (the join series) are out; whether the case engine and case
+decisions go ahead stays the founders' call. The four "Depth first" bars below still apply to any
+fix that changes the chat: it keeps them, and its answers are scored with step 87's answer checks
+(`npm run checks:answers`).
+
+### Step 308: Lock the money switches (A)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Make the switches that keep real money,
+> real orders and real accounts off as hard to flip as `REAL_ACCOUNT_ADVICE`.
+>
+> Build:
+> 1. One switch-only file (for example `src/config/real-money.ts`) holding
+>    `REAL_MONEY_MOVEMENT = false`, moved out of `src/config/money-movement.ts`, which re-exports
+>    it so no caller changes. Moving it keeps that file's tuning (`TRANSFER_DELAY_DAYS`,
+>    `PAYCHECK_CUSHION_CENTS` and the rest) open to ordinary work. The same file declares, off,
+>    the switches later steps need: `REAL_TRADING`, `REAL_CONNECTORS` (an empty list),
+>    `HUMAN_REVIEW_READY` (whether a personalized investment or tax recommendation may reach a
+>    real person) and step 301's switch, named in this step's plan. Reverses part of Lean cut 8
+>    (#2473) by the founders' decision of 2026-12-18: restores `REAL_TRADING`, `REAL_CONNECTORS`
+>    and `HUMAN_REVIEW_READY` from b4adeb942's `src/config/connectors.ts`, reshaped for the
+>    money-switch lock (one locked file, not a feature's config). `CONCIERGE_ACTIONS` stays in
+>    `src/config/concierge.ts`, and `REAL_ACCOUNT_ADVICE` in `src/config/advice.ts`.
+> 2. One list of the switches that the hook, CI and a test all read (for example
+>    `.github/scripts/gates/money-switches.mjs`, the folder both gate workflows already read),
+>    with no imports: a hook that can't load an import exits 1, which doesn't block, so the lock
+>    would silently go. It names each switch and its file, names the look-alikes that aren't
+>    real-money switches with a reason (`REAL_STEP_CENTS`, `REAL_SOURCE`, `REAL_FUND_FACTS`,
+>    `REAL_WORDS`, `TAX_FORM_MAPPING.realAccounts`, `PREFILL_SHEET.realAccounts`, and the
+>    `realAccounts` parameter of `monthlyNetWorth` in `src/insights/net-worth.ts` and the local of
+>    that name in `src/lib/beta-metrics.ts`), and reads the value a file declares; a value it
+>    can't read counts as on. Its scans read code, not comments (a comment in
+>    `src/lib/jane-agent/decision.ts` breaks "REAL_ACCOUNT_ADVICE" across two lines).
+> 3. `.claude/hooks/deny.mjs` refuses changes to every locked file the way it refuses
+>    `src/config/advice.ts` today (Write, Edit, MultiEdit and NotebookEdit; the shell's writers,
+>    in-place `sed` and `perl`, `git checkout`, `restore`, `rm` and `mv`, `>` and inline
+>    interpreter writes), with a reason that names the switch. The locked files are advice.ts,
+>    concierge.ts (locked whole: its other values change rarely), the new switch file and the
+>    list. Paths are resolved and lower-cased first, which closes today's gaps for
+>    `src/config/Advice.ts` and an absolute path through `..`. `ADVICE_REASON` keeps naming
+>    `REAL_ACCOUNT_ADVICE` (`src/gates/deny.test.ts` checks for that name).
+> 4. CI flags, not blocks: the locked files, the list and the new pin test join
+>    `PROTECTED_PATHS` (`.github/scripts/gates/core.mjs`), and a check modelled on
+>    `bypassTurnedBackOn` flags a listed switch that isn't off at the PR's head, is gone or has
+>    moved; a new `REAL_*` name or `realAccounts` key in a changed non-test file under `src/` that
+>    neither list names; and any read of a `REAL_*` env var. `cli.mjs` prints "Real-money switches
+>    changed (a flag, not a block)" with the count, and the PR comment ("Worth a look") gets a
+>    section for it.
+> 5. In the same PR, the docs that name the switches: `docs/gates.md` (the table and the hook's
+>    list), `docs/incident.md` (the switches) and `.env.example`'s lines that point at
+>    `src/config/connectors.ts` and say "REAL_TRADING is false in code".
+>
+> Rules it keeps:
+> - A guard against a slip, not a wall: the hook stops a session's edit, and CI's flag and the
+>   pin test are what a founder reads. Making a flip block CI would reverse the founders' "No
+>   approvals" of 11-06 for this gate, so it's Cameron's call, not this step's; open draft #1318
+>   was the earlier try, and it stays as it is.
+> - This PR edits protected files itself, so its own run is flagged and a founder reads it. The
+>   new rules don't judge the PR that brings them: CI runs the gates from the base commit or from
+>   main, never the PR's own copy.
+> - A switch a later step needs and this step didn't declare is added to the locked file by
+>   Cameron. Real-money switch names start `REAL_` (`HUMAN_REVIEW_READY` keeps its old name and is
+>   listed by name), and a sandbox switch's name doesn't. Every switch is a code constant, never an
+>   env var.
+> - `TAX_FORM_MAPPING.realAccounts` and `PREFILL_SHEET.realAccounts`
+>   (`src/config/prefill-flags.ts`) move no money and stay unlocked; whether `TAX_FORM_MAPPING`,
+>   which waits for a lawyer, should be locked like advice.ts is Cameron's call.
+> - New tests go in new files.
+>
+> Acceptance criteria:
+> - A pin test of its own (for example `src/gates/money-switches.test.ts`, protected) shows every
+>   listed switch off, by importing it and by reading its file, finds no unlisted `REAL_*` name or
+>   `realAccounts` key in `src/`'s code outside tests (comments aside) and no `REAL_*` env read,
+>   and passes on main as it stands (tests)
+> - The hook refuses each locked file by every path `src/gates/deny.test.ts` covers for
+>   advice.ts, the case and `..` variants included, with a reason naming the switch; reading stays
+>   allowed, and so do edits to `src/config/money-movement.ts`; one run of the hook the way Claude
+>   Code runs it exits 2, which proves its import loads (tests, in a new file)
+> - The CI check flags off to on, a removed or moved switch, an unlisted new `REAL_*` name and an
+>   env read, and not other edits in those files, the look-alikes or a test's mock; on real
+>   commits a flip exits 0 and prints the flag line (tests)
+> - `npx vitest run src/gates`, `npm run lint`, `npm run typecheck` and `npm run check:rules`
+>   pass (knip: the new switch file is imported by app code)
+
+### Step 298: The Jane Cash waitlist (B)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Find out who wants Jane Cash before it
+> exists, outside the chat. Gate 1's #6 isn't asked here: the founders ask it in conversation
+> (step 299).
+>
+> Build:
+> 1. A "Join the Jane Cash waitlist" choice outside the chat, offered to every linked person
+>    (founders, 2026-12-18): wherever an idle-cash finding shows (its card,
+>    `/report/[findingId]`, whether it shows the best option or the plain buttons, and its plan
+>    item), and in a small box on `/report`, where every new link lands after the first scan
+>    (like the trial feedback box, `TryFeedbackBox`), for every real linked person who hasn't
+>    joined. One tap joins; joining again changes nothing. No chat parts (founders,
+>    2026-12-18): no chat message, dock card, chat intent, chat answer, Claude tool,
+>    `propose_action` or prompt line. Work begun on the 12-17 version's chat parts (the dock's
+>    join, the chat's message, answer and button) comes out. Not in email, and not on Home unless
+>    the founders agree (the founder's brief for Home is "Graphs first, few words",
+>    `docs/design/home-hub.md`).
+> 2. Words that say Jane Cash isn't open yet and promise no rate, date or outcome, for example
+>    "Jane Cash isn't open yet. Joining is free and doesn't move any money." Say "isn't open
+>    yet", not "isn't available yet", which the end-to-end crawl reads as a dead end
+>    (`UNAVAILABLE` in `e2e/crawl.ts`), and "can't promise", not "promises no", which the
+>    guardrails read as a promise.
+> 3. A user-owned table of its own, one row per person holding who joined and when, and nothing
+>    else, with its own audit event and analytics event (for example `jane_cash_waitlist` and
+>    `jane_cash_waitlist_joined`). Where the join came from (the card, the plan item or the
+>    `/report` box) goes in the audit row, not the table. Not the `waitlist` table or the
+>    `waitlist_joined` event: those are the beta sign-up list on `/signup`, kept by email.
+> 4. Download my data includes the row; Delete all my data and trial deletion remove it.
+> 5. A safety check, not a feature: Claude still answers every typed question (Chat
+>    architecture), so a check on the chat's answers fails a sentence naming Jane Cash with a
+>    rate, %, APY, dollar figure or date, as a wrong figure does. It adds nothing to what the chat
+>    says or offers. The guardrails pass "Jane Cash will pay 4.00% APY", and the figure ledger
+>    passes it once a rate is on file and said with its date.
+>
+> Rules it keeps:
+> - Never an amount: no cents, rate or balance in the table, the audit metadata or the analytics
+>   properties. The join doesn't go through `recordDecision`, which saves the card with its
+>   amounts and tracks `annual_savings_cents`. It is its own small write, like the membership
+>   Reserve (`reserveMembership`), and it doesn't answer the card.
+> - The words pass `checkGuardrails` and a test of their own, because the guardrails let "Jane
+>   Cash will pay 4.00% APY" through. The waitlist's own words have no rate, %, APY, dollar
+>   figure, "earn", "interest", "bank", "insured", "FDIC", "savings account" or "move your cash".
+>   The idle-cash card's own words beside the choice stay as they are.
+> - Real accounts stay read-only: the choice sits beside "Show me how", never in its place, with
+>   no "our team" and no Yes or No on a read-only plan item (`e2e/decisions.spec.ts`).
+> - Nobody on the list is emailed about it in this step. If the privacy page needs a line about
+>   the list, ask Cameron first (counsel's question 9 in `docs/legal/README.md` asks what notice a
+>   waitlist needs).
+> - CLAUDE.md's data rules: `user_id`, `scopedFor` or `personTransaction`, a cascade from
+>   `users`, a `LINEAGE` entry ("entered"), RLS, a `TEAM_ACCESS_RULES` decision for the audit
+>   event, routes declared `signed-in` in `src/config/access-map.ts`, and analytics only through
+>   `track()`, which skips trial people. The event stays out of PostHog unless the founders add
+>   it to `POSTHOG_EVENTS`. Opening `/report` sets nothing off from its render.
+> - The safety check changes how the chat's answers are checked, not what the chat offers, so it
+>   keeps the Depth first bars (Users first) and is scored with `npm run checks:answers`.
+>
+> Acceptance criteria:
+> - Two taps at once make one row; the row holds only who and when; the audit row and the
+>   analytics event carry no amount; a trial person gets no analytics row (tests)
+> - The `/report` box offers the waitlist to a real linked person who hasn't joined, with or
+>   without an idle-cash finding, and a tap there joins as on the card (tests)
+> - The PR adds nothing to the chat: no file under `src/app/chat/` or `src/lib/jane-agent/`,
+>   `src/lib/floating-cards.ts` or `src/components/floating-cards.tsx` changes, except the answer
+>   check and its tests
+> - The words pass the guardrails and the wording test, and an answer that gives Jane Cash a rate
+>   or date fails the check (tests, `npm run checks:answers`)
+> - Download my data includes the row (a test names the table, since nothing else forces it), and
+>   Delete all my data leaves none (`TEST_DATABASE_URL=… npm test`, the integration files shown
+>   as run, not skipped)
+> - A real account's idle-cash card and plan item show the choice, keep "Show me how" and say
+>   nothing of "our team"; `npm run e2e:touched` passes with a spec that opens an idle-cash card
+>   (none does today) and one that joins from the `/report` box
+> - `npm run lint`, `npm run typecheck`, `npm run check:rules`, `npm run check:migrations`,
+>   `npm run test:access` and `npm run check:e2e-wording` pass
+
+### Step 309: The permission core (C)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Bring back the permission core every move
+> on the account passes through: nothing moves without a live grant, the person's yes on that
+> exact move (or, on simulated or sandbox money, their own sweep rule's: step 300) and every lock
+> open.
+>
+> Build:
+> 1. Reverses part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18: restores the
+>    grant lock (`src/lib/connectors/gate.ts`), the action pipeline (`pipeline.ts`), the consent
+>    code (`consent.ts`), the registry (`registry.ts`), the stuck-move check (`stuck.ts`), the
+>    admin status view (`status.ts`), the caps and scopes in `src/config/connectors.ts`, the
+>    `KILL_CONNECTORS` and `CONNECTORS_KILLED` switches, `/settings/connections`,
+>    `/admin/connectors`, the safety tests, the founder's sign-up test
+>    (`src/app/onboarding-no-connectors.test.ts`) and parts of `docs/connectors.md` from
+>    b4adeb942, reshaped for the Jane account. Only those: not the vault, the webhook route, the
+>    read and connect flows, the Home-card hook (`for-card.ts`) or any partner but the no-network
+>    twins the tests need.
+> 2. The grant lock. An adapter's acting methods work only inside a grant that names the person,
+>    the move and the adapter and, for a move an AI proposed, that AI's live grant. It covers a
+>    partner's acting methods too (opening an account, linking a bank, releasing or cancelling a
+>    transfer, enrolling in the sweep, placing or cancelling an order), not only a connector's
+>    `act` and `cancel`. Only the pipeline hands a grant out. The source test in
+>    `registry.test.ts` holds it to that, and is fixed to prove the pipeline is the caller (as
+>    written it proves only that no third file is).
+> 3. The pipeline, as it was: a plan (nothing sent), the person's yes on the exact amount and
+>    fingerprint, a hold, then one run inside the grant with a key from the move's id; partner
+>    events move it on, and a cancel works in Jane during the hold. Changed for the account:
+>    - a new job kind: `connector_execute` is in `RETIRED_JOB_KINDS` (`src/lib/jobs.ts`), which
+>      closes such a job as done without running it;
+>    - never `finding:<id>` as a key: `undoApproval` (`src/lib/standing-rules.ts`) cancels those;
+>    - who proposed a move is recorded at plan time, so revoking a grant cancels what it proposed
+>      that hasn't run;
+>    - an AI's grant reaches `planAction` only; the yes stays the person's own signed-in action.
+>      Step 300 adds the one other yes: the person's own sweep rule, on simulated or sandbox
+>      money only and within its limits, recorded as a rule's yes, which no outside AI's grant
+>      can use;
+>    - one undo window, not two: for money, the hold and `transfers.ts`'s one-day delay
+>      (`TRANSFER_DELAY_DAYS`) are the same window, and the plan says which code keeps it.
+> 4. The caps and switches. The caps (`CONNECTOR_ACTION_CAP_CENTS`, `CONNECTOR_DAILY_ACTIONS`,
+>    `CONNECTOR_DAILY_CENTS`, `CONNECTOR_HOLD_MINUTES`, `CONNECTOR_PLAN_HOURS`,
+>    `CONNECTOR_STUCK_MINUTES`) and the scopes (`CONSENT_SCOPES`, `EXACT_TEXT_SCOPES`) come back in
+>    `src/config/connectors.ts`, which imports `REAL_TRADING`, `REAL_CONNECTORS` and
+>    `HUMAN_REVIEW_READY` from step 308's locked file and declares no switch. A grant's limits
+>    only narrow the caps. The core is on only where a code constant says so (for example
+>    `{ production: false, local: true }`), never by env var. `KILL_CONNECTORS` comes back in
+>    `SWITCHES` and `REDUCES_ONLY` (`src/config/kill-switches.ts`), and `CONNECTORS_KILLED` stops
+>    one adapter by id, which makes `.env.example`'s lines for both, and `docs/incident.md`'s for
+>    `KILL_CONNECTORS`, true again.
+> 5. Who reaches what. The trial check comes first: `whyUnavailable` checked `sandbox` before
+>    `isTrialUser`, which was harmless only while the twins called nobody. Trial people get only
+>    no-network twins, sample people the sandbox adapters, and real people no adapter (none is
+>    real).
+> 6. The consent record ("The consent record", above): one additive migration on
+>    `connector_consents`, which only adds nullable or defaulted columns: `kind` (default
+>    `connector`, so an old row is never read as a grant), `grantee`, `agreement_revision`, the
+>    most per move and per day in cents, the most moves per day, `expires_at` and
+>    `revoked_reason`. Its `NOT VALID` checks hold that a new kind keeps its words and version,
+>    an agreement its IP address and revision, a grant its grantee and expiry, and that no limit
+>    is negative. The list of kinds stays in code with a test: a database check widened later
+>    would have to be dropped, which the migration gate refuses. Step 307 adds how an AI's tokens
+>    are kept. The record never holds a raw token, a partner's key, identity data (a tax id, a
+>    date of birth, a document) or the waitlist. Rows only ever gain `revoked_at` and a reason,
+>    new terms mean a new row, and rows leave only with the person.
+>    The old code's rules come back with it: one current row per person and grantee, a new grant
+>    stamps the old one revoked, a legal scope (`EXACT_TEXT_SCOPES`) is refused without approved
+>    text, and revoking writes its audit row first, then cancels what hasn't run.
+> 7. `/settings/connections` becomes "who can act on my account": each grant's words, limits,
+>    expiry, last use and a one-tap Revoke, and the moves waiting for the person's yes with their
+>    exact amounts. `/admin/connectors` lists stuck moves (marked by compare-and-set, with the
+>    audit row in the same transaction) and which keys are set, by name only. Both are declared
+>    in `src/config/access-map.ts` (`signed-in` and `admin`), and opening the settings page sets
+>    nothing off from its render.
+> 8. The founder's rule of 2026-11-19 comes back with its test
+>    (`src/app/onboarding-no-connectors.test.ts`, reworded for the account): opening an account or
+>    granting an AI happens only from the card or settings page that needs it, never in sign-up
+>    or onboarding.
+> 9. A doc of its own: b4adeb942's `docs/connectors.md` parts on the locks, the pieces, the
+>    pipeline and the safety rails, rewritten for the account.
+>
+> Rules it keeps:
+> - No real adapter exists after this step. Every lock in code stays shut and is opened only
+>   inside a test, as the old safety test did with mocks.
+> - The tables' data rules hold (`user_id`, `scopedFor`, RLS, `LINEAGE`, export, deletion). The
+>   migration only adds (no drop, rename or retype, and no edit to old rows), sorts last
+>   (`npm run check:migrations`) and moves `prisma/migrations-head.txt` with it.
+> - The audit names already on main (`connector_consent_*`, `connector_action_*`,
+>   `admin_viewed_stuck_actions`) and their `TEAM_ACCESS_RULES` rows are reused, and a new event
+>   gets a decision. No audit metadata key names a token or an authorization (`safeMetadata`
+>   drops them).
+> - A session never writes legal text: a partner's agreement or an ACH debit authorization
+>   (`EXACT_TEXT_SCOPES`) comes from Cameron and counsel, and without it the scope can't be
+>   granted.
+>
+> Acceptance criteria (the safety tests, as the account's acceptance tests):
+> - Real money: a move runs only with every lock open (`REAL_MONEY_MOVEMENT`, `REAL_TRADING`,
+>   `CONCIERGE_ACTIONS.realAccounts`, `REAL_CONNECTORS`, the core's own switch, `KILL_CONNECTORS`
+>   and `CONNECTORS_KILLED`), can't be planned while any is shut, never runs on a plan alone (even
+>   from a forged approved row) and needs that exact amount and move (tests)
+> - Trial people never reach an adapter that calls a company's sandbox, and sample data never
+>   reaches a real one (tests)
+> - Once: ten taps and ten runners give one run and one job, on the new job kind (tests)
+> - A personalized investment or tax recommendation for a real person, an AI's proposed buy
+>   included, waits for `HUMAN_REVIEW_READY` (tests)
+> - Grants: an expired, revoked, another person's or another AI's grant is refused at plan, yes
+>   and run; a move over a grant's limit is refused before any partner call; revoking cancels what
+>   it proposed that hasn't run; an outside AI's grant can plan but never answer or run (tests)
+> - Download my data lists the person's consents and moves, never a token or its hash, and Delete
+>   all my data removes them, grants included (`src/lib/account-deletion.integration.test.ts`
+>   extended)
+> - The founder's 11-19 test passes, and the pipeline-limits, cancel-before-partner,
+>   consent-text, consent-shown, registry, stuck and status tests come back with the code
+> - `TEST_DATABASE_URL=… npm test` (the integration files shown as run), `npm run lint`,
+>   `npm run typecheck`, `npm run check:rules`, `npm run check:migrations`, `npm run test:access`
+>   and `npm run e2e:touched` (the settings page) pass
+
+### Step 302: Alpaca in sandbox: the adapter, test accounts, ACH funding and the cash sweep (D)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Alpaca's Broker API sandbox behind Jane's
+> two seams, on test identities only: orders behind the brokerage interface, and account
+> opening, ACH funding and the cash sweep behind the money-movement interface.
+>
+> Build:
+> 1. First rewrite `docs/stage-b.md` for what's on main. It is written around Stage A's practice
+>    portfolio (`PaperBroker`, `practiceBroker()`, `planTrades`, the practice-scan and
+>    market-history crons), which lean cuts 3, 4 and 5 removed (#2461, #2469). The seams on main
+>    are `BrokeragePartner` (`src/lib/brokerage/partner.ts`, only `simulatedBrokerage` behind it)
+>    and step 144's `MoneyMovementPartner` (`src/lib/money-movement/partner.ts`, only the
+>    stand-in behind it). Keep, as the record, its "Jane never creates an account (Stage A rule)"
+>    and its section 1 decisions for the founder and counsel (the partner, and who is the adviser
+>    of record). Beside them, say that by the founders' decision of 2026-12-18 Jane opens sandbox
+>    accounts for test identities only, and that opening a real person's account is the
+>    founders' and counsel's call (step 304).
+> 2. Reverses part of Lean cut 8 (#2473) by the founders' decision of 2026-12-18: restores the
+>    Alpaca adapter (`src/lib/connectors/alpaca/`), its host guard and contract checks
+>    (`src/lib/connectors/contract/`, cut to Alpaca), `src/lib/connectors/sandbox/shared.ts`,
+>    `ALPACA` from `src/config/connectors.ts`, the `connectors:contract` script, and the event
+>    de-duplication and routing from `src/lib/connectors/webhooks.ts` (not its signature checks)
+>    from b4adeb942, reshaped for the Jane account. `guardedFetch` becomes the adapter's only
+>    fetch, and the sandbox host its only host; no production host is in the code. The adapter's
+>    note that Alpaca's sweep is "described in its blog, not its reference" is out of date: the
+>    API reference has it now.
+> 3. Orders behind `BrokeragePartner`: a buy by dollar amount with a `client_order_id` from the
+>    move's id, `refuseCrypto` first; a deposit is refused (at Alpaca it is a transfer); and a
+>    pending state, since Alpaca accepts an order and fills it later (`Confirmation.status` is
+>    only filled or rejected today). `brokeragePartner()` keeps returning `simulatedBrokerage`;
+>    tests and a founder's sandbox run hand the adapter in, inside step 309's grant.
+> 4. What was never built against Alpaca, behind the money-movement interface and, where it has
+>    no slot, a small gated interface of its own, every acting call inside step 309's grant:
+>    - Account opening for a test identity (`POST /v1/accounts`): contact, identity, the four
+>      disclosure answers, and each agreement with `signed_at`, `ip_address` and `revision`, read
+>      from step 309's consent record (test rows; showing Alpaca's agreements to a person is legal
+>      wording for Cameron and counsel). Always send the revision: Alpaca uses its active one when
+>      none is sent, and an unknown one returns 422. Set `enabled_assets` to `["us_equity"]`,
+>      never crypto. A true disclosure answer is the documented way to reach `ACTION_REQUIRED`.
+>    - ACH funding: one bank relationship per account (a second answers 409, "The account
+>      already has an active relationship", in Create an ACH Relationship, below), with typed
+>      test bank numbers in a valid format and the owner name equal to the test identity's name
+>      (Alpaca requires first-party relationships, and rejects a Plaid-linked one whose names
+>      don't match: https://docs.alpaca.markets/docs/ach-funding, updated 2026-11-24). Transfers
+>      follow the Dwolla twin's pattern (read
+>      `git show 9136a3012:src/lib/money-movement/dwolla/partner.ts`; it isn't restored):
+>      `schedule` queues the move in Jane and sends nothing; `release` posts it on its day with an
+>      `Idempotency-Key` from the move's id, at most 36 characters (Dwolla's `JANEQ-` refs are
+>      42); a cancel before release is Jane's alone, and after it a best-effort cancel at Alpaca;
+>      `settled` means `COMPLETE`, and `RETURNED` or `REJECTED` fail the move. No journals.
+>    - The cash sweep (Alpaca's FDIC Bank Sweep Program), on an individual taxable account only.
+>      Read `GET /v1/cash_interest/apr_tiers` first. With tiers, enroll with an explicit
+>      `apr_tier_name`; with none, keep the enrollment simulated, show no rate and put the
+>      question in the PR for the partner call.
+>    - Status: a cron reads Alpaca's event streams from a stored cursor, de-duplicates through
+>      `connector_webhook_events` and moves the pipeline on (`applyPartnerEvent`); an event for a
+>      ref Jane doesn't know yet is tried again on the next read. These are the parts of
+>      b4adeb942's `webhooks.ts` that aren't signature checks: Alpaca's streams aren't signed
+>      webhooks.
+>
+>    `moneyPartnerFor` never returns the Alpaca rail: its callers (paycheck splits, bill pay,
+>    `moveCash`, the chat's snapshot and the rest) would otherwise reach Alpaca for every demo
+>    person.
+> 5. Contract tests on recorded sandbox responses, run in CI without the network. The contract
+>    run stays local (it refuses under CI), prints field names and yes or no, never values, and
+>    records cleaned responses as the fixtures. A test-setup guard like
+>    `src/test-setup/no-anthropic.ts` fails any call to Alpaca's host from a test.
+> 6. `/admin/connectors` shows the rail: whether Alpaca's two keys are set (names only), how old
+>    the event cursor is, stuck moves, and transfers Alpaca returned or rejected.
+>
+> Rules it keeps:
+> - Sandbox keys only: `ALPACA_BROKER_KEY_ID` and `ALPACA_BROKER_SECRET_KEY`, already in
+>   `.env.example`, with Basic auth (if the founders' key is a client-credentials key, the same
+>   two values go to Alpaca's sandbox token endpoint, so no new env var). The `ALPACA_API_*` keys
+>   are for market data. Atomic, the fallback, has no keys there, and its developer docs were
+>   behind a login when read on 2026-12-18 (https://docs.atomicvest.com/), so moving to it means
+>   the founders add it as a vendor first.
+> - Test identities only, even in the sandbox: invented names, a new `@example.com` address per
+>   run, a Social Security number in an area SSA never issues (666 or the 900s) and invented bank
+>   numbers. Never a real person's data, and no trial person reaches Alpaca. Jane keeps only
+>   Alpaca's ids (the account, its number, the bank relationship) and their statuses, encrypted as
+>   `docs/stage-b.md` asks for a partner's account id, and never a key, tax id or date of birth;
+>   the recordings hold no key.
+> - The sandbox host, always: nothing reaches Alpaca's production host while `REAL_TRADING` and
+>   `REAL_MONEY_MOVEMENT` are false.
+> - Sandbox ACH uses typed test numbers, never Plaid Auth or a processor token (a new Plaid
+>   product, which is the founders' decision), so the legal drafts' "read-only" and "Jane never
+>   moves money" stay true.
+> - Every FDIC, insurance or rate sentence comes from Alpaca's own terms and wording, through
+>   Cameron and counsel, and passes the guardrails' deposit-insurance check. No rate and no
+>   coverage figure is written into the code: Alpaca's pages give $1,000,000 for Broker API
+>   partners and $2.5 million for its own users. Jane never calls itself a bank, and Alpaca's
+>   sweep is always "Alpaca's FDIC Bank Sweep", never step 300's weekly move.
+> - Partner text that reaches a prompt carries `UNTRUSTED_TEXT_RULE`.
+> - Check Alpaca's current docs for every field; don't guess. Its pages disagree in places (one
+>   says sandbox ACH settles instantly, another in 10–30 minutes), so no test depends on timing.
+>   Read on 2026-12-18:
+>   - Getting Started with Broker API (updated 2026-11-16):
+>     https://docs.alpaca.markets/us/docs/getting-started-with-broker-api
+>   - Authentication (updated 2026-11-24): https://docs.alpaca.markets/us/docs/authentication
+>   - Create an Account (updated 2026-12-08):
+>     https://docs.alpaca.markets/us/reference/createaccount
+>   - Agreement types, changelog (dated 2026-11-18 in its address):
+>     https://docs.alpaca.markets/us/changelog/2026-11-18-agreement-types-7ab34c1
+>   - Create an ACH Relationship (updated 2026-04-20):
+>     https://docs.alpaca.markets/us/reference/createachrelationshipforaccount
+>   - ACH Funding (updated 2026-11-24): https://docs.alpaca.markets/docs/ach-funding
+>   - Request a New Transfer (updated 2026-12-11):
+>     https://docs.alpaca.markets/us/reference/createtransferforaccount
+>   - Create an Order for an Account (updated 2026-12-07):
+>     https://docs.alpaca.markets/us/reference/createorderforaccount
+>   - FDIC Sweep Program (updated 2026-11-24):
+>     https://docs.alpaca.markets/us/docs/fdic-sweep-program
+>   - Update an Account (updated 2026-12-08):
+>     https://docs.alpaca.markets/us/reference/patchaccount
+>   - List APR tiers (updated 2026-04-20):
+>     https://docs.alpaca.markets/us/reference/get-v1-list-apr-tiers
+>   - High-yield cash for Alpaca's own users (updated 2026-12-15):
+>     https://alpaca.markets/blog/alpaca-launches-high-yield-cash-program-for-trading-api-users-enabling-growth-on-deposits/
+>   - SSE Events (updated 2026-11-24): https://docs.alpaca.markets/us/docs/sse-events
+>   - Integration Setup (updated 2026-11-17):
+>     https://docs.alpaca.markets/us/docs/integration-setup-with-alpaca
+>   - SSA's invalid area numbers (POMS, effective 2011-06-23):
+>     https://secure.ssa.gov/POMS.NSF/lnx/0110201035
+> - Questions for the Alpaca call go in the PR: the sandbox's fixtures for each account status,
+>   whether sweep tiers exist in the sandbox, which setup Jane would be (a trading app or fully
+>   disclosed), whether Jane's app must run Alpaca's identity-check SDK, IPv6 in `ip_address`,
+>   leaving the sweep by email or by API, and the sweep's exact words.
+>
+> Acceptance criteria:
+> - On recordings, a test account opens (approved, and `ACTION_REQUIRED` for a true disclosure
+>   answer), links a bank, is funded and withdrawn, and a queued transfer is undone without
+>   reaching Alpaca (tests)
+> - Each refusal (crypto, a deposit sent as an order, a move over a cap, a missing grant, a trial
+>   person) happens before any call to Alpaca, and with the core's switch off every person still
+>   gets the simulated seams (tests)
+> - No test reaches Alpaca's host, and no recording holds a key (tests)
+> - `docs/stage-b.md` matches the code and keeps the Stage A rule and section 1's open decisions;
+>   `npm test`, `npm run lint`, `npm run typecheck`, `npm run check:rules` and
+>   `npm run test:access` (for the cron) pass, and the PR shows the contract run's output against
+>   the sandbox (names and yes or no only)
+
+### Step 307: Any AI on the account: its own grant, an activity log and a read-and-propose MCP server (E)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Let a person's own AI (Jane, Claude or
+> ChatGPT) read their account and propose moves, each AI under a grant of its own, and never
+> carry a move out.
+>
+> Build:
+> 1. A grant per AI in step 309's consent record (one current row per person and AI): what it may
+>    do (read balances, read findings and the plan, propose moves), its limits (the most per move
+>    and per day, which only narrow step 309's caps), an expiry, and a one-tap Revoke on
+>    `/settings/connections` that ends every token for the grant at once and cancels what it
+>    proposed that hasn't run. Jane's own agent (step 300's sweep, later) gets a grant of its own
+>    and plans through the pipeline, not the MCP server; its practice moves within the person's
+>    sweep rule are approved by that rule (step 300).
+> 2. Jane's own sign-in for outside AIs: OAuth 2.1 as route handlers on the existing Auth.js
+>    session (no outside identity service), with the authorization code and PKCE (S256),
+>    protected-resource metadata and a `401` that points to it, client ID metadata documents from
+>    a short trusted list in `src/config` (claude.ai and chatgpt.com), and exactly the redirects
+>    Claude and ChatGPT document. The authorization server's metadata advertises
+>    `client_id_metadata_document_supported: true` and `none` in
+>    `token_endpoint_auth_methods_supported`, or Claude falls back to dynamic registration, which
+>    isn't built. ChatGPT can't present an API key, and Claude's fixed-header option can't tell
+>    the members of a team apart, so a static token alone won't do. The consent screen is the
+>    grant: it names the AI by its client ID's host and shows the host it will send the person
+>    back to (with a warning when that is a loopback address, as Claude Code's is, since any
+>    program on the computer can claim one), what it may do, the limits and the expiry, and only
+>    its approve post creates the grant (opening it sets nothing off).
+> 3. Tokens travel in the `Authorization: Bearer` header, never in a URL. They are stored hashed
+>    (`sha256Hex`, as `calendarTokenHash` is), bound to Jane's MCP address and short-lived, and
+>    refresh tokens rotate. Whether they sit on the grant row or in a small table keyed by its id
+>    is the step's plan; the grant row stays the record.
+> 4. An MCP server (Streamable HTTP, stateless) with read tools marked `readOnlyHint: true`
+>    (balances, findings, the plan) and one write tool, `propose_move`, that only plans a move
+>    through step 309's `planAction` for the person to approve in Jane. No tool approves, carries
+>    out, undoes or cancels anything: the server's files may import only `planAction` and read
+>    functions (the grant lock's source test, extended). Balances come from the functions the
+>    pages use (`docs/one-number.md`), and from step 302's sandbox account once it lands.
+> 5. An activity log: every call, allowed or refused, is an `audit_log` row naming the grant,
+>    shown to the person with the grant on `/settings/connections`.
+> 6. A new access kind for the MCP and sign-in routes in `src/config/access-map.ts` (today:
+>    public, signed-in, admin, cron and webhook), with CLAUDE.md's list changed in the same PR.
+>
+> Rules it keeps:
+> - The grant screen's words are a consent text (hard lines): stop and ask Cameron before writing
+>   them, as step 301 does.
+> - Read and propose only. The server enforces each grant's scopes and limits in code whatever a
+>   tool's annotations say (they are hints to the AI's app), and a proposal keeps the grant that
+>   made it.
+> - Everything an AI sends is untrusted text (`UNTRUSTED_TEXT_RULE`), and what code allows never
+>   depends on a model having listened (`src/lib/jane-agent/injection.test.ts`). Jane's own Claude
+>   never adds an investment or tax recommendation to a real account's proposal, and any Claude
+>   call is metered (`meteredClaude`).
+> - Trial people get no grant. Real people get none until Cameron settles the Privacy page's
+>   words for it (a person's own AI is a recipient the draft doesn't list): until then the grant
+>   screen is offered to sample people only, behind a switch that defaults to off.
+> - Granting happens only on the settings page, never in sign-up or onboarding (the founder's
+>   rule of 2026-11-19, step 309).
+> - Grants follow the consent record's rules: no raw token, the export drops the hash, the rows go
+>   with the person, and a new audit event gets a `TEAM_ACCESS_RULES` decision; no metadata key
+>   names a token (`safeMetadata` drops it).
+> - `@modelcontextprotocol/sdk` is a library (MIT), not an outside service. Use the protocol
+>   revision Claude and ChatGPT document (2025-11-25 when read).
+> - No deploy: real Claude and ChatGPT reach a server only at a public address (a deploy, or a
+>   tunnel, which is a new service), so connecting them is the founders' step. ChatGPT may offer
+>   custom MCP connectors only on its Business and Enterprise plans (not confirmed for others).
+> - Read on 2026-12-18:
+>   - MCP authorization, revision 2025-11-25 (tokens never in a URL's query string; the server
+>     "MUST clearly display the redirect URI hostname during authorization" and "SHOULD display
+>     additional warnings for `localhost`-only redirect URIs"):
+>     https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
+>   - Claude, authentication for connectors (no date shown; "If your tools need to act as the
+>     individual user, use OAuth instead"; Claude uses a client ID metadata document only when
+>     the metadata advertises both values above, "and otherwise falls back to DCR"; Claude Code's
+>     redirects are `http://localhost/callback` and `http://127.0.0.1/callback` on any port):
+>     https://claude.com/docs/connectors/building/authentication
+>   - Claude, testing a connector (no date shown; a server needs a public address):
+>     https://claude.com/docs/connectors/building/testing
+>   - OpenAI, authentication for ChatGPT apps (no date shown; ChatGPT can't "present custom API
+>     keys"): https://developers.openai.com/plugins/build/auth
+>   - OpenAI help, custom MCP connectors in ChatGPT (updated about 2026-12-17):
+>     https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-connectors
+>   - MCP schema, revision 2026-07-28 (tool annotations are hints):
+>     https://modelcontextprotocol.io/specification/2026-07-28/schema
+>
+> Acceptance criteria:
+> - The access proof attacks the new kind with a missing, expired, revoked, another person's and
+>   a wrong-audience token, and each reads nothing (`npm run test:access`)
+> - A trusted client ID with a redirect its metadata document doesn't list is refused, and a
+>   loopback redirect shows its host with the warning (tests)
+> - The consent screen's words are the ones Cameron gave, and the grant row keeps them with their
+>   version (tests)
+> - The SDK's own client, in process, lists the tools, reads a sample person's balances and
+>   proposes a move that waits in Jane for the person's yes; no call carries one out, and a
+>   proposal over the grant's limit is refused before anything is written (tests)
+> - Revoking a grant ends its tokens at once (a refresh answers `invalid_grant`) and cancels what
+>   it proposed that hasn't run (tests)
+> - Every call is in the activity log and no token is; Download my data lists the grants without
+>   a token or its hash (tests)
+> - The MCP Inspector's command line lists the tools against a local server, output shown:
+>   `npx @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --method tools/list`
+> - `TEST_DATABASE_URL=… npm test`, `npm run lint`, `npm run typecheck`, `npm run check:rules`,
+>   `npm run check:migrations` and `npm run e2e:touched` (the settings page and the consent
+>   screen) pass
+
+### Step 299: The Gate 1 scoreboard (F)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Gate 1's six numbers, live, against
+> their targets, with the founders' pass rule.
+>
+> Build:
+> 1. A Gate 1 block on `/admin/metrics`: each number with its count (n of N), its target and
+>    whether it is met, then the pass rule's answer ("as of today" before the gate day, the
+>    verdict on it). When #2 isn't met, the block says so first: "Approved a move is below its
+>    target: fix the product before signing a partner (founders, 2026-12-18)". The targets, the
+>    14 days, days 23–30, the day counting starts, the gate day and the pass rule (#2 and three of
+>    the other five) live in one config file (for example `src/config/gate-one.ts`), not in
+>    `src/config/retention.ts`, which is about deleting data. The founders set the start day and
+>    the gate day before the block shows numbers. Settled on 2026-12-18: a statement upload counts
+>    for #1 once Plaid's 10 trial links are used (the block shows Plaid links and uploads apart
+>    either way), and #2 counts a yes to a move Jane makes, in the mode the account is in (below).
+>    #6 is asked by the founders in conversation, not in the app (2026-12-18): a small form on the
+>    block, admin-only and audited, takes a founder's two numbers (how many linked people they
+>    asked, and how many said yes) with the date, and keeps no names; the latest entry counts.
+>    Still the founders' call: whether #6 counts toward the three and whether Gate 1 can pass with
+>    #1 missed (as written, yes to both), and whether a yes to a practice sweep move (step H)
+>    counts toward #2.
+> 2. A readable definition (a pure function over rows) and an SQL aggregate, with a test that
+>    they agree on one database snapshot, as `computeMetrics` and `computeMetricsSql` do. The
+>    test passes the same left-out people to both sides; today's agreement test passes none. The
+>    pass rule is a pure function beside them, and the page's plain-words definitions are built
+>    from the config's numbers.
+> 3. Real people only: no trial people, no team (admins, `ADMIN_EMAILS`, `FOUNDER_EMAILS`) and
+>    nobody whose only links are to the demo bank. The Closed beta block (`betaPeople`,
+>    `notBetaPeople`) judges that from today's accounts, which a disconnect deletes, so Gate 1
+>    judges it from the link events instead, read from `analytics_events` (not from the security
+>    log: Delete all my data keeps `item_linked`).
+> 4. It needs only events already logged, step 298's table and the founders' #6 entries, so it
+>    can start as soon as step 298 lands.
+>
+> The six numbers:
+> - **#1 Linked users:** real people who linked a real bank through Plaid and, once Plaid's 10
+>   trial links are used, those who uploaded a statement (founders, 2026-12-18; Success metrics'
+>   link rate counts both; the Closed beta block's "linked" is Plaid only), dated
+>   by their first `link_succeeded` (not the demo bank's) or statement `upload_succeeded` (not a
+>   positions upload, whose `format` starts `positions_`). They stay counted after a disconnect,
+>   which deletes their accounts (today's metrics drop them, and a bank unused for 60 days,
+>   `INACTIVE_ITEM_DAYS`, is disconnected). The Plaid and upload counts show beside the total,
+>   with "N of 10 bank connections used", because Plaid's Trial plan stops at 10 linked banks
+>   ever (`PLAID_TRIAL_ITEM_LIMIT`).
+> - **#2 Approved a move:** of linked users at least 14 days past their first link, those who
+>   within those 14 days said yes to a move Jane makes, in the mode their account is in
+>   (founders, 2026-12-18), and didn't undo it. On a real account in read-only mode Jane makes no
+>   move: its yes is recorded as "diy" ("Show me how"), like "I'll do it myself" and Mark done,
+>   and those show as a "did it themselves" line of their own without counting. So a real person
+>   counts once step G's opt-in is on and they tap its button (a yes Jane carries out), or by
+>   approving a practice sweep move (step H) if the founders count those (a line of its own
+>   either way). Answers a standing rule or autopilot gave don't count, and joining the waitlist
+>   isn't a move. A disconnect (the 60-day inactive cleanup too)
+>   deletes the decisions and suggestion outcomes that block reads (`removeOrphans`), so count
+>   from the audit log, which it leaves: `decision_made` rows with `choice` `yes` (`source` not
+>   `rule` or `auto`) less those a `decision_undone` row names. The `diy` rows and the person's
+>   own `saving_state_changed` rows to `said_yes` or `done` make the "did it themselves" line.
+>   Approvals of AI proposals show as a line of their own too; whether they count is the
+>   founders' call.
+> - **#3 Active in days 23–30:** of linked users at least 30 days past their first link, those who
+>   opened the app (an `activity_events` page view or an event in `ACTIVITY_EVENTS`) or clicked
+>   through a digest in days 23–30, as Success metrics' 30-day retention says. Rows the system
+>   writes (`digest_sent`, `daily_report_sent`, `alert_emailed`), the email-open pixel
+>   (`digest_opened`), decision events a standing rule or autopilot wrote, and anything a
+>   person's AI does through a grant don't count. "Active only through a digest click" shows as a
+>   line of its own, since link scanners click too. The page's 30-day retention row counts every
+>   analytics event today; the plan says whether it moves to this definition.
+> - **#4 Jane Cash waitlist:** of linked users, those who joined (step 298), with where they
+>   joined beside it.
+> - **#5 Founding members:** of linked users, those with a paid membership (`membership_intents`
+>   kind `paid`; a Reserve doesn't count), live payments only. The Stripe webhook doesn't look at
+>   an event's `livemode` today, so a test-mode payment would count; the step records it or
+>   ignores test-mode events, and says which ("If the object exists in test mode, the value is
+>   `false`": https://docs.stripe.com/api/events/object, no date shown). The in-app offer was
+>   removed in lean cut 7 (#2474), so this stays at zero until the founders bring an offer back.
+> - **#6 Their own AI:** asked by the founders in conversation (2026-12-18): yes of those asked,
+>   from the founders' latest entry (item 1), with the number asked and its date beside it. It
+>   isn't a share of all linked users, so the block says how many were asked.
+>
+> Rules it keeps:
+> - Reads across people go through `systemDb("why")`. The page stays admin-only, audited
+>   (`admin_viewed_metrics`) and out of the browser's memory (`unstable_dynamicStaleTime = 0`).
+> - The config file stays a leaf (`npm run check:rules`), and the Closed beta rows keep their
+>   names (`e2e/upload.spec.ts` checks them).
+> - Tests seed people in a far-off year with bounded windows, as the metrics tests do, so other
+>   tests' rows don't count. New tests go in new files.
+>
+> Acceptance criteria:
+> - For seeded people the six numbers are what the definitions say, including people who
+>   disconnected, the team, trial people, demo-bank-only people, a positions-only upload, an
+>   undone chat pick, a standing rule's and autopilot's decisions, a read-only account's "diy"
+>   yes (on the "did it themselves" line, not counted), a system `saving_state_changed` row, a
+>   digest-click-only person, a Reserve, a paid and a test-mode payment, uploads before and after
+>   the tenth Plaid link, and a founder's #6 entry replacing an earlier one (tests)
+> - The pass rule is right for all 64 met and not-met combinations, and a rate with nobody to
+>   count yet isn't met (tests)
+> - The SQL and the readable definition agree on one snapshot with the same left-out people
+>   (`TEST_DATABASE_URL=… npm test`, the integration file shown as run)
+> - `npm run e2e:touched` passes for `/admin/metrics` (its admin, upload and accessibility
+>   specs), and `npm run lint`, `npm run typecheck`, `npm run check:rules` and
+>   `npm run check:e2e-wording` pass
+
+### Step 301: Agent actions on real accounts, opt-in and off (G)
+
+> Read CLAUDE.md and this phase's intro and hard lines. Let a person ask Jane to write to
+> companies about their real accounts, behind a switch that stays off.
+>
+> Build:
+> 1. A new switch that stays off: a code constant in step 308's locked file (turning it on is a
+>    founder's code change, never an env var). `CONCIERGE_ACTIONS.realAccounts` stays false, and
+>    `conciergeMode` stays as it is: it also turns on standing rules, automatic refunds,
+>    insurance switching and the chat's wording, so the opt-in is a narrow check of its own.
+> 2. A per-person beta opt-in, offered only while the switch is on and `mailMode` isn't "off"
+>    (in production, all three mail settings set): a consent screen naming what Jane will send
+>    and to whom. That is the company's support address: from the merchant directory, or found by
+>    Jane on the company's own website and checked against the company's own domain (never
+>    guessed, and shown to the person in the yes); the account holder's name and email, the
+>    request and the charges;
+>    and up to two answers from the person's records, which can include the card's last four
+>    digits. It goes from `EMAIL_FROM`, with replies to an address at `AGENT_INBOUND_DOMAIN`. The
+>    record is step 309's consent record (an opt-in row of its own kind), keeping who, when and
+>    the words' version, and withdrawing stops anything not yet sent.
+> 3. For an opted-in person, the cards of the email action types (`/report/[findingId]` and the
+>    plan item) get a button of their own beside "Show me how", for example "Ask Jane to email
+>    them", that starts the email agent for that one action, as a yes does for the demo bank.
+>    `recordDecision` turns a yes into "diy" as before, except from that button. Email actions
+>    only: refunds, price increases, bank fees and cancellations (`AGENT_ACTION_TYPES` without
+>    `AGENT_CALL_TYPES`). Calls, switching to a new provider (step 77) and anything a standing
+>    rule or autopilot would start stay out.
+> 4. No chat parts (founders, 2026-12-18): no chat message, dock card, chat intent, chat answer,
+>    chat button, Claude tool, `propose_action` or prompt line. The chat's Yes on a real account
+>    still means the steps.
+> 5. Jane does the work and keeps the person told; no team does it (founders, 2026-12-18). Jane
+>    handles every reply she can. When she can't finish (the company says no, wants a call,
+>    asks for a password or ID, sends a reply she can't read, never answers her follow-ups, has
+>    no support address Jane can check, or her own draft fails her checks twice), she tells the
+>    person, on the action's timeline and through the notifications they already get, what
+>    happened and the next step they can take (for a call, the number and what to say), and asks
+>    their yes for any new move (a counter-offer, another try). She never gives a password, ID or
+>    full card number. For an opted-in real account, `handOff` (`src/lib/agent/action.ts`) does
+>    this instead of queueing for a team ("Passed to our team" isn't shown); `/admin/queue` lists
+>    those cases only for the founders to fix Jane's code, not to do the work.
+> 6. The words: stop and ask Cameron before writing the consent screen's words or any Terms or
+>    Privacy words (the agency or authorisation wording that claim 4 under "Claims a lawyer must
+>    check" in `docs/legal/README.md` names). With Cameron's words, the Terms and Privacy drafts
+>    are updated and marked for counsel (the draft banner stays until `LEGAL_REVIEWED`), and the
+>    README's claim table and claim 4 match; its open questions for the lawyer stay as they are.
+>
+> Rules it keeps:
+> - Ask Cameron before this PR goes for review; counsel reads it before the switch is turned on.
+>   Whether the new Terms words show only while the switch is on, and whether `TERMS_VERSION`
+>   changes (so everyone accepts again), is Cameron's call.
+> - The Terms' "For your real accounts, Jane and our team don't contact companies for you" and
+>   the Privacy page's "Jane doesn't contact companies for you" stay, and stay true for everyone
+>   who hasn't opted in (`src/app/legal-pages.test.tsx` and `e2e/legal.spec.ts` check the Terms
+>   sentence). The opted-in words go beside them.
+> - `mailMode` sends only with `RESEND_API_KEY`, `EMAIL_FROM` and `AGENT_INBOUND_DOMAIN` all set.
+>   If those settings go missing after someone opts in, their action isn't queued for a team:
+>   Jane tells them it couldn't be sent and gives them the steps. The switch and the opt-in are
+>   checked again where the email is sent, so a preview or a dev machine with those keys can't
+>   write for someone who isn't opted in.
+> - Phase M's ground rules hold (nothing without a yes, no passwords, every message through the
+>   guardrails and on the action's timeline, every agent step in `audit_log`), and in this beta
+>   the yes is the person's own, on each action. Company replies are untrusted text
+>   (`UNTRUSTED_TEXT_RULE`). Trial people never contact a company.
+> - The consent screen and its actions are declared `signed-in` in `src/config/access-map.ts`,
+>   opening the screen sets nothing off from its render, and giving or withdrawing consent is
+>   audited.
+> - Don't rely on the `SIGNWELL_*`, `RETELL_*` or `VOICE_PROVIDER` entries in `.env.example`:
+>   their code is gone.
+>
+> Acceptance criteria:
+> - As shipped, with the switch off, cards and actions don't change: a real account's card shows
+>   "Show me how", nothing is queued, there's no "our team" (`e2e/decisions.spec.ts`), and the
+>   legal tests pass unchanged
+> - With the switch on and the three mail settings stubbed in tests: a person who hasn't opted
+>   in gets nothing new; an opted-in person's tap on the new button starts one email action,
+>   written only to a checked company address, and `recordDecision` still turns everyone else's
+>   yes into "diy"; withdrawing stops what isn't sent. With `NODE_ENV=production` and no mail
+>   settings, the opt-in isn't offered and an earlier opt-in's action tells the person it couldn't
+>   be sent, with the steps (outside production `mailMode` writes to the simulated company)
+>   (tests)
+> - Each reason Jane can't finish (`handOff`'s callers in `src/lib/agent/run.ts`) ends, for an
+>   opted-in real account, with the person told what happened and their next step, and with no
+>   team queueing and no "Passed to our team"; a new move waits for the person's yes (tests)
+> - The consent screen's words are the ones Cameron gave and name what is sent and to whom, and
+>   the record holds who, when and the version, and is audited (tests)
+> - The PR changes nothing in the chat (no file under `src/app/chat/` or `src/lib/jane-agent/`)
+> - `TEST_DATABASE_URL=… npm test`, with `src/lib/agent/agent.integration.test.ts`,
+>   `src/lib/concierge-mode.integration.test.ts`, `src/lib/statement-trial.integration.test.ts`
+>   and `src/lib/agent/concierge-safety.integration.test.ts` shown as run; `npm run test:access`,
+>   `npm run check:e2e-wording`, `npm run e2e:touched` (it runs `e2e/legal.spec.ts`, which
+>   isn't @critical), `npm run check:migrations`, `npm run lint` and `npm run typecheck` pass
+
+### Step 300: Cash autopilot in practice mode (H)
+
+**After steps A–G, before Gate 1 (founders, 2026-12-18): it shows what the account would do with
+a person's own balances, and gives them a move to approve.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Show what a weekly cash sweep would do,
+> with simulated money only, and build the rules the live one will use.
+>
+> Build:
+> 1. A planner (pure, by rules, no Claude call) that works out from the person's real balances
+>    and bills what a weekly sweep would do: keep in checking the cushion safe to spend keeps
+>    after any move (`PAYCHECK_CUSHION_CENTS`), move the extra to a practice Jane Cash balance,
+>    and pull it back before a bill the forecast (`forecastAccounts`) says would take checking
+>    below the cushion. The week is the person's own (`todayOf`), and the weekly run rides the
+>    nightly controller's money step (`CONTROLLER_STEPS`) rather than a new cron.
+> 2. The rules the live version will use, in one config file (for example
+>    `src/config/cash-sweep.ts`): most per move, most per week, a yes needed above a limit, an
+>    undo window (a planned move can be undone until it runs, like `TRANSFER_DELAY_DAYS`), and
+>    hard limits checked in code before any move. One function every move passes refuses a move
+>    above a cap, one that leaves checking below the cushion, one to an account that isn't the
+>    person's own, and every move while the kill switch is on. The step's plan proposes the
+>    values, starting from step 141's goals caps and the one-day undo window, and says how the
+>    sweep follows the person's autopilot level (steps 57 and 141).
+> 3. A kill switch like the others: `KILL_CASH_SWEEP` in `SWITCHES`
+>    (`src/config/kill-switches.ts`), on only at exactly "1" or from the ops store, and listed in
+>    `docs/incident.md` and `.env.example`. It only reduces exposure, so it joins `REDUCES_ONLY`
+>    and the reduce secret (`OPS_REDUCE_SECRET`) may turn it on, which `docs/ops.md`'s table and
+>    `.env.example`'s "Reduce:" line then say. It stops every sweep, practice now and live later.
+> 4. The practice rail, behind step 144's `MoneyMovementPartner` (the interface step 302's Alpaca
+>    rail sits behind), as the only rail in this step. Every move goes through step 309's
+>    pipeline (`planAction`, the grant lock, its caps and its one undo window), and the sweep's
+>    own limits only narrow them. Turning the sweep on gives it its grant (step 307) with the
+>    person's limits: a move within them is answered by the person's own sweep rule, recorded as
+>    a rule's yes (step 309), and a move above them waits for the person's yes. Practice moves
+>    are kept as the pipeline's rows or in a table of their own (the plan says which): not
+>    `money_transfers`, whose rows show on the timeline and in the monthly report, change the
+>    cash figures and are settled by the nightly controller, and not under `src/lib/practice/`,
+>    which open PRs use.
+> 5. No interest figure on the practice balance: Jane Cash has no rate until Alpaca's sweep tiers
+>    are known and Cameron and counsel give the words (steps 302 and 303), and another savings
+>    product's rate beside it would read as Jane Cash's. The page says the balance is simulated
+>    money and shows no rate, APY or interest beside it.
+> 6. A page of its own, not the chat (founders, 2026-12-18): what the sweep would have done this
+>    week and the practice balance, Undo on each planned move and a way to turn it off, declared
+>    `signed-in` in `src/config/access-map.ts`. No chat parts: no chat message, dock card, chat
+>    intent, chat answer, Claude tool, `propose_action` or prompt line.
+>
+> Rules it keeps:
+> - Simulated money only. No real rail exists in this step and nothing reaches one: a dependency
+>   rule (like `paper-money-touches-nothing-real`, whose paths are gone) stops the sweep's code
+>   importing a rail directly (`src/lib/connectors/alpaca`, `src/lib/plaid`,
+>   `src/data-sources/plaid` or `src/lib/brokerage`), so it reaches one only through step 309's
+>   pipeline, and a test shows every person, real or demo, gets only the practice rail.
+>   `REAL_MONEY_MOVEMENT` stays false. The paper account CLAUDE.md still describes was removed in
+>   lean cut 1 (#2458): build on what's on main.
+> - Every screen says it's practice and simulated, in its own words (the brokerage's
+>   `SimulatedBanner` speaks of orders). The practice balance is never called insured, and
+>   nothing says Jane holds money: a wording test of its own checks this, because the
+>   guardrails' deposit-insurance check passes "Your practice balance is insured" and "Jane
+>   holds your money".
+> - Real accounts get no advice. Before it shows on a real account, ask Cameron whether a
+>   practice sweep counts as advice: simulated cash moves (step 162's `moveCash`) run in demo
+>   advice mode only today, while idle-cash steps and savings comparisons already reach real
+>   accounts. In demo advice mode it carries the demo advice label.
+> - Thresholds and rates live in `src/config`, which stays a leaf. A new table, if there is one,
+>   keeps step 298's data rules (`user_id`, `scopedFor`, a cascade from `users`, RLS, export),
+>   with `LINEAGE` "record" (what the practice did or planned), not step 298's "entered". Every
+>   practice move and setting change is audited, and analytics carry no amounts.
+>
+> Acceptance criteria:
+> - For seeded people with known balances and bills, the planned sweep keeps the cushion and
+>   pulls back before each bill (tests on the planner)
+> - Each hard limit refuses a move before anything is written, the kill switch stops every
+>   sweep, and the weekly cap counts the person's own week (tests)
+> - Within its limits the person's own sweep rule answers a practice move, recorded as a rule's
+>   yes; above them the move waits for the person's yes; the rule's yes never answers a move on
+>   a real rail or an outside AI's proposal (tests)
+> - `npm run check:rules` fails if the sweep's code imports a rail directly, and a test shows no
+>   person can get a rail other than the practice rail
+> - No rate, %, APY or interest figure shows beside the practice balance, and the practice words
+>   pass the guardrails and their own wording test (tests)
+> - `TEST_DATABASE_URL=… npm test` (the integration files shown as run), `npm run lint`,
+>   `npm run typecheck`, `npm run check:migrations`, `npm run test:access` and
+>   `npm run e2e:touched` (the new page) pass
+
+### Step 303: The sweep on Alpaca's sandbox rail (I)
+
+**After Gate 1, and after steps 300 and 302: it runs on test identities only and changes nothing
+people see (founders, 2026-12-18). Don't start yet.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Step 300's sweep, end to end, on Alpaca's
+> sandbox: a test account is funded and swept within the rules.
+>
+> Build:
+> 1. Step 300's rules point at step 302's Alpaca sandbox rail behind a switch that defaults to
+>    off; the practice rail stays the default, and `moneyPartnerFor` still never returns the
+>    Alpaca rail.
+> 2. Every move goes through step 309's pipeline and grant lock, on a test identity's account
+>    (step 302), never a person's own.
+>
+> Rules it keeps:
+> - Sandbox and test identities only (step 302): nothing real opens or moves.
+> - Step 300's caps, undo window, hard limits and kill switch apply to the Alpaca rail unchanged,
+>   and their tests run against both rails.
+> - Words about the account (insurance, rates) come from Alpaca's own disclosures, through
+>   Cameron and counsel, and pass the guardrails. Jane never calls itself a bank, and the two
+>   sweeps keep different names: step 300's weekly move, and "Alpaca's FDIC Bank Sweep".
+>
+> Acceptance criteria:
+> - In the sandbox a test account is funded and swept within the limits, and each hard limit
+>   refuses before any call to Alpaca (tests on recorded responses); with the switch off every
+>   person gets the practice rail (tests)
+
+### Step 304: Cash autopilot, live (J)
+
+**Waits for Gate 1, a signed partner (Alpaca first, Atomic as the fallback) and counsel's and both
+founders' sign-off. Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Real sweeps, for people who turn them
+> on.
+>
+> Build:
+> 1. The partner rail goes live for people who opt in, under step 300's rules and step 309's
+>    permission core.
+> 2. Only after both founders lift the hard lines in writing, with counsel's sign-off: in this
+>    PR, CLAUDE.md's money rule changes, and so do `REAL_MONEY_MOVEMENT` (a founder's change to
+>    step 308's locked file) and the Terms and Privacy (with a new `TERMS_VERSION`). As the code
+>    stands, `moneyPartnerFor` gives nobody a partner once `REAL_MONEY_MOVEMENT` is true, which
+>    also ends the demo bank's stand-in, so the PR says what the demo bank does then. The spec's
+>    one-tap rule for money ("How every step from 87 on is built", and Phase P's "every payment
+>    needs an explicit yes") changes with them: a sweep within step 300's rules needs a yes only
+>    above its limit, as the founders decided for the live version.
+> 3. Opening a real person's account sends their identity to the partner, and linking their bank
+>    needs the partner's own bank link or Plaid Auth (a new Plaid product): the founders and
+>    counsel decide both here, with the Privacy page to match.
+>
+> Rules it keeps:
+> - Only with counsel's sign-off and both founders', recorded in the PR.
+> - Step 300's caps, undo window, hard limits and kill switch hold, and every move is in
+>   `audit_log` and on the person's timeline.
+>
+> Acceptance criteria:
+> - The sign-offs are in the PR, step 300's rule tests pass against the live rail's sandbox, and
+>   the kill switch stops every sweep before its next move (tests)
+
+### Step 305: Debt payments through Method's test environment (K)
+
+**Waits for Gate 1 and counsel, and comes after the account (Phase P). Don't start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Card and loan payments through Method,
+> a yes per payment first.
+>
+> Build:
+> 1. Payments through Method with the `METHOD_*` keys already in `.env.example`. Its comment
+>    says they are for Method's Development environment, because the one Method calls "Sandbox"
+>    carries live data; check Method's current docs. Lean cut 8 (#2473) removed the earlier
+>    Method code, a read-only connector for loans and cards that never made a payment. The 12-18
+>    decision doesn't bring it back; if the founders later do, restore from b4adeb942 only what
+>    payments can reuse (the client, the environment pick and the webhook check).
+> 2. A yes on each payment first; rules (like step 300's) only once that works. Every payment
+>    goes through step 309's pipeline and grant lock.
+>
+> Rules it keeps:
+> - Each payment needs the person's own yes (Phase P) until item 2's rules land; then a yes is
+>   needed above their limit, as the founders decided ("a yes per payment first, then rules").
+>   Either way the caps, hard limits checked before any call, the kill switch, and undo where
+>   the rail allows it hold.
+> - Only after both founders lift the hard lines in writing, with counsel's sign-off, as in step
+>   304, does anything leave the test environment.
+>
+> Acceptance criteria:
+> - Without a yes, or outside the person's rules once item 2 lands, nothing reaches Method, and
+>   each hard limit refuses before any call (tests on recorded responses)
+
+### Step 306: Investing: the Stage B swap (L)
+
+**Waits for Gate 1, a signed partner and counsel; who acts as the adviser stays open. Don't
+start.**
+
+> Read CLAUDE.md and this phase's intro and hard lines. Investing through the partner, as
+> `docs/stage-b.md` (rewritten in step 302) lays out.
+>
+> Build:
+> 1. `brokeragePartner()` returns step 302's adapter for people the partner has opened, behind a
+>    switch that defaults to off; everyone else keeps `simulatedBrokerage`.
+>
+> Rules it keeps:
+> - Who acts as the adviser stays open until the partner calls and a lawyer settle it (Phase P,
+>   founders 2026-12-18). Alpaca's Form CRS says Alpaca "does not provide recommendations or
+>   investment advice" and that any come "solely from your authorized business partner"
+>   (https://files.alpaca.markets/disclosures/library/FormCRS.pdf, dated January 31, 2025), which
+>   would be Jane; Atomic has an adviser in its family, Atomic Invest LLC
+>   (https://reports.adviserinfo.sec.gov/crs/crs_313255.pdf, dated August 6, 2026). Until it is
+>   settled, no recommendations on real accounts: `REAL_ACCOUNT_ADVICE` stays false until a
+>   licensed partner is connected and counsel signs off, and changing it is the founders' own
+>   code change (`src/config/advice.ts` is protected).
+> - Only after both founders lift the hard lines in writing, with counsel's sign-off, as in step
+>   304, is any real order placed; `REAL_TRADING` (step 308's locked file) changes only then. The
+>   simulated brokerage's refusals (`refuseCrypto`) carry over and run before any call to the
+>   partner, and an AI's proposed buy waits for `HUMAN_REVIEW_READY` for a real person (step 309).
+>
+> Acceptance criteria:
+> - In the sandbox, orders go through the partner and every refusal happens before any call
+>   (tests on recorded responses); with the switch off nothing changes (tests)
+
 ## Depth first: the bar before new features (founder, 2026-10-21)
 
 Jane already has the breadth. Until the chat and suggestions are right, every lane works on
@@ -4826,13 +6034,18 @@ Check each partner's current docs and terms before building.
 
 | Capability | Kind of partner (examples) | What stays with Jane |
 | --- | --- | --- |
-| Paying cards and bills, moving idle cash | Money-movement APIs (Plaid Transfer, Method, Dwolla, Moov) | Every payment needs an explicit yes; limits; disclosures |
+| The Jane account: cash held at a licensed partner in the person's name, and idle cash moved into it (founders, 2026-12-18) | A broker's API with ACH funding and a cash sweep: Alpaca first, Atomic as the fallback, sandbox first (Phase AX) | The permission controls (each AI's grant, caps, the person's yes, revoke) and the consent record; the account's disclosures come from the partner |
+| Paying cards and bills | Money-movement APIs (Plaid Transfer, Method, Dwolla, Moov) | Every payment needs an explicit yes; limits; disclosures |
 | Credit score and report | Embedded credit APIs (Array, Spinwheel) | FCRA permissible purpose; how the data is used |
 | Tax filing | Embedded tax filing (Column Tax, April) | No tax advice from Jane itself |
-| Investing | Brokerage APIs plus a registered adviser partner (Alpaca, DriveWealth) | Recommendations come from the partner's adviser, never from Jane |
+| Investing | Brokerage APIs (Alpaca, DriveWealth); who acts as the adviser is open (founders, 2026-12-18) | Who acts as the adviser stays open until the partner calls and a lawyer settle it; until then no recommendations on real accounts, and `REAL_ACCOUNT_ADVICE` stays false |
 
-Order: card and bill payments first (they act on findings Jane already makes), then
-credit score, tax filing, investing last.
+Order (founders, 2026-12-18): the Jane account first, in sandbox until Gate 1, a signed
+partner and counsel (Phase AX), then card and bill payments, credit score, tax filing,
+investing last. Before 2026-12-18, moving idle cash sat with card and bill payments, which
+came first (they act on findings Jane already makes), and investing's row read "Brokerage
+APIs plus a registered adviser partner" and "Recommendations come from the partner's
+adviser, never from Jane"; the founders changed both on purpose.
 
 ## Chat architecture: Claude answers, Jane is the data (founder, 2026-10-21)
 
