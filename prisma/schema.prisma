@@ -586,24 +586,40 @@ model RobinhoodConnection {
   @@map("robinhood_connections")
 }
 
-// A person's consent to one connector (src/lib/connectors/consent.ts, docs/connectors.md): the
-// scopes they agreed to and when. A new grant is a new row; revoking stamps revoked_at, so the
-// history stays. Shown on /settings/connections.
+// Every permission on a person's account, one record (src/lib/connectors/consent.ts,
+// docs/connectors.md): their consent to one adapter, a partner's agreement, an AI's grant or an
+// opt-in, told apart by `kind` (CONSENT_KINDS in src/config/connectors.ts). A new grant is a new row;
+// rows only ever gain revoked_at and a reason, so the history stays, and leave only with the person.
+// Shown on /settings/connections. Never a raw token, a partner's key or identity data.
 model ConnectorConsent {
-  id          String    @id @default(cuid())
-  userId      String    @map("user_id")
-  connectorId String    @map("connector_id")
+  id                String    @id @default(cuid())
+  userId            String    @map("user_id")
+  // The adapter it's for; a grant reaches the whole account (GRANT_CONNECTOR_ID).
+  connectorId       String    @map("connector_id")
+  // connector, agreement, grant or opt_in. The list lives in code, not in a check: widening a check
+  // later would mean dropping it. Old rows are connector, so one is never read as a grant.
+  kind              String    @default("connector")
   // Names from CONSENT_SCOPES in src/config/connectors.ts.
-  scopes      String[]
-  grantedAt   DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  scopes            String[]
+  grantedAt         DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  // Why it ended: revoked (the person's tap) or replaced (new terms, a new row).
+  revokedReason     String?   @map("revoked_reason")
   // Exactly what the person was shown and agreed to (each scope's words, or a legal scope's exact
-  // text), a version of it (a hash: the same words always give the same version), and where they
-  // agreed from. Null on rows from before these were kept.
-  shownText   String?   @map("shown_text")
-  textVersion String?   @map("text_version")
-  ip          String?
-  userAgent   String?   @map("user_agent")
+  // text, or the approved words of a grant or an opt-in), a version of it, and where they agreed
+  // from. Null on rows from before these were kept.
+  shownText         String?   @map("shown_text")
+  textVersion       String?   @map("text_version")
+  ip                String?
+  userAgent         String?   @map("user_agent")
+  // A grant's AI (its client's host); an agreement's revision at the partner.
+  grantee           String?
+  agreementRevision String?   @map("agreement_revision")
+  // A grant's own limits, which only narrow the pipeline's caps; null keeps the cap.
+  maxMoveCents      Int?      @map("max_move_cents")
+  maxDayCents       Int?      @map("max_day_cents")
+  maxMovesPerDay    Int?      @map("max_moves_per_day")
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -657,14 +673,18 @@ model ConnectorAction {
   // secret.
   steps          Json
   details        Json
-  // SHA-256 of the connector, kind, amount and details: a yes is for exactly what was shown.
+  // SHA-256 of the connector, kind, amount, details and grant: a yes is for exactly what was shown.
   fingerprint    String
   // The caller's key: asking for the same action twice returns the first.
   idempotencyKey String    @map("idempotency_key")
   dryRun         Boolean   @default(false) @map("dry_run")
   // True for a sandbox adapter or a dry run: nothing real happened.
   simulated      Boolean   @default(true)
+  // The adapter consent the yes was given under.
   consentId      String?   @map("consent_id")
+  // Who proposed it: the AI grant's connector_consents id, or null when the person did. Part of
+  // the fingerprint, and what revoking that grant cancels by.
+  grantId        String?   @map("grant_id")
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
   approvedAt     DateTime? @map("approved_at") @db.Timestamptz(3)
   approvedCents  Int?      @map("approved_cents")

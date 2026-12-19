@@ -65,7 +65,7 @@ curl -X POST "$SITE/api/ops/switches" -H "authorization: Bearer $OPS_FOUNDER_SEC
 
 | Secret | May |
 | --- | --- |
-| `OPS_REDUCE_SECRET` | Turn on `banks`, `uploads`, `claude` |
+| `OPS_REDUCE_SECRET` | Turn on `banks`, `uploads`, `claude`, `connectors` |
 | `OPS_HIGH_BAR_SECRET` | Those, and `site`, `email` |
 | `OPS_FOUNDER_SECRET` | Turn anything on or off. Only this turns anything back on |
 
