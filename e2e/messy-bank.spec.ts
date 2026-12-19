@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "pg";
 import { E2E_DATABASE_URL, deleteUser, signedInUser } from "./db";
+import { datedToToday } from "./fixture-dates";
 import { expectFinding } from "./report-page";
 import { waitForImport } from "./import-wait";
 import { signInWith } from "./session";
@@ -43,12 +44,18 @@ async function addAccount(page: Page, name: string, type: string, balance: strin
   await expect(page.getByRole("option", { name: new RegExp(`^${name} `) })).toHaveCount(1);
 }
 
+// The exports end in October 2026, and statements that end more than STALE_UPLOAD_DAYS ago say
+// nothing about now: from Dec 13, 2026 the price rise read "Not enough data". So all four move to
+// today by one number of days, together, and the transfers and card payments still line up.
+const MESSY = ["checking.csv", "savings.csv", "card-jul-sep.csv", "card-aug-oct.csv"];
+const messyFiles = datedToToday(MESSY.map((f) => `e2e/fixtures/messy/${f}`));
+
 async function importInto(page: Page, account: string, files: string[]) {
   await page.goto("/import");
   await page.getByRole("combobox", { name: "Account" }).selectOption({ label: account });
   await page
     .locator('input[type="file"]')
-    .setInputFiles(files.map((f) => `e2e/fixtures/messy/${f}`));
+    .setInputFiles(messyFiles.filter((file) => files.includes(file.name)));
   await page.getByRole("button", { name: "Preview" }).click();
   await page.getByRole("button", { name: /Import \d+ transactions/ }).click();
   await waitForImport(page);

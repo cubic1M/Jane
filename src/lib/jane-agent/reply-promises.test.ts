@@ -5,13 +5,15 @@ import { describe, expect, it } from "vitest";
 // Manager 11-23: the backup chat's replies, and the card wording they quote, may say what something
 // "could save about" (a figure the card works out), never promise it. Every string the backup can
 // say (src/lib/jane-agent, the savings phrase, the detectors' cards) is read here; the system
-// prompts, Claude's tool descriptions and the answer checks' bad examples aren't replies.
+// prompts, Claude's tool descriptions and the answer checks' bad examples aren't replies, and nor
+// is the Jane Cash claim check (jane-cash-claims.ts), whose strings are its patterns and its note
+// to Claude.
 
 const PROMISE = /\b(?:will save|you'?ll save|you will save|saves you|guarantee[ds]?)\b/i;
 // "with no guarantee" says the opposite.
 const HEDGED = /\bno guarantee/i;
 const NOT_REPLIES =
-  /(?:\.test\.ts$|__fixtures__|\/checks\/|claude\.ts$|tools\.ts$|tool-select\.ts$)/;
+  /(?:\.test\.ts$|__fixtures__|\/checks\/|claude\.ts$|tools\.ts$|tool-select\.ts$|\/jane-cash-claims\.ts$)/;
 
 function literals(file: string): { line: number; text: string }[] {
   const src = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);

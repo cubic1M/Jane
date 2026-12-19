@@ -35,6 +35,8 @@ export const ACTIVITY_EVENTS: readonly string[] = [
   "uploaded_balance_set",
   "membership_reserved",
   "membership_checkout_started",
+  // Spec step 298: joining the Jane Cash waitlist, the person's own tap like Reserve.
+  "jane_cash_waitlist_joined",
   "checklist_dismissed",
   "documents_viewed",
   "document_uploaded",

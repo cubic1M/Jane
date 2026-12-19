@@ -149,6 +149,8 @@ export const TEAM_ACCESS_RULES: Record<AuditEvent, EventRule> = {
     m.from === m.to ? "Updated its notes" : (STATUS_WORDS[String(m.to)] ?? "Updated its status"),
   ),
   membership_paid: automatic,
+  // The person's own tap to join the Jane Cash waitlist (spec step 298).
+  jane_cash_waitlist_joined: own,
   // By the person, or automatically when a bank sat unused (spec step 11).
   item_removed: own,
   // The person's own Robinhood connection, and the nightly read of it.

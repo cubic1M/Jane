@@ -286,6 +286,9 @@ export function scopedFor(userId: string, client: PrismaClient = db) {
     digests: scoped.digest,
     dailyReports: scoped.dailyReport,
     membershipIntents: scoped.membershipIntent,
+    // The Jane Cash waitlist (spec step 298): who joined and when, one row per person. Written only
+    // by src/lib/jane-cash/waitlist.ts; this key is also its name in Download my data.
+    janeCashWaitlist: scoped.janeCashWaitlistEntry,
     merchantCategories: scoped.merchantCategory,
     subscriptionChecks: scoped.subscriptionCheck,
     alerts: scoped.alert,
