@@ -28,5 +28,10 @@
   "task": "answer-check-pick-questions",
   "lane": "lane:general",
   "expires": "2026-12-19T10:29:58.896Z"
+ },
+ {
+  "task": "fix-main-demo-bank-e2e",
+  "lane": "lane:general",
+  "expires": "2026-12-19T11:24:58.883Z"
  }
 ]
