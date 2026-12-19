@@ -59,6 +59,7 @@ import {
   canAgentWork,
   fill,
   handOff,
+  handOffNote,
   loadAction,
   merchantOf,
   note,
@@ -212,6 +213,7 @@ async function claimStep(
     agentFollowUps?: { increment: number };
     agentState?: "waiting_reply";
     status?: "in_progress";
+    startedAt?: Date;
   },
   client: PrismaClient,
 ): Promise<Claim | null> {
@@ -237,15 +239,16 @@ async function claimStep(
 type Held = Pick<LoadedAction, "agentState" | "agentNextAt" | "agentFollowUps">;
 type Claim = { held: Held; giveBack: () => Promise<unknown> };
 
-// Hands the request to a person only while `held` still describes it: a reply that closed it, or a
-// team member who took it, meanwhile isn't undone, and only `movedOn` goes on the timeline. A run
-// that meets a hand-off another run already made for the same reason writes nothing.
+// Hands the request to a person only while `held` still describes it: a reply that closed it, a
+// team member who took it, or another run's claim meanwhile isn't undone, and only `movedOn` (if
+// any) goes on the timeline. A run that meets a hand-off another run already made for the same
+// reason writes nothing.
 async function handOffIfHeld(
   userId: string,
   action: LoadedAction,
   held: Held,
   reason: string,
-  movedOn: string,
+  movedOn: string | null,
   options: Required<Pick<Options, "client" | "now" | "notify">>,
 ): Promise<StepResult> {
   const db = scopedFor(userId, options.client);
@@ -257,11 +260,14 @@ async function handOffIfHeld(
     try {
       await handOff(userId, action, reason, options);
     } catch (error) {
-      // It's already with the team (the write above); the timeline still says why.
+      // It's already with the team (the write above); the timeline still says why, once.
       log.error("Agent hand-off records failed", { actionId: action.id, error: String(error) });
-      await note(userId, action.id, `Passed to our team: ${reason}`, options.client).catch(
-        () => undefined,
-      );
+      const words = handOffNote(userId, reason);
+      const written = await db.agentMessages
+        .count({ where: { actionId: action.id, direction: "note", body: words } })
+        .catch(() => 0);
+      if (written === 0)
+        await note(userId, action.id, words, options.client).catch(() => undefined);
     }
     return "handed_off";
   }
@@ -269,7 +275,7 @@ async function handOffIfHeld(
     where: { id: action.id },
     select: { agentState: true, handoffReason: true },
   });
-  if (!(current?.agentState === "handed_off" && current.handoffReason === reason)) {
+  if (movedOn && !(current?.agentState === "handed_off" && current.handoffReason === reason)) {
     await note(userId, action.id, movedOn, options.client);
   }
   return "skipped";
@@ -336,6 +342,13 @@ export async function agentStep(
   const action = await loadAction(userId, actionId, client);
   if (!action || !canAgentWork(action)) return "skipped";
   const options = { client, now, notify };
+  // What this run read: every hand-off below lands only while it's still so, so a run on an older
+  // read never overwrites another run's claim.
+  const loaded: Held = {
+    agentState: action.agentState,
+    agentNextAt: action.agentNextAt,
+    agentFollowUps: action.agentFollowUps,
+  };
   // A first email's claim (see below), before anything else can hand the request off or wait: a run
   // still in the lease is sending; past it, the run ended without saying whether the email went, so
   // a person checks (the simulated company reaches no one, so there it's simply tried again). The
@@ -349,34 +362,37 @@ export async function agentStep(
     !isCallAction(action.type)
   ) {
     if (action.agentNextAt > now) return "waiting";
-    const held = {
-      agentState: action.agentState,
-      agentNextAt: action.agentNextAt,
-      agentFollowUps: action.agentFollowUps,
-    };
-    // Judged by the mail mode now: a demo-bank claim whose person linked a real bank since goes to a
-    // person too, which never sends twice.
+    // Judged by the mail mode now, and retried in this same run, so the decision and the send see
+    // one mode: a demo-bank claim whose person linked a real bank since goes to a person.
     if ((await mailModeFor(userId, client)) === "simulated") {
-      // Queued first, so a claim given back always has a job to come back to.
-      await enqueueJob("agent_step", { userId, actionId: action.id }, { client, now });
-      await scopedFor(userId, client).actions.updateMany({
-        where: { id: action.id, ...held },
+      const { count } = await scopedFor(userId, client).actions.updateMany({
+        where: { id: action.id, ...loaded },
         data: { agentState: "working", agentNextAt: now },
       });
-      return "waiting";
+      return count > 0
+        ? agentStep(userId, actionId, { client, now, send: deliver, notify })
+        : "waiting";
     }
     const company = merchantOf(action);
-    return handOffIfHeld(userId, action, held, MAY_HAVE_GONE(company), MOVED_ON(company), options);
+    return handOffIfHeld(
+      userId,
+      action,
+      loaded,
+      MAY_HAVE_GONE(company),
+      MOVED_ON(company),
+      options,
+    );
   }
   // Someone who now has real data: what was started for the demo bank mustn't go to a real company.
   if (!(await conciergeMode(userId, { client }))) {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
       "This account has real data now, and the agent doesn't act on it.",
+      null,
       options,
     );
-    return "handed_off";
   }
 
   // A switch to an option the person picked (spec steps 76–77) replaces the usual request.
@@ -392,29 +408,37 @@ export async function agentStep(
     return (await startCall(userId, action, options)) === "called" ? "sent" : "handed_off";
   }
   if ((await mailModeFor(userId, client)) === "off") {
-    await handOff(userId, action, "Email for the agent isn't set up yet.", options);
-    return "handed_off";
-  }
-  if (!action.company) {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
+      "Email for the agent isn't set up yet.",
+      null,
+      options,
+    );
+  }
+  if (!action.company) {
+    return handOffIfHeld(
+      userId,
+      action,
+      loaded,
       action.type === "recover_bank_fees"
         ? "We don't know which bank holds this account (it was imported from a file). Contact the bank by hand, or link the account so Jane knows."
         : "This request covers more than one company; a person needs to pick which one.",
+      null,
       options,
     );
-    return "handed_off";
   }
   const chosen = (action.decision.options ?? {}) as Record<string, unknown>;
   if (action.type === "request_refund" && chosen.method === "dispute") {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
       "The person chose to dispute this with their card; that goes to the card company, not the merchant.",
+      null,
       options,
     );
-    return "handed_off";
   }
   // Some companies only cancel from the account holder's own page: the person gets the
   // link, and Jane confirms by watching for the next charge.
@@ -425,6 +449,12 @@ export async function agentStep(
   ) {
     const { merchant: row } = await companyFacts(action.company, { client });
     if (row?.cancelUrl && cancelsFromOwnAccountOnly(row)) {
+      // Only while this run's read still holds (as for the hand-offs).
+      const { count } = await scopedFor(userId, client).actions.updateMany({
+        where: { id: action.id, ...loaded },
+        data: { agentState: "confirming", agentNextAt: null },
+      });
+      if (count === 0) return "skipped";
       await setStatus(
         userId,
         action,
@@ -446,15 +476,19 @@ export async function agentStep(
   }
   const to = await recipientFor(userId, action, client);
   if (!to) {
-    await handOff(
+    const result = await handOffIfHeld(
       userId,
       action,
+      loaded,
       `${NO_SUPPORT_EMAIL} ${merchantOf(action)}. Add or confirm one on /admin/merchants and the agent takes it from there, or contact them by hand.`,
+      null,
       options,
     );
     // Jane looks for one on the company's own site, for the team to confirm (step 64).
-    await enqueueJob("find_support_contact", { userId, actionId: action.id }, { client, now });
-    return "handed_off";
+    if (result === "handed_off") {
+      await enqueueJob("find_support_contact", { userId, actionId: action.id }, { client, now });
+    }
+    return result;
   }
 
   const first = action.agentMessages[0];
@@ -486,13 +520,14 @@ export async function agentStep(
   if (action.agentState !== "waiting_reply") return "waiting";
   if (action.agentNextAt && action.agentNextAt > now) return "waiting";
   if (action.agentFollowUps >= AGENT_MAX_FOLLOW_UPS) {
-    await handOff(
+    return handOffIfHeld(
       userId,
       action,
+      loaded,
       `No reply from ${merchantOf(action)} after ${AGENT_MAX_FOLLOW_UPS} follow-ups.`,
+      null,
       options,
     );
-    return "handed_off";
   }
   // A first email whose run ended before its own update is still "queued": the follow-up puts it
   // where the sweep and the follow-up limit see it (a give-back leaves that, as it's true).
@@ -502,7 +537,9 @@ export async function agentStep(
     {
       agentNextAt: next,
       agentFollowUps: { increment: 1 },
-      ...(action.status === "queued" ? { status: "in_progress" as const } : {}),
+      ...(action.status === "queued"
+        ? { status: "in_progress" as const, startedAt: action.startedAt ?? now }
+        : {}),
     },
     client,
   );

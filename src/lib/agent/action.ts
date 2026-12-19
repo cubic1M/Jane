@@ -143,6 +143,14 @@ export async function setStatus(
   }
 }
 
+// The timeline's words for a hand-off. Spec step 138: the team never works a sample person's
+// request, so it isn't promised.
+export function handOffNote(userId: string, reason: string): string {
+  return isSampleTrialUser(userId)
+    ? `This is as far as Jane goes with sample data: ${reason} With your own account, our team would take it from here.`
+    : `Passed to our team: ${reason}`;
+}
+
 // Passes the action to the team with the reason, back in the queue.
 export async function handOff(
   userId: string,
@@ -154,15 +162,7 @@ export async function handOff(
     where: { id: action.id },
     data: { agentState: "handed_off", handoffReason: reason, agentNextAt: null, status: "queued" },
   });
-  // Spec step 138: the team never works a sample person's request, so it isn't promised.
-  await note(
-    userId,
-    action.id,
-    isSampleTrialUser(userId)
-      ? `This is as far as Jane goes with sample data: ${reason} With your own account, our team would take it from here.`
-      : `Passed to our team: ${reason}`,
-    options.client,
-  );
+  await note(userId, action.id, handOffNote(userId, reason), options.client);
   await logAudit(
     SYSTEM_ACTOR,
     "agent_handed_off",
