@@ -33,5 +33,10 @@
   "task": "fix-main-demo-bank-e2e",
   "lane": "lane:general",
   "expires": "2026-12-19T11:24:58.883Z"
+ },
+ {
+  "task": "fix-figure-ledger-flake",
+  "lane": "lane:general",
+  "expires": "2026-12-19T11:25:01.784Z"
  }
 ]
