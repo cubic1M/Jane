@@ -65,7 +65,7 @@ function isFounderEmail(email: string): boolean {
     .includes(email.toLowerCase());
 }
 
-const isTeam = (email: string, role: string) =>
+export const isTeam = (email: string, role: string) =>
   role === "admin" || isAdminEmail(email) || isFounderEmail(email);
 
 export type BetaPeople = {

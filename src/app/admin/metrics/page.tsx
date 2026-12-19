@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { loadBetaMetrics, type BetaMetrics } from "@/lib/beta-metrics";
+import { loadGateOne } from "@/lib/gate-one-sql";
 import type { Metrics } from "@/lib/metrics";
 import { loadMetrics } from "@/lib/metrics-sql";
 import { formatCents } from "@/lib/money";
 import { requireAdmin } from "@/lib/session";
 import { inviteFunnel, type InviteFunnel } from "@/lib/share-invites";
 import { AdminNav } from "../admin-nav";
+import { GateOneBlock } from "./gate-one-block";
 import { LoadingBar } from "@/components/loading-bar";
 
 const WINDOWS = [7, 30];
@@ -111,15 +113,17 @@ function betaRows(b: BetaMetrics, invites: InviteFunnel): [string, string][] {
 
 async function MetricsContent() {
   const admin = await requireAdmin();
-  const [{ windows, automateNext }, beta, invites] = await Promise.all([
+  const [{ windows, automateNext }, beta, invites, gateOne] = await Promise.all([
     loadMetrics(admin, WINDOWS),
     loadBetaMetrics(),
     inviteFunnel(),
+    loadGateOne(),
   ]);
   return (
     <>
       <AdminNav email={admin.email} />
       <h1 className="text-3xl font-semibold tracking-tight">Metrics</h1>
+      <GateOneBlock view={gateOne} />
       <section data-beta-metrics="" className="flex flex-col gap-2">
         <h2 className="text-xl font-semibold">Closed beta</h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">

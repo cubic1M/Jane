@@ -106,6 +106,8 @@ const NOT_A_PERSONS = new Set([
   // Tied to no one on purpose (src/lib/try-stats.ts, src/lib/try-feedback.ts): they outlive a try.
   "try_stats",
   "try_feedback",
+  // Gate 1's #6 entries (src/lib/gate-one-answers.ts): a founder's two numbers and a day, no names.
+  "gate_one_ai_answers",
   "health_notices",
   "merchants",
   "switch_options",

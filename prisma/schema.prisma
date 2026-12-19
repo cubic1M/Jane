@@ -5627,3 +5627,17 @@ model TryFeedback {
   @@index([createdAt])
   @@map("try_feedback")
 }
+
+// Gate 1's #6 (spec step 299): a founder's entry of how many linked people they asked, in
+// conversation, whether they'd let their own AI act on a Jane account, and how many said yes, with
+// the day they asked. Two numbers and a day: no names, no person. The latest entry counts
+// (src/lib/gate-one-answers.ts writes it, with its audit row in the same transaction).
+model GateOneAiAnswer {
+  id        String   @id @default(cuid())
+  asked     Int
+  saidYes   Int      @map("said_yes")
+  askedOn   DateTime @map("asked_on") @db.Date
+  enteredAt DateTime @default(now()) @map("entered_at") @db.Timestamptz(3)
+
+  @@map("gate_one_ai_answers")
+}

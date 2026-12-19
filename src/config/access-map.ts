@@ -113,6 +113,7 @@ export const ACCESS_MAP: Record<string, Access> = {
   "src/app/admin/jobs/actions.ts": "admin",
   "src/app/admin/keys/actions.ts": "admin",
   "src/app/admin/merchants/actions.ts": "admin",
+  "src/app/admin/metrics/actions.ts": "admin",
   "src/app/admin/options/actions.ts": "admin",
   "src/app/admin/partners/actions.ts": "admin",
   "src/app/admin/replies/actions.ts": "admin",
