@@ -2,8 +2,9 @@
 // and payments, through a money-movement partner. Until a licensed partner is connected and
 // counsel signs off, a stand-in records them and moves nothing real, and only for people
 // whose data is the demo bank. Turning on real money movement is a code change, never an
-// env var.
-export const REAL_MONEY_MOVEMENT = false;
+// env var: REAL_MONEY_MOVEMENT lives in the locked switch file (./real-money.ts, spec step
+// 308) and is re-exported here, so no caller changes and the tuning below stays open.
+export { REAL_MONEY_MOVEMENT } from "./real-money";
 
 export const STAND_IN_PARTNER = "Simulated transfers (no real money moves)";
 

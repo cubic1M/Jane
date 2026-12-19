@@ -72,9 +72,13 @@ this on the real project yet, so time it the first time you practise.
 | Go back to the last good code | Vercel → Deployments → the last good one → **Instant Rollback**. Code only: database changes stay, and environment changes aren't undone. New deploys then stay off production until you promote one (`docs/ops.md`) | Not tried on production. The watch's script is drilled against a stand-in |
 | Take the site off at Vercel | Project → Settings → pause the project, if the plan offers it. `KILL_SITE` does the same without it | Not tried, and not confirmed on this plan |
 
-**Advice and money movement can't be turned on by accident.** `REAL_ACCOUNT_ADVICE`,
-`REAL_MONEY_MOVEMENT` and `CONCIERGE_ACTIONS.realAccounts` are `false` in code. Changing them takes
-a code change, not a setting.
+**Advice, money movement, orders and real-account actions can't be turned on by accident.** The
+real-money switches are off in code: `REAL_MONEY_MOVEMENT`, `REAL_TRADING`, `REAL_CONNECTORS` (an
+empty list), `HUMAN_REVIEW_READY` and `REAL_ACCOUNT_AGENT_OPT_IN` in `src/config/real-money.ts`,
+`REAL_ACCOUNT_ADVICE` in `src/config/advice.ts`, and `CONCIERGE_ACTIONS.realAccounts` in
+`src/config/concierge.ts`. Changing one takes a code change, not a setting: a session's edit is
+refused, CI flags the PR for a founder and `src/gates/money-switches.test.ts` pins them off
+(`docs/gates.md`).
 
 **Getting data back:** `docs/security/backups.md`.
 

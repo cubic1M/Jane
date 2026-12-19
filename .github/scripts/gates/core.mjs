@@ -1,5 +1,15 @@
 // The rules behind the pull request gates, as pure functions (src/gates/core.test.ts). CI runs
 // them from the base branch's copy, so a pull request can't change the rules it is judged by.
+import {
+  LOCKED_FILES,
+  MONEY_SWITCHES,
+  declaresSwitch,
+  envReadsIn,
+  isCodeFile,
+  isTestCode,
+  readSwitch,
+  unlistedIn,
+} from "./money-switches.mjs";
 
 /** The accuracy baselines, which may only get better. */
 export const BASELINE_FILES = ["src/accuracy/baseline.json", "src/accuracy/csv/baseline.json"];
@@ -100,6 +110,12 @@ const PROTECTED_PATHS = [
   /^scripts\/check-migrations\.mjs$/,
   /^scripts\/migration-gate-core\.mjs$/,
   /^scripts\/check-ratchets\.mjs$/,
+  // The real-money switches' files (spec step 308; their list is under .github/scripts, above) and
+  // the test that pins them off.
+  ...LOCKED_FILES.map(
+    (file) => new RegExp(`^${file.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+  ),
+  /^src\/gates\/money-switches\.test\.ts$/,
 ];
 
 // These change often enough, or matter little enough on their own, that blocking would hold up other
@@ -144,6 +160,55 @@ export function isWatchedPath(file) {
 export function bypassTurnedBackOn(before, after) {
   const value = (text) => /SUITE_RUNS_WITHOUT_BYPASS\s*=\s*(true|false)\b/.exec(text ?? "")?.[1];
   return value(before) === "true" && value(after) !== "true";
+}
+
+/**
+ * What a PR does to the real-money switches (.github/scripts/gates/money-switches.mjs, spec step
+ * 308), as lines for a founder to read: a listed switch that isn't off at the PR's head (a value the
+ * list can't read counts as on), is gone from its file or has moved; a REAL_ name or realAccounts key
+ * that neither list names, or a listed switch declared outside its file, new in a changed file
+ * under src/; and a new read of a REAL_ env var in any changed code. Tests are left alone, since a
+ * test may mock a switch on. Like bypassTurnedBackOn it reads files as text. A flag, never a block:
+ * making it block is Cameron's call (founder, 11-06). `read(side, file)` gives a file's text on
+ * "base" or "head", or null.
+ */
+export function moneySwitchFlags(changes, read) {
+  const flags = [];
+  const touched = new Set(changes.flatMap((c) => (c.from ? [c.from, c.file] : [c.file])));
+  const kept = changes.filter((c) => c.status !== "D" && isCodeFile(c.file) && !isTestCode(c.file));
+  for (const sw of MONEY_SWITCHES) {
+    if (!touched.has(sw.file)) continue;
+    const { state, value } = readSwitch(read("head", sw.file), sw);
+    if (state === "on") flags.push(`${sw.file}: ${sw.name} isn't off (${value})`);
+    if (state === "missing") {
+      const to = kept.find((c) => c.file !== sw.file && declaresSwitch(read("head", c.file), sw));
+      flags.push(`${sw.file}: ${sw.name} is gone${to ? `, moved to ${to.file}` : ""}`);
+    }
+  }
+  for (const c of kept) {
+    const after = read("head", c.file);
+    if (after === null) continue;
+    const unlisted = c.file.startsWith("src/") ? unlistedIn(c.file, after) : [];
+    const reads = envReadsIn(after);
+    if (unlisted.length === 0 && reads.length === 0) continue;
+    // Only what the PR brings: what the file already had was flagged when it came in.
+    const was = c.status === "A" ? null : read("base", c.from ?? c.file);
+    const old = new Set(
+      was === null ? [] : unlistedIn(c.from ?? c.file, was).map((f) => `${f.name} ${f.what}`),
+    );
+    for (const f of unlisted) {
+      if (!old.has(`${f.name} ${f.what}`)) flags.push(`${c.file}:${f.line}: ${f.name} ${f.what}`);
+    }
+    const oldReads = new Set(was === null ? [] : envReadsIn(was).map((f) => f.name));
+    for (const f of reads) {
+      if (oldReads.has(f.name)) continue;
+      flags.push(
+        `${c.file}:${f.line}: reads ${f.name} from the environment, and a switch is a code ` +
+          "constant, never an env var",
+      );
+    }
+  }
+  return flags;
 }
 
 /** Whether package.json's scripts differ: `npm test` could be made to run nothing. */
