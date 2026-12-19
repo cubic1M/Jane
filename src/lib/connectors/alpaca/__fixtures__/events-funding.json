@@ -1,0 +1,22 @@
+{
+  "about": "Shaped from Alpaca's documented examples, not recorded: Subscribe to Funding Status Events (SSE), the StatusFundingEvent schema's two examples, a bank link queued and then rejected (https://docs.alpaca.markets/us/reference/subscribetofundingstatussse, updated 2026-04-20), read 2026-12-18. The docs give both the same event_id. Not the rejection's reason: Alpaca's words are never kept. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "events": [
+    {
+      "account_id": "8e00606a-c9ac-409a-ba45-f55e8f77984a",
+      "at": "2025-04-11T19:52:24.066998Z",
+      "entity_id": "c4ed4206-697b-4859-ab71-b9de6649859d",
+      "entity_type": "BankRelationship",
+      "event_id": "01F7VQQ782DM57SJNWAYMD14J9",
+      "status_to": "QUEUED"
+    },
+    {
+      "account_id": "8e00606a-c9ac-409a-ba45-f55e8f77984a",
+      "at": "2025-04-11T19:52:24.066998Z",
+      "entity_id": "c4ed4206-697b-4859-ab71-b9de6649859d",
+      "entity_type": "BankRelationship",
+      "event_id": "01F7VQQ782DM57SJNWAYMD14J9",
+      "status_from": "QUEUED",
+      "status_to": "REJECTED"
+    }
+  ]
+}

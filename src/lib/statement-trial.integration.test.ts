@@ -122,6 +122,8 @@ const NOT_A_PERSONS = new Set([
   "ops_events",
   // A connector delivery's event id, kept against replays: no body, no person.
   "connector_webhook_events",
+  // Where each of a partner's event streams was read up to: an event id and two times, no person.
+  "connector_event_cursors",
   "plaid_item_counter",
   "robinhood_oauth_clients",
   "referral_partners",

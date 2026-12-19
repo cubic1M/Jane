@@ -91,3 +91,68 @@ export const CONNECTOR_PLAN_HOURS = 72;
 // A move still `running` this long after it started (a crash mid-act) is listed on
 // /admin/connectors, to check with the partner and mark (src/lib/connectors/stuck.ts).
 export const CONNECTOR_STUCK_MINUTES = 30;
+
+// --- Alpaca's Broker API sandbox (spec step 302, src/lib/connectors/alpaca/) ---------------------
+
+// Alpaca's Broker API (docs.alpaca.markets, read 2026-12-18), the sandbox only: its host is the
+// only one the adapter has, and no production host is anywhere in the code. HTTP Basic auth with
+// the correspondent's key and secret (Getting Started with Broker API), under the two names the
+// example environment file already lists. Reverses part of Lean cut 8 (#2473) by the founders'
+// decision of 2026-12-18.
+export const ALPACA = {
+  sandbox: "https://broker-api.sandbox.alpaca.markets",
+  keyEnv: "ALPACA_BROKER_KEY_ID",
+  secretEnv: "ALPACA_BROKER_SECRET_KEY",
+} as const;
+
+// One adapter per kind of move, each with its own client behind the lock, since the lock matches
+// an adapter's id exactly: opening the test account and linking its bank; ACH in and out and
+// Alpaca's FDIC Bank Sweep; buys. CONNECTORS_KILLED stops each by its id.
+export const ALPACA_ADAPTERS = {
+  account: "alpaca_sandbox",
+  funding: "alpaca_sandbox_funding",
+  orders: "alpaca_sandbox_orders",
+} as const;
+
+// Alpaca's event streams (SSE Events, and each stream's reference page): the account stream takes
+// since_ulid and its events carry event_ulid; the funding and trade streams (v2) take since_id, a
+// ULID, and carry event_id. The legacy transfer stream answers 410 to new partners, so funding
+// events come from the v2 funding stream.
+export const ALPACA_STREAMS = {
+  accounts: { path: "/v1/events/accounts/status", since: "since_ulid", id: "event_ulid" },
+  funding: { path: "/v2/events/funding/status", since: "since_id", id: "event_id" },
+  trades: { path: "/v2/events/trades", since: "since_id", id: "event_id" },
+} as const;
+export type AlpacaStream = keyof typeof ALPACA_STREAMS;
+
+// How long a partner's event id is remembered (connector_webhook_events), so a repeat changes
+// nothing: far longer than a read goes back.
+export const CONNECTOR_EVENT_DAYS = 30;
+// One read of one stream: it stops after this long or this many events, whichever comes first, and
+// closes the connection itself (a stream with no end date never ends). Repeats aren't counted, so
+// a read that starts a few minutes back (ALPACA_REWIND_MINUTES) still moves on.
+export const ALPACA_READ_SECONDS = 20;
+export const ALPACA_READ_EVENTS = 500;
+// A stream read for the first time starts this many days back: with no start, Alpaca sends no
+// history at all.
+export const ALPACA_FIRST_READ_DAYS = 7;
+// Each later read starts this many minutes before the last event read, as Alpaca advises (SSE
+// Events, Message Ordering): events are in order per account only, and one made in the same
+// moment can sort below the last one read. The repeats are dropped (connector_webhook_events).
+export const ALPACA_REWIND_MINUTES = 5;
+// An event Jane can't apply yet (a transfer or bank link it hasn't stored, a move whose run hasn't
+// saved its reference, an account while one is being opened) keeps the cursor before it while it
+// is younger than this, so the next read tries it again; after that it is passed over. An account
+// in no person's vault holds nothing otherwise: the streams carry every account Alpaca has under
+// the founders' keys (firm accounts, the contract run's), and those aren't Jane's.
+export const ALPACA_HOLD_MINUTES = 60;
+// After Jane has sent a transfer or an order, it asks Alpaca to take it back while this window
+// lasts. Best effort: Alpaca may already have settled it, and then the cancel says no.
+export const ALPACA_CANCEL_MINUTES = 15;
+// The transfers a person's vault keeps (src/lib/connectors/alpaca/vault.ts): past this, the oldest
+// finished ones are dropped. A test account makes a handful.
+export const ALPACA_VAULT_TRANSFERS = 100;
+// Reading one transfer back from the account's list (there is no single-transfer read), a page of
+// 100 at a time: List Transfers gives no default, most or order, so Jane pages on until it finds
+// the transfer, a page comes back empty or it has read this many pages.
+export const ALPACA_TRANSFER_PAGES = 5;

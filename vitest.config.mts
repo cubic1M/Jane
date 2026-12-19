@@ -14,9 +14,11 @@ export default defineConfig({
       ...(process.env.ACCESS_PROOF === "1" ? [] : ["**/*.proof.test.ts"]),
     ],
     restoreMocks: true,
-    // Spec step 293: no test calls Anthropic; a request to its API fails the test.
+    // Spec step 293: no test calls Anthropic; a request to its API fails the test. Spec step 302:
+    // no test calls Alpaca either.
     setupFiles: [
       "src/test-setup/no-anthropic.ts",
+      "src/test-setup/no-alpaca.ts",
       "src/test-setup/sync-snapshots.ts",
       "src/test-setup/no-bypass.ts",
       "src/test-setup/payee-mask-stub.ts",

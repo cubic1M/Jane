@@ -1,0 +1,11 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: List APR Tiers, the APRTier schema's example (https://docs.alpaca.markets/us/reference/get-v1-list-apr-tiers, updated 2026-04-20), read 2026-12-18. A tier's name and whether it is the default only: its rates are never read, kept or shown. The page says the answer may be none and shows no example of none. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": {
+    "apr_tiers": [
+      {
+        "name": "gold",
+        "is_default": false
+      }
+    ]
+  }
+}

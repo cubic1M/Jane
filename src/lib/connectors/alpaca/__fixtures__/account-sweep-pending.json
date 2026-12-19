@@ -1,0 +1,13 @@
+{
+  "about": "Shaped from Alpaca's documented schema, not recorded: no documented example shows Update an Account's answer to an enrollment. The Get an Account example's id and status (https://docs.alpaca.markets/us/reference/getaccount, updated 2026-12-08), the tier name from List APR Tiers' example, and the status Update an Account says comes back after any change, PENDING_CHANGE (https://docs.alpaca.markets/us/reference/patchaccount, updated 2026-12-08), read 2026-12-18. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": {
+    "id": "3dcb795c-3ccc-402a-abb9-07e26a1b1326",
+    "status": "ACTIVE",
+    "cash_interest": {
+      "USD": {
+        "apr_tier_name": "gold",
+        "status": "PENDING_CHANGE"
+      }
+    }
+  }
+}

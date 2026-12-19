@@ -1,0 +1,7 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: Getting Started with Broker API, 2. Fund an Account via ACH, Creating an ACH Relationship, the response (https://docs.alpaca.markets/us/docs/getting-started-with-broker-api, updated 2026-11-16), read 2026-12-18. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "response": {
+    "id": "c9b420e0-ae4e-4f39-bcbf-649b407c2129",
+    "status": "QUEUED"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "about": "Shaped from Alpaca's documented example, not recorded: Subscribe to Account Status Events (SSE), the AccountStatusEvent schema's example (https://docs.alpaca.markets/us/reference/subscribetoaccountstatussse, updated 2026-09-28), read 2026-12-18, without the old integer event_id. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "events": [
+    {
+      "account_id": "4db36989-6565-4011-9126-39fe6b3d9bf6",
+      "at": "2021-06-14T09:59:15.232782Z",
+      "event_ulid": "01F84ZC0H0Q1QN7XPNWX44HF5J",
+      "status_from": "",
+      "status_to": "APPROVED"
+    }
+  ]
+}

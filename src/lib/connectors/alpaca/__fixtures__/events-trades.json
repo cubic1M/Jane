@@ -1,0 +1,27 @@
+{
+  "about": "Shaped from Alpaca's documented examples, not recorded: Subscribe to Trade Events (SSE) v2, TradeUpdateEventV2New and TradeUpdateEventV2MarginCallFill (https://docs.alpaca.markets/us/reference/subscribetotradev2sse, updated 2026-12-11), read 2026-12-18. Only fields the docs show, cut to those Jane reads, as a recorded run is. Replaced by a founder's recorded run (CONNECTOR_RECORD=1 npm run connectors:contract).",
+  "events": [
+    {
+      "account_id": "529248ad-c4cc-4a50-bea4-6bfd2953f83a",
+      "at": "2022-04-19T14:12:30.656741Z",
+      "event": "new",
+      "event_id": "01G112NTT0XAXKDZK3AABK68TH",
+      "order": {
+        "client_order_id": "6d873193-dac6-4f72-8e13-c57853a9339d",
+        "filled_qty": "0",
+        "status": "new"
+      }
+    },
+    {
+      "account_id": "529248ad-c4cc-4a50-bea4-6bfd2953f83a",
+      "at": "2026-11-16T15:30:02.481935Z",
+      "event": "fill",
+      "event_id": "01KA7Q2W9N4R6T8V0X2Z4B6D8F",
+      "order": {
+        "client_order_id": "0f4c2a9e-6b1d-4f3a-8e7c-2d5b9a1c6e30",
+        "filled_qty": "12",
+        "status": "filled"
+      }
+    }
+  ]
+}
