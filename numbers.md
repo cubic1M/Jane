@@ -1,8 +1,8 @@
 # Is autonomy holding?
 
-Written by `scripts/ops/numbers.mjs` at 2026-12-24T06:39Z. No model is involved.
+Written by `scripts/ops/numbers.mjs` at 2026-12-25T06:54Z. No model is involved.
 
-**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 50 of 28 days recorded.
+**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 51 of 28 days recorded.
 
 | # | Number | Answers | Last day | 28-day median |
 | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Written by `scripts/ops/numbers.mjs` at 2026-12-24T06:39Z. No model is involved.
 | 3 | Rolled back or reverted | Did releases hold? | 0 (of 0 merged) | 0 |
 | 4 | Bad deploy to last-good | How fast is recovery? | no data | no data |
 | 5 | Escaped bugs per 100 PRs | Is the gate leaking? | no data (of 0 merged) | 0 |
-| 6 | Lines changed again in 21 days | Does the work last? | 5.3% (of 0 merged) | 7.6% |
+| 6 | Lines changed again in 21 days | Does the work last? | 1.4% (of 0 merged) | 7.6% |
 | 7 | Proof-of-fix rate | Are fixes real? | no data | 91.7% |
 | 8 | Tasks silent for 2 hours | Is anything stuck? | 38 | 30 |
 | 9a | Merged with no founder approval | How autonomous? | 0 | 0 |
@@ -25,18 +25,16 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 | Area | Lines added | Changed again |
 | --- | --- | --- |
-| lib/prefill | 4727 | 2.5% |
-| lib/jane-agent | 2281 | 11.6% |
-| planning | 1234 | 2.4% |
-| traps | 833 | 5.9% |
-| detectors | 822 | 4.1% |
-| app | 789 | 8.4% |
-| components | 720 | 1.7% |
-| lib | 540 | 10% |
-| config | 272 | 4% |
-| e2e | 194 | 0.5% |
-| detection | 64 | 28.1% |
-| lib/membership | 31 | 25.8% |
+| lib/prefill | 2763 | 1.3% |
+| lib/jane-agent | 759 | 1.6% |
+| config | 396 | 0% |
+| lib | 77 | 0% |
+| components | 43 | 18.6% |
+| planning | 23 | 0% |
+| insights | 21 | 0% |
+| detection | 13 | 15.4% |
+| sweep | 12 | 0% |
+| lib/record | 2 | 0% |
 
 ## Who did the work
 
@@ -45,7 +43,7 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 ## Holdout scenarios
 
-Last run 2026-12-23T12:43Z on `a57f2039`: 9 of 18 passed.
+Last run 2026-12-24T12:51Z on `a57f2039`: 11 of 18 passed.
 
 ## Daily canary task
 
