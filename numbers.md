@@ -1,17 +1,17 @@
 # Is autonomy holding?
 
-Written by `scripts/ops/numbers.mjs` at 2026-12-29T07:38Z. No model is involved.
+Written by `scripts/ops/numbers.mjs` at 2026-12-30T07:10Z. No model is involved.
 
-**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 55 of 28 days recorded.
+**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 56 of 28 days recorded.
 
 | # | Number | Answers | Last day | 28-day median |
 | --- | --- | --- | --- | --- |
-| 1 | Deploy lag | Is the pipeline alive? | no data | 1158 min |
+| 1 | Deploy lag | Is the pipeline alive? | no data | 2637 min |
 | 2 | Red main | Is delivery blocked? | 0 min | 0 min |
 | 3 | Rolled back or reverted | Did releases hold? | 0 (of 0 merged) | 0 |
 | 4 | Bad deploy to last-good | How fast is recovery? | no data | no data |
 | 5 | Escaped bugs per 100 PRs | Is the gate leaking? | no data (of 0 merged) | 0 |
-| 6 | Lines changed again in 21 days | Does the work last? | no data (of 0 merged) | 7.6% |
+| 6 | Lines changed again in 21 days | Does the work last? | no data (of 0 merged) | 8.8% |
 | 7 | Proof-of-fix rate | Are fixes real? | no data | no data |
 | 8 | Tasks silent for 2 hours | Is anything stuck? | 38 | 38 |
 | 9a | Merged with no founder approval | How autonomous? | 0 | 0 |
@@ -28,7 +28,7 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 ## Holdout scenarios
 
-Last run 2026-12-28T14:50Z on `a57f2039`: 11 of 18 passed.
+Last run 2026-12-29T13:56Z on `a57f2039`: 11 of 18 passed.
 
 ## Daily canary task
 
