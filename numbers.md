@@ -1,8 +1,8 @@
 # Is autonomy holding?
 
-Written by `scripts/ops/numbers.mjs` at 2026-12-30T07:10Z. No model is involved.
+Written by `scripts/ops/numbers.mjs` at 2026-12-31T07:14Z. No model is involved.
 
-**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 56 of 28 days recorded.
+**Baselining until 2026-12-01. There are no thresholds yet:** nobody publishes these numbers for unattended agents, so any target today would be invented. 57 of 28 days recorded.
 
 | # | Number | Answers | Last day | 28-day median |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ Number 5 counts only bugs someone or something finds, so it will read low at fir
 
 ## Holdout scenarios
 
-Last run 2026-12-29T13:56Z on `a57f2039`: 11 of 18 passed.
+Last run 2026-12-30T13:12Z on `a57f2039`: 11 of 18 passed.
 
 ## Daily canary task
 
